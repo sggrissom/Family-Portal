@@ -70,9 +70,17 @@ test("a parent runs an interview, resumes it after a reload, and finishes", asyn
     await expect(page.getByRole("heading", { name: "What's your favorite food?" })).toBeVisible();
     await answer.fill("spaghetti");
     await answer.press("Enter");
+    await expect(page.getByRole("heading", { name: "What's your favorite snack?" })).toBeVisible();
     await page.getByRole("button", { name: "Skip", exact: true }).click();
     await expect(progress).toHaveText(/^4 of \d+$/);
     await answer.fill("chocolate cake");
+
+    // Wait for the background saves before reloading with the fourth answer still a draft.
+    const allQuestions = page.getByRole("button", { name: "All questions" });
+    await allQuestions.click();
+    await expect(page.locator('.iv-jump [aria-label="answered"]')).toHaveCount(2);
+    await expect(page.locator('.iv-jump [aria-label="skipped"]')).toHaveCount(1);
+    await allQuestions.click();
   });
 
   await test.step("a reload picks up where it left off, draft and all", async () => {
