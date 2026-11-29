@@ -1,37 +1,25 @@
 import * as preact from "preact";
 import * as vlens from "vlens";
-import * as server from "../server";
-import {
-  RecordWhen,
-  RecordWhenMode,
-  ageDate,
-  recordWhenControls,
-  recordWhenPreview,
-  setRecordWhenMode,
-} from "../lib/recordWhen";
+import { RecordWhenMode, setRecordWhenMode } from "../lib/recordWhen";
+import { WhenField, isExactKind, whenAgeDay, whenControls, whenPreview } from "../lib/whenField";
 import { formatLongDate, localDateString } from "../lib/dateUtils";
 import { copy } from "../lib/copy";
 import "./when-control-styles";
 
 interface RecordWhenControlProps {
-  when: RecordWhen;
-  isMoment: boolean;
+  when: WhenField;
   disabled?: boolean;
-  birthday?: string;
-  anchors?: server.Person[];
-  // Only an exact day or an age: for measurements and interviews.
-  exact?: boolean;
 }
 
-export const RecordWhenControl = (props: RecordWhenControlProps) => {
-  const { when, isMoment, disabled, birthday, anchors, exact } = props;
+export const RecordWhenControl = ({ when, disabled }: RecordWhenControlProps) => {
   const t = copy.recordWhen;
   const now = new Date();
-  const preview = recordWhenPreview(when, isMoment, birthday, now);
+  const exact = isExactKind(when.kind);
+  const isMoment = when.kind === "moment";
+  const anchors = when.anchors;
+  const preview = whenPreview(when, now);
   const exactModes = when.mode === "today" || when.mode === "yesterday";
-  const controls = exact
-    ? { meaning: false, estimate: false, bestGuess: false }
-    : recordWhenControls(when);
+  const controls = whenControls(when);
   return (
     <div className="record-when">
       <div className="when-control">
@@ -144,10 +132,10 @@ export const RecordWhenControl = (props: RecordWhenControlProps) => {
             )}
           </span>
         )}
-        {exact && when.mode === "age" && <AgePreview when={when} birthday={birthday} />}
+        {exact && <AgePreview day={whenAgeDay(when, now)} now={now} />}
       </div>
 
-      {!exact && when.mode === "age" && anchors && anchors.length > 1 && (
+      {!exact && when.mode === "age" && anchors.length > 1 && (
         <label className="record-when-row">
           {t.whoseAge}
           <select
@@ -227,18 +215,17 @@ export const RecordWhenControl = (props: RecordWhenControlProps) => {
   );
 };
 
-function setMeaning(when: RecordWhen, meaning: "occurrence" | "period") {
+function setMeaning(when: WhenField, meaning: "occurrence" | "period") {
   when.meaning = meaning;
   vlens.scheduleRedraw();
 }
 
-const AgePreview = ({ when, birthday }: { when: RecordWhen; birthday?: string }) => {
-  const date = birthday ? ageDate(birthday, when) : null;
-  if (!date) return null;
-  const future = date > localDateString(new Date());
+const AgePreview = ({ day, now }: { day: string | null; now: Date }) => {
+  if (!day) return null;
+  const future = day > localDateString(now);
   return (
     <span className={future ? "when-age-date when-age-future" : "when-age-date"}>
-      {future ? "That age hasn't happened yet" : formatLongDate(date)}
+      {future ? "That age hasn't happened yet" : formatLongDate(day)}
     </span>
   );
 };

@@ -20,12 +20,12 @@ import "./add-photo-styles";
 import "../../components/entry-form-styles";
 import { TagPicker } from "../../components/TagPicker";
 import {
-  RecordWhen,
-  newRecordWhen,
-  recordWhenFrom,
-  recordWhenProblem,
-  recordWhenTime,
-} from "../../lib/recordWhen";
+  WhenField,
+  newWhenField,
+  setWhenAnchors,
+  whenFieldFrom,
+  whenSubmit,
+} from "../../lib/whenField";
 import { RecordWhenControl } from "../../components/RecordWhenControl";
 
 type UploadItem = QueuedPhoto & {
@@ -43,7 +43,7 @@ type AddPhotoForm = {
   pumping: boolean;
   validating: number;
   editingDate: boolean;
-  newWhen: RecordWhen;
+  newWhen: WhenField;
   finishing: boolean;
   dragActive: boolean;
   handedOff: boolean;
@@ -60,7 +60,7 @@ const useAddPhotoForm = vlens.declareHook((personId: number | null): AddPhotoFor
     pumping: false,
     validating: 0,
     editingDate: false,
-    newWhen: newRecordWhen(),
+    newWhen: newWhenField("photo", []),
     finishing: false,
     dragActive: false,
     handedOff: false,
@@ -253,32 +253,36 @@ function remove(form: AddPhotoForm, item: UploadItem) {
   vlens.scheduleRedraw();
 }
 
-function togglePerson(form: AddPhotoForm, personId: number) {
+function tagged(form: AddPhotoForm, people: server.Person[]) {
+  return people.filter(p => form.personIds.includes(p.id));
+}
+
+function togglePerson(form: AddPhotoForm, people: server.Person[], personId: number) {
   const index = form.personIds.indexOf(personId);
   if (index >= 0) form.personIds.splice(index, 1);
   else form.personIds.push(personId);
+  setWhenAnchors(form.newWhen, tagged(form, people));
   vlens.scheduleRedraw();
 }
 
-function editDate(form: AddPhotoForm) {
+function editDate(form: AddPhotoForm, people: server.Person[]) {
   form.editingDate = true;
   const first = form.items.find(item => item.image)?.image;
-  form.newWhen = recordWhenFrom(
+  form.newWhen = whenFieldFrom(
+    "photo",
     first?.recordTime,
-    first ? first.photoDate.split("T")[0] : localDateString(new Date())
+    first ? first.photoDate.split("T")[0] : localDateString(new Date()),
+    tagged(form, people)
   );
-  if (form.personIds.length === 1) form.newWhen.anchorPersonId = form.personIds[0];
   vlens.scheduleRedraw();
 }
 
 function onDone(form: AddPhotoForm, event: Event) {
   event.preventDefault();
   if (form.finishing || form.validating > 0 || form.items.length === 0) return;
-  const problem = form.editingDate
-    ? recordWhenProblem(form.newWhen, false, undefined, new Date())
-    : "";
-  if (problem) {
-    form.error = problem;
+  const when = form.editingDate ? whenSubmit(form.newWhen, new Date()) : null;
+  if (when && "problem" in when) {
+    form.error = when.problem;
     vlens.scheduleRedraw();
     return;
   }
@@ -297,6 +301,8 @@ async function finish(form: AddPhotoForm) {
   }
   const caption = form.caption.trim();
   const problems: string[] = [];
+  const when = form.editingDate ? whenSubmit(form.newWhen, new Date()) : null;
+  const recordTime = when && "recordTime" in when ? when.recordTime : null;
 
   try {
     for (const item of form.items) {
@@ -321,7 +327,7 @@ async function finish(form: AddPhotoForm) {
           id: image.id,
           title: caption || (form.editingDate ? "" : image.title),
           description: image.description,
-          recordTime: form.editingDate ? recordWhenTime(form.newWhen, new Date(), false) : null,
+          recordTime,
         });
         if (resp) item.image = resp.image;
         else problems.push(err || "Couldn't save the photo details.");
@@ -453,7 +459,7 @@ const AddPhotoPage = ({ form, people, tags, video }: AddPhotoPageProps) => {
           <PersonChips
             people={people}
             selected={form.personIds}
-            onToggle={vlens.cachePartial(togglePerson, form)}
+            onToggle={vlens.cachePartial(togglePerson, form, people)}
             label={copy.photos.whoIsIn}
             disabled={form.finishing}
           />
@@ -481,20 +487,14 @@ const AddPhotoPage = ({ form, people, tags, video }: AddPhotoPageProps) => {
           <div className="photo-taken">
             <span className="entry-label">{copy.photos.taken}</span>
             {form.editingDate ? (
-              <RecordWhenControl
-                when={form.newWhen}
-                isMoment={false}
-                disabled={form.finishing}
-                anchors={people.filter(p => form.personIds.includes(p.id))}
-                birthday={people.find(p => p.id === form.newWhen.anchorPersonId)?.birthday}
-              />
+              <RecordWhenControl when={form.newWhen} disabled={form.finishing} />
             ) : (
               <span>
                 {taken} ·{" "}
                 <button
                   type="button"
                   className="link-button"
-                  onClick={vlens.cachePartial(editDate, form)}
+                  onClick={vlens.cachePartial(editDate, form, people)}
                 >
                   {copy.photos.change}
                 </button>

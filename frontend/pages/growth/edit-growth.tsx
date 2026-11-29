@@ -1,12 +1,13 @@
 import * as preact from "preact";
 import * as vlens from "vlens";
+import * as rpc from "vlens/rpc";
 import { navigate } from "../../lib/navigate";
 import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { getIdFromRoute } from "../../lib/routeHelpers";
 import { copy } from "../../lib/copy";
-import { RecordWhen, exactWhenProblem, exactWhenTime, newRecordWhen } from "../../lib/recordWhen";
+import { WhenField, newWhenField, whenSubmit } from "../../lib/whenField";
 import { CheckupEntry, entryForRecord, heightValue, weightValue } from "../../lib/checkup";
 import { ErrorPage, ViewOnlyPage } from "../../components/ErrorPage";
 import { canContribute } from "../../lib/authCache";
@@ -26,16 +27,19 @@ const KINDS: { value: MeasurementKind; label: string }[] = [
 type EditGrowthForm = {
   kind: MeasurementKind;
   entry: CheckupEntry;
-  when: RecordWhen;
+  when: WhenField;
   error: string;
   saving: boolean;
 };
 
 const useEditGrowthForm = vlens.declareHook(
-  (record: server.GrowthData): EditGrowthForm => ({
+  (record: server.GrowthData, people: server.Person[]): EditGrowthForm => ({
     kind: record.measurementType === server.Height ? "height" : "weight",
     entry: entryForRecord(record),
-    when: { ...newRecordWhen(), mode: "date", date: record.measurementDate.split("T")[0] },
+    when: {
+      ...newWhenField("measurement", people, "date"),
+      date: record.measurementDate.split("T")[0],
+    },
     error: "",
     saving: false,
   })
@@ -48,14 +52,16 @@ export async function fetch(route: string, prefix: string) {
     throw new Error("Growth record ID is required");
   }
 
-  return server.GetGrowthData({ id: growthId });
+  const [resp, err] = await server.GetGrowthData({ id: growthId });
+  if (!resp) return [null, err] as rpc.Response<EditGrowthData>;
+  const [peopleResp] = await server.ListPeople({});
+  const person = peopleResp?.people.find(p => p.id === resp.growthData.personId);
+  return [{ ...resp, people: person ? [person] : [] }, ""] as rpc.Response<EditGrowthData>;
 }
 
-export function view(
-  route: string,
-  prefix: string,
-  data: server.GetGrowthDataResponse
-): preact.ComponentChild {
+type EditGrowthData = server.GetGrowthDataResponse & { people: server.Person[] };
+
+export function view(route: string, prefix: string, data: EditGrowthData): preact.ComponentChild {
   const currentAuth = requireAuthInView();
   if (!currentAuth) {
     return;
@@ -75,7 +81,7 @@ export function view(
     return <ViewOnlyPage backLink={`/view-growth/${data.growthData.id}`} />;
   }
 
-  const form = useEditGrowthForm(data.growthData);
+  const form = useEditGrowthForm(data.growthData, data.people);
 
   return (
     <div>
@@ -99,9 +105,12 @@ async function save(form: EditGrowthForm, record: server.GrowthData, event: Even
   if (form.saving) return;
 
   const parsed = form.kind === "height" ? heightValue(form.entry) : weightValue(form.entry);
+  const when = whenSubmit(form.when, new Date());
   const problem =
-    parsed.error || (parsed.value ? "" : `Enter a ${form.kind}`) || exactWhenProblem(form.when);
-  if (problem || !parsed.value) {
+    parsed.error ||
+    (parsed.value ? "" : `Enter a ${form.kind}`) ||
+    ("problem" in when ? when.problem : "");
+  if (problem || !parsed.value || "problem" in when) {
     form.error = problem;
     vlens.scheduleRedraw();
     return;
@@ -116,7 +125,7 @@ async function save(form: EditGrowthForm, record: server.GrowthData, event: Even
     measurementType: form.kind,
     value: parsed.value.value,
     unit: parsed.value.unit,
-    recordTime: exactWhenTime(form.when, new Date(), record.personId),
+    recordTime: when.recordTime,
   });
   if (!resp) {
     form.error = err || "That measurement could not be saved.";
@@ -145,7 +154,7 @@ const EditGrowthPage = ({ form, record }: { form: EditGrowthForm; record: server
             onChange={vlens.cachePartial(setKind, form)}
             disabled={disabled}
           />
-          <RecordWhenControl when={form.when} isMoment={false} exact disabled={disabled} />
+          <RecordWhenControl when={form.when} disabled={disabled} />
         </div>
 
         <FormError message={form.error} />

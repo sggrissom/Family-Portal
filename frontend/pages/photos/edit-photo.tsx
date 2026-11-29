@@ -15,13 +15,7 @@ import { TagPicker } from "../../components/TagPicker";
 
 import { getIdFromRoute } from "../../lib/routeHelpers";
 import { recordDateLabel } from "../../lib/recordTime";
-import {
-  RecordWhen,
-  newRecordWhen,
-  recordWhenFrom,
-  recordWhenProblem,
-  recordWhenTime,
-} from "../../lib/recordWhen";
+import { WhenField, newWhenField, whenFieldFrom, whenSubmit } from "../../lib/whenField";
 import { RecordWhenControl } from "../../components/RecordWhenControl";
 
 type EditPhotoData = {
@@ -40,33 +34,35 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
 type EditPhotoForm = {
   title: string;
   description: string;
-  when: RecordWhen;
+  when: WhenField;
   tagIds: number[];
   loading: boolean;
   error: string;
 };
 
-const useEditPhotoForm = vlens.declareHook((photo?: server.Image): EditPhotoForm => {
-  if (!photo) {
+const useEditPhotoForm = vlens.declareHook(
+  (photo: server.Image | undefined, people: server.Person[]): EditPhotoForm => {
+    if (!photo) {
+      return {
+        title: "",
+        description: "",
+        when: newWhenField("photo", people),
+        tagIds: [],
+        loading: false,
+        error: "",
+      };
+    }
+
     return {
-      title: "",
-      description: "",
-      when: newRecordWhen(),
-      tagIds: [],
+      title: photo.title || "",
+      description: photo.description || "",
+      when: whenFieldFrom("photo", photo.recordTime, photo.photoDate, people),
+      tagIds: photo.tagIds ?? [],
       loading: false,
       error: "",
     };
   }
-
-  return {
-    title: photo.title || "",
-    description: photo.description || "",
-    when: recordWhenFrom(photo.recordTime, photo.photoDate),
-    tagIds: photo.tagIds ?? [],
-    loading: false,
-    error: "",
-  };
-});
+);
 
 export function view(route: string, prefix: string, data: EditPhotoData): preact.ComponentChild {
   const currentAuth = auth.getAuth();
@@ -98,43 +94,32 @@ export function view(route: string, prefix: string, data: EditPhotoData): preact
     return <ViewOnlyPage backLink={`/view-photo/${data.photo.image.id}`} />;
   }
 
-  const form = useEditPhotoForm(data.photo.image);
+  const form = useEditPhotoForm(data.photo.image, data.photo.people ?? []);
 
   return (
     <div>
       <Header isHome={false} />
       <main id="app" className="entry-container">
-        <EditPhotoPage
-          form={form}
-          photo={data.photo.image}
-          people={data.photo.people ?? []}
-          allTags={data.tags}
-        />
+        <EditPhotoPage form={form} photo={data.photo.image} allTags={data.tags} />
       </main>
       <Footer />
     </div>
   );
 }
 
-async function onSubmitEdit(
-  form: EditPhotoForm,
-  photo: server.Image,
-  people: server.Person[],
-  event: Event
-) {
+async function onSubmitEdit(form: EditPhotoForm, photo: server.Image, event: Event) {
   event.preventDefault();
   form.loading = true;
   form.error = "";
 
-  const anchor = people.find(p => p.id === form.when.anchorPersonId);
-  const problem = recordWhenProblem(form.when, false, anchor?.birthday, new Date());
-  if (problem) {
-    form.error = problem;
+  const when = whenSubmit(form.when, new Date());
+  if ("problem" in when) {
+    form.error = when.problem;
     form.loading = false;
     vlens.scheduleRedraw();
     return;
   }
-  await saveEdit(form, photo, recordWhenTime(form.when, new Date(), false));
+  await saveEdit(form, photo, when.recordTime);
 }
 
 async function saveEdit(form: EditPhotoForm, photo: server.Image, recordTime: server.RecordTime) {
@@ -173,14 +158,10 @@ async function saveEdit(form: EditPhotoForm, photo: server.Image, recordTime: se
 interface EditPhotoPageProps {
   form: EditPhotoForm;
   photo: server.Image;
-  people: server.Person[];
   allTags: server.Tag[];
 }
 
-const EditPhotoPage = ({ form, photo, people, allTags }: EditPhotoPageProps) => {
-  if (form.when.anchorPersonId === 0 && people.length === 1)
-    form.when.anchorPersonId = people[0].id;
-  const anchor = people.find(p => p.id === form.when.anchorPersonId);
+const EditPhotoPage = ({ form, photo, allTags }: EditPhotoPageProps) => {
   return (
     <div className="entry-card">
       <h1 className="entry-title">{copy.photos.editTitle}</h1>
@@ -197,7 +178,7 @@ const EditPhotoPage = ({ form, photo, people, allTags }: EditPhotoPageProps) => 
 
       <form
         className="entry-form"
-        onSubmit={vlens.cachePartial(onSubmitEdit, form, photo, people)}
+        onSubmit={vlens.cachePartial(onSubmitEdit, form, photo)}
         noValidate
       >
         {form.error && (
@@ -230,13 +211,7 @@ const EditPhotoPage = ({ form, photo, people, allTags }: EditPhotoPageProps) => 
 
         <div className="entry-subject">
           <span className="entry-label">{copy.photos.taken}</span>
-          <RecordWhenControl
-            when={form.when}
-            isMoment={false}
-            disabled={form.loading}
-            birthday={anchor && !anchor.isPregnancy ? anchor.birthday : undefined}
-            anchors={people}
-          />
+          <RecordWhenControl when={form.when} disabled={form.loading} />
         </div>
 
         <TagPicker
