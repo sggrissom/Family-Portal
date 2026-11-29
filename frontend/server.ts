@@ -1610,26 +1610,7 @@ export interface ImportDataRequest {
 }
 
 export interface ImportDataResponse {
-    importedPeople: number
-    mergedPeople: number
-    skippedPeople: number
-    importedMeasurements: number
-    skippedMeasurements: number
-    importedRelations: number
-    skippedRelations: number
-    importedMilestones: number
-    skippedMilestones: number
-    importedTags: number
-    skippedTags: number
-    importedPhotos: number
-    skippedPhotos: number
-    importedVideos: number
-    skippedVideos: number
-    importedActivities: ActivityImportCounts
-    importedBooks: number
-    skippedBooks: number
-    importedInterviews: number
-    skippedInterviews: number
+    sections: ImportSection[]
     errors: string[]
     warnings: string[]
     personIdMapping: Record<number, number>
@@ -2832,14 +2813,10 @@ export interface BookContent {
     reviewedAt: string
 }
 
-export interface ActivityImportCounts {
-    activities: number
-    seasons: number
-    events: number
-    entries: number
-    appearances: number
-    results: number
-    reused: number
+export interface ImportSection {
+    section: string
+    imported: number
+    merged: number
     skipped: number
 }
 

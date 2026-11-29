@@ -69,8 +69,8 @@ func TestVideoWorkerKeepsImportedTranscripts(t *testing.T) {
 
 	restorer := fx.newUser(t, "restorer")
 	stopWorkers := fx.startArchiveVideoWorkers(t, tools)
-	if resp := fx.importBundle(t, restorer, bundle, importEverything); resp.ImportedVideos != 1 {
-		t.Fatalf("imported %d videos; want 1", resp.ImportedVideos)
+	if resp := fx.importBundle(t, restorer, bundle, importEverything); resp.section("videos").Imported != 1 {
+		t.Fatalf("imported %d videos; want 1", resp.section("videos").Imported)
 	}
 
 	deadline := time.Now().Add(30 * time.Second)

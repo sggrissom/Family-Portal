@@ -92,8 +92,8 @@ func TestArchivePhotosNeedRoomOnDiskOnlyOnce(t *testing.T) {
 	restorer := fx.newUser(t, "restorer")
 
 	resp := fx.importWithDisk(t, restorer, bundle, stagedBytes(t, bundle), importEverything)
-	if resp.ImportedPhotos != len(photos) {
-		t.Errorf("imported %d of %d photos with room to stage them; warnings %v", resp.ImportedPhotos, len(photos), resp.Warnings)
+	if resp.section("photos").Imported != len(photos) {
+		t.Errorf("imported %d of %d photos with room to stage them; warnings %v", resp.section("photos").Imported, len(photos), resp.Warnings)
 	}
 }
 
@@ -106,8 +106,8 @@ func TestArchiveImportLowOnDiskStillLinksPhotosTheFamilyHas(t *testing.T) {
 	restorer := fx.newUser(t, "restorer")
 	fx.importBundle(t, restorer, bundle, ImportDataRequest{ImportActivities: true})
 	resp := fx.importWithDisk(t, restorer, bundle, 0, importEverything)
-	if resp.ImportedPhotos != 0 {
-		t.Errorf("imported %d photos with no room on disk", resp.ImportedPhotos)
+	if resp.section("photos").Imported != 0 {
+		t.Errorf("imported %d photos with no room on disk", resp.section("photos").Imported)
 	}
 
 	want, got := readArchiveContents(t, fx.db, reference.FamilyId), readArchiveContents(t, fx.db, restorer.FamilyId)
@@ -152,8 +152,8 @@ func TestArchiveVideosShareTheDiskTheyNeed(t *testing.T) {
 	restorer := fx.newUser(t, "restorer")
 	roomForOne := stagedBytes(t, bundle) + int64(videoReservationBytes(int(videos[0]))) + videos[0]
 	resp := fx.importWithDisk(t, restorer, bundle, roomForOne, importEverything)
-	if resp.ImportedVideos != 1 {
-		t.Errorf("imported %d videos with room for one; warnings %v", resp.ImportedVideos, resp.Warnings)
+	if resp.section("videos").Imported != 1 {
+		t.Errorf("imported %d videos with room for one; warnings %v", resp.section("videos").Imported, resp.Warnings)
 	}
 }
 
@@ -206,8 +206,8 @@ func TestImportLinksPhotosTheFamilyAlreadyUploaded(t *testing.T) {
 	if got := familyPhotoCount(readArchiveContents(t, fx.db, restorer.FamilyId)); got != photos {
 		t.Errorf("the family has %d photos after the import; want the archive's %d, the uploaded one linked", got, photos)
 	}
-	if resp.ImportedPhotos != photos-1 || resp.SkippedPhotos != 1 {
-		t.Errorf("imported %d and skipped %d photos; want %d and 1", resp.ImportedPhotos, resp.SkippedPhotos, photos-1)
+	if got := resp.section("photos"); got.Imported != photos-1 || got.Merged != 1 || got.Skipped != 0 {
+		t.Errorf("photos %+v; want %d imported and the uploaded one merged", got, photos-1)
 	}
 }
 

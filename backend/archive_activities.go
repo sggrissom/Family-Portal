@@ -267,15 +267,16 @@ func namesFor(personIds []int, personNames map[int]string) []string {
 	return names
 }
 
-type ActivityImportCounts struct {
-	Activities  int `json:"activities"`
-	Seasons     int `json:"seasons"`
-	Events      int `json:"events"`
-	Entries     int `json:"entries"`
-	Appearances int `json:"appearances"`
-	Results     int `json:"results"`
-	Reused      int `json:"reused"`
-	Skipped     int `json:"skipped"`
+type activityImportCounts struct {
+	activities, seasons, events, entries, appearances, results ImportSection
+}
+
+func (c activityImportCounts) sections() []ImportSection {
+	named := func(name string, s ImportSection) ImportSection { s.Section = name; return s }
+	return []ImportSection{
+		named("activities", c.activities), named("seasons", c.seasons), named("events", c.events),
+		named("entries", c.entries), named("appearances", c.appearances), named("results", c.results),
+	}
 }
 
 func importActivities(
@@ -283,23 +284,23 @@ func importActivities(
 	activities []ExportActivity,
 	familyId int,
 	l *archiveLedger,
-) (ActivityImportCounts, []string) {
-	var counts ActivityImportCounts
+) (activityImportCounts, []string) {
+	var counts activityImportCounts
 	var warnings []string
 
 	for _, source := range activities {
 		name := trimField(source.Name, maxNameLength)
 		if name == "" {
-			counts.Skipped++
+			counts.activities.Skipped++
 			warnings = append(warnings, "Skipped an activity with no name")
 			continue
 		}
 
 		activity, reused := findOrCreateActivity(tx, familyId, name, source.Kind, archiveCreatedAt(source.CreatedAt))
 		if reused {
-			counts.Reused++
+			counts.activities.Merged++
 		} else {
-			counts.Activities++
+			counts.activities.Imported++
 		}
 		l.activities[source.Id] = activity.Id
 
@@ -346,19 +347,19 @@ type importSeasonArgs struct {
 	ledger     *archiveLedger
 }
 
-func importSeason(tx *vbolt.Tx, args importSeasonArgs, counts *ActivityImportCounts, warnings *[]string) {
+func importSeason(tx *vbolt.Tx, args importSeasonArgs, counts *activityImportCounts, warnings *[]string) {
 	name := trimField(args.season.Name, maxNameLength)
 	if name == "" {
-		counts.Skipped++
+		counts.seasons.Skipped++
 		*warnings = append(*warnings, "Skipped a season with no name")
 		return
 	}
 
 	season, reused := findOrCreateSeason(tx, args, name)
 	if reused {
-		counts.Reused++
+		counts.seasons.Merged++
 	} else {
-		counts.Seasons++
+		counts.seasons.Imported++
 	}
 	args.ledger.seasons[args.season.Id] = season.Id
 
@@ -366,16 +367,16 @@ func importSeason(tx *vbolt.Tx, args importSeasonArgs, counts *ActivityImportCou
 	for _, sourceEntry := range args.season.Entries {
 		entryName := trimField(sourceEntry.Name, maxNameLength)
 		if entryName == "" {
-			counts.Skipped++
+			counts.entries.Skipped++
 			*warnings = append(*warnings, "Skipped an entry with no name")
 			continue
 		}
 
 		entry, entryReused := findOrCreateEntry(tx, season.Id, args.familyId, entryName, sourceEntry)
 		if entryReused {
-			counts.Reused++
+			counts.entries.Merged++
 		} else {
-			counts.Entries++
+			counts.entries.Imported++
 		}
 		args.ledger.entries[sourceEntry.Id] = entry.Id
 		entryRosters[entry.Id] = importRoster(tx, entry, sourceEntry, args.ledger.people, entryReused, warnings)
@@ -489,10 +490,10 @@ type importEventArgs struct {
 	ledger       *archiveLedger
 }
 
-func importEvent(tx *vbolt.Tx, args importEventArgs, counts *ActivityImportCounts, warnings *[]string) {
+func importEvent(tx *vbolt.Tx, args importEventArgs, counts *activityImportCounts, warnings *[]string) {
 	name := trimField(args.event.Name, maxNameLength)
 	if name == "" {
-		counts.Skipped++
+		counts.events.Skipped++
 		*warnings = append(*warnings, "Skipped an event with no name")
 		return
 	}
@@ -500,9 +501,9 @@ func importEvent(tx *vbolt.Tx, args importEventArgs, counts *ActivityImportCount
 	event, reused := findOrCreateEvent(tx, args, name)
 	args.ledger.events[args.event.Id] = event.Id
 	if reused {
-		counts.Reused++
+		counts.events.Merged++
 	} else {
-		counts.Events++
+		counts.events.Imported++
 	}
 	attachPhotos(args.ledger.photos, args.event.PhotoIds, GetEventPhotoIds(tx, event.Id), func(oldPhotoId, photoId int) {
 		join := EventPhoto{
@@ -518,7 +519,7 @@ func importEvent(tx *vbolt.Tx, args importEventArgs, counts *ActivityImportCount
 	for _, sourceAppearance := range args.event.Appearances {
 		entryId := args.ledger.entries[sourceAppearance.EntryId]
 		if _, inSeason := args.entryRosters[entryId]; !inSeason {
-			counts.Skipped++
+			counts.appearances.Skipped++
 			*warnings = append(*warnings, fmt.Sprintf(
 				"%q: a performance named an entry that is not in this bundle's season", name))
 			continue
@@ -549,10 +550,11 @@ func importEvent(tx *vbolt.Tx, args importEventArgs, counts *ActivityImportCount
 		appearance.Id = matchingAppearanceId(tx, appearance)
 		reused := appearance.Id != 0
 		if reused {
-			counts.Reused++
+			counts.appearances.Merged++
+			counts.results.Merged += len(sourceAppearance.Results)
 		} else {
 			appearance.Id = vbolt.NextIntId(tx, AppearanceBkt)
-			counts.Appearances++
+			counts.appearances.Imported++
 			importResults(tx, appearance, sourceAppearance.Results,
 				args.ledger.people, args.entryRosters[entryId], counts, warnings)
 		}
@@ -612,10 +614,11 @@ func importResults(
 	sources []ExportResult,
 	personIdMapping map[int]int,
 	roster map[int]bool,
-	counts *ActivityImportCounts,
+	counts *activityImportCounts,
 	warnings *[]string,
 ) {
 	if len(sources) > maxResultsPerAppearance {
+		counts.results.Skipped += len(sources) - maxResultsPerAppearance
 		sources = sources[:maxResultsPerAppearance]
 		*warnings = append(*warnings, fmt.Sprintf(
 			"A performance carried more than %d results; the rest were dropped",
@@ -625,7 +628,7 @@ func importResults(
 	for i, source := range sources {
 		kind, ok := normalizeResultKind(source.Kind)
 		if !ok {
-			counts.Skipped++
+			counts.results.Skipped++
 			*warnings = append(*warnings, fmt.Sprintf(
 				"Dropped a result of unknown kind %q", source.Kind))
 			continue
@@ -658,7 +661,7 @@ func importResults(
 			CreatedAt:    archiveCreatedAt(source.CreatedAt),
 		}
 		writeResultTx(tx, &result)
-		counts.Results++
+		counts.results.Imported++
 	}
 }
 

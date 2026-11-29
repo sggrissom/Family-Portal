@@ -209,7 +209,7 @@ func importPhotos(
 	photos []ExportPhoto,
 	l *archiveLedger,
 	staged map[int]stagedMedia,
-) (imported, skipped int, jobs []importedPhoto, warnings []string) {
+) (counts ImportSection, jobs []importedPhoto, warnings []string) {
 	// Going over stops the photo loop rather than failing the import: the people
 	// and measurements already written in this transaction are worth keeping.
 	used := FamilyStorageUsage(tx, familyId)
@@ -223,23 +223,23 @@ func importPhotos(
 		}
 		file, exists := staged[photo.Id]
 		if !exists {
-			skipped++
+			counts.Skipped++
 			continue
 		}
 		hash := file.hash
 		if id, ok := takeMediaByHash(existing, hash); ok {
 			l.photos[photo.Id] = id
-			skipped++
+			counts.Merged++
 			continue
 		}
 		if file.noRoom {
-			skipped++
+			counts.Skipped++
 			noRoom++
 			continue
 		}
 
 		if quotaReached {
-			skipped++
+			counts.Skipped++
 			quotaSkipped++
 			continue
 		}
@@ -248,7 +248,7 @@ func importPhotos(
 		size := file.size
 		if cfg.FamilyStorageQuotaBytes > 0 && used+size > cfg.FamilyStorageQuotaBytes {
 			quotaReached = true
-			skipped++
+			counts.Skipped++
 			quotaSkipped++
 			continue
 		}
@@ -258,7 +258,7 @@ func importPhotos(
 		// does not share files with the photo it came from.
 		uniqueFilename, err := generateUniqueFilename(filePathForOriginal(filepath.Base(photo.ZipPath)))
 		if err != nil {
-			skipped++
+			counts.Skipped++
 			continue
 		}
 		filePath := "photos/" + uniqueFilename
@@ -300,7 +300,7 @@ func importPhotos(
 
 		importPhotoLinks(tx, image, photo, l)
 
-		imported++
+		counts.Imported++
 	}
 
 	if noRoom > 0 {

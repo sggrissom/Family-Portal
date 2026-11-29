@@ -158,13 +158,13 @@ func TestFormatV1ArchiveImports(t *testing.T) {
 	if len(resp.Errors) > 0 {
 		t.Errorf("import errors: %v", resp.Errors)
 	}
-	if resp.ImportedPeople != len(legacy.People) ||
-		resp.ImportedMeasurements != len(legacy.Heights)+len(legacy.Weights) ||
-		resp.ImportedMilestones != moments ||
-		resp.ImportedRelations != len(legacy.Relations) ||
-		resp.ImportedBooks != len(legacy.Books) ||
-		resp.ImportedInterviews != len(legacy.Interviews) ||
-		resp.ImportedActivities.Activities != len(legacy.Activities) {
+	if resp.section("people").Imported != len(legacy.People) ||
+		resp.section("measurements").Imported != len(legacy.Heights)+len(legacy.Weights) ||
+		resp.section("milestones").Imported != moments ||
+		resp.section("relations").Imported != len(legacy.Relations) ||
+		resp.section("books").Imported != len(legacy.Books) ||
+		resp.section("interviews").Imported != len(legacy.Interviews) ||
+		resp.section("activities").Imported != len(legacy.Activities) {
 		t.Errorf("imported %+v from a fixture of %d people, %d measurements, %d moments, %d relations, %d books, %d interviews, %d activities",
 			resp, len(legacy.People), len(legacy.Heights)+len(legacy.Weights), moments,
 			len(legacy.Relations), len(legacy.Books), len(legacy.Interviews), len(legacy.Activities))
@@ -287,4 +287,51 @@ func drainPhotoJobs() (photos []Image) {
 		}
 	})
 	return
+}
+
+func TestImportReportsEverySection(t *testing.T) {
+	fx := setupArchiveFixture(t)
+	interviews := len(readArchiveContents(t, fx.db, fx.familyId)["interviews"])
+	bundle := fx.exportBundle(t, fx.owner, "everything")
+	restorer := fx.newUser(t, "restorer")
+
+	first := fx.importBundle(t, restorer, bundle, importEverything)
+	want := []ImportSection{
+		{Section: "people", Imported: 3},
+		{Section: "tags", Imported: 1},
+		{Section: "measurements", Imported: 3}, // a height, a weight and Ada's birth weight
+		{Section: "relations", Imported: 1},
+		{Section: "milestones", Imported: 1},
+		{Section: "photos", Imported: 2},
+		{Section: "videos", Imported: 1},
+		{Section: "interviews", Imported: interviews},
+		{Section: "activities", Imported: 1},
+		{Section: "seasons", Imported: 1},
+		{Section: "events", Imported: 1},
+		{Section: "entries", Imported: 1},
+		{Section: "appearances", Imported: 1},
+		{Section: "results", Imported: 1},
+		{Section: "books", Imported: 1},
+	}
+	if !reflect.DeepEqual(first.Sections, want) {
+		t.Errorf("first import sections:\n got %+v\nwant %+v", first.Sections, want)
+	}
+
+	second := fx.importBundle(t, restorer, bundle, importEverything)
+	var again []ImportSection
+	for _, s := range want {
+		again = append(again, ImportSection{Section: s.Section, Merged: s.Imported})
+	}
+	if !reflect.DeepEqual(second.Sections, again) {
+		t.Errorf("re-import sections:\n got %+v\nwant %+v", second.Sections, again)
+	}
+}
+
+func (r ImportDataResponse) section(name string) ImportSection {
+	for _, s := range r.Sections {
+		if s.Section == name {
+			return s
+		}
+	}
+	return ImportSection{Section: name}
 }
