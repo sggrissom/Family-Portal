@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/json"
 	"family/cfg"
 	"fmt"
 	"io/fs"
@@ -156,7 +157,7 @@ func TestArchiveVideosShareTheDiskTheyNeed(t *testing.T) {
 	}
 }
 
-func (fx *archiveFixture) uploadPhoto(t *testing.T, user User, filename string, data []byte) {
+func (fx *archiveFixture) uploadPhoto(t *testing.T, user User, filename string, data []byte) Image {
 	t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
@@ -176,9 +177,12 @@ func (fx *archiveFixture) uploadPhoto(t *testing.T, user User, filename string, 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("upload = %d %s", rec.Code, rec.Body.String())
 	}
-	for _, job := range drainPhotoJobs() {
-		t.Cleanup(func() { deletePhotoFiles(Image{FilePath: job.FilePath}) })
+	var resp AddPhotoResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
 	}
+	t.Cleanup(func() { deletePhotoFiles(resp.Image) })
+	return resp.Image
 }
 
 func familyPhotoCount(contents archiveContents) (n int) {
