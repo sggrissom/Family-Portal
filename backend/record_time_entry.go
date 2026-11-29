@@ -32,8 +32,13 @@ func checkRecordTime(tx *vbolt.Tx, familyId int, requested RecordTime, allowPeri
 		anchor = anchorOf(person)
 	}
 	resolveRecordTime(&requested, anchor)
-	// A family east of UTC can already be on tomorrow's UTC day.
-	if err := checkRecordTimeNotFuture(requested, time.Now().UTC().AddDate(0, 0, 1)); err != nil {
+	// A family east of UTC can already be on tomorrow's UTC day. A coarser
+	// calendar date gets no such slack: a year can't start tomorrow.
+	today := time.Now().UTC()
+	if requested.Basis == BasisAge || requested.Precision == PrecisionDay {
+		today = today.AddDate(0, 0, 1)
+	}
+	if err := checkRecordTimeNotFuture(requested, today); err != nil {
 		return requested, err
 	}
 	return requested, nil

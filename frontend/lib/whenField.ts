@@ -42,8 +42,10 @@ export function whenFieldFrom(
   date: string,
   anchors: server.Person[]
 ): WhenField {
-  const field = { ...recordWhenFrom(rt, date), kind, anchors: [] };
-  setWhenAnchors(field, anchors);
+  const field = { ...recordWhenFrom(rt, date), kind, anchors };
+  // A stored anchor stays even when that person is no longer allowed, so
+  // saving an untouched date never re-dates the record by someone else.
+  if (!field.anchorPersonId) setWhenAnchors(field, anchors);
   return field;
 }
 

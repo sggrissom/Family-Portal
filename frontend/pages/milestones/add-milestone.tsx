@@ -53,34 +53,29 @@ type AddMilestoneForm = {
   previews: Record<number, string>;
 };
 
-const useAddMilestoneForm = vlens.declareHook(
-  (personId: number | null, people: server.Person[]): AddMilestoneForm => {
-    scrollSelectedChipIntoView();
-    return {
-      personId,
-      description: "",
-      category: "first",
-      context: "",
-      when: newWhenField(
-        "moment",
-        people.filter(p => p.id === personId)
-      ),
-      photoIds: [],
-      tagIds: [],
-      error: "",
-      saving: false,
-      categoryTouched: false,
-      categorySuggested: false,
-      suggestedPhotoIds: [],
-      lookupKey: "",
-      lookupTimer: 0,
-      uploading: false,
-      uploadProgress: 0,
-      uploadError: "",
-      previews: {},
-    };
-  }
-);
+const useAddMilestoneForm = vlens.declareHook((personId: number | null): AddMilestoneForm => {
+  scrollSelectedChipIntoView();
+  return {
+    personId,
+    description: "",
+    category: "first",
+    context: "",
+    when: newWhenField("moment", []),
+    photoIds: [],
+    tagIds: [],
+    error: "",
+    saving: false,
+    categoryTouched: false,
+    categorySuggested: false,
+    suggestedPhotoIds: [],
+    lookupKey: "",
+    lookupTimer: 0,
+    uploading: false,
+    uploadProgress: 0,
+    uploadError: "",
+    previews: {},
+  };
+});
 
 // Suggestions refresh a moment after the description, person, or date stop
 // changing: a category (unless one was picked by hand) and nearby photos.
@@ -165,7 +160,11 @@ export function view(route: string, prefix: string, data: AddMilestoneData): pre
   const initial = [fromRoute, readLastPerson()].find(
     id => id !== null && data.people.some(p => p.id === id)
   );
-  const form = useAddMilestoneForm(initial ?? null, data.people);
+  const form = useAddMilestoneForm(initial ?? null);
+  setWhenAnchors(
+    form.when,
+    data.people.filter(p => p.id === form.personId)
+  );
 
   return (
     <div>
@@ -224,12 +223,8 @@ async function onSubmitMilestone(form: AddMilestoneForm, event: Event) {
   navigate(`/profile/${personId}`);
 }
 
-function choosePerson(form: AddMilestoneForm, people: server.Person[], personId: number) {
+function choosePerson(form: AddMilestoneForm, personId: number) {
   form.personId = form.personId === personId ? null : personId;
-  setWhenAnchors(
-    form.when,
-    people.filter(p => p.id === form.personId)
-  );
   form.photoIds = [];
   form.error = "";
   vlens.scheduleRedraw();
@@ -279,7 +274,7 @@ const AddMilestonePage = ({ form, people, tags }: AddMilestonePageProps) => {
       <PersonChips
         people={people}
         selected={form.personId !== null ? [form.personId] : []}
-        onToggle={vlens.cachePartial(choosePerson, form, people)}
+        onToggle={vlens.cachePartial(choosePerson, form)}
         label={copy.milestone.who}
         disabled={disabled}
       />

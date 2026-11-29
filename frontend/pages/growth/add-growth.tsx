@@ -69,13 +69,10 @@ type CheckupForm = {
 };
 
 const useCheckupForm = vlens.declareHook(
-  (initialPersonId: number | null, people: server.Person[]): CheckupForm => ({
+  (initialPersonId: number | null): CheckupForm => ({
     personId: initialPersonId,
     entry: newEntry(),
-    when: newWhenField(
-      "measurement",
-      people.filter(p => p.id === initialPersonId)
-    ),
+    when: newWhenField("measurement", []),
     defaultsApplied: false,
     error: "",
     acceptedWarning: "",
@@ -102,7 +99,11 @@ export function view(route: string, prefix: string, data: AddGrowthData): preact
   const initial = [fromRoute, readLastPerson()].find(
     id => id !== null && data.people.some(p => p.id === id)
   );
-  const form = useCheckupForm(initial ?? null, data.people);
+  const form = useCheckupForm(initial ?? null);
+  setWhenAnchors(
+    form.when,
+    data.people.filter(p => p.id === form.personId)
+  );
   if (!form.defaultsApplied) {
     form.defaultsApplied = true;
     applyDefaultUnits(form, data);
@@ -143,10 +144,6 @@ function applyDefaultUnits(form: CheckupForm, data: AddGrowthData) {
 
 function choosePerson(form: CheckupForm, data: AddGrowthData, personId: number) {
   form.personId = form.personId === personId ? null : personId;
-  setWhenAnchors(
-    form.when,
-    data.people.filter(p => p.id === form.personId)
-  );
   form.error = "";
   applyDefaultUnits(form, data);
   vlens.scheduleRedraw();
