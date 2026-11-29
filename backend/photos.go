@@ -727,9 +727,8 @@ func uploadPhotoHandler(w http.ResponseWriter, r *http.Request) {
 			PhotoDate:        calculatedPhotoDate,
 			RecordTime:       recordTime,
 			CreatedAt:        time.Now(),
-			Status:           PhotoProcessing,
 		}
-
+		admitMedia(&image)
 		createImage(tx, &image)
 
 		for _, person := range validPersons {
@@ -751,7 +750,7 @@ func uploadPhotoHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	QueuePhotoProcessing(image.Id)
+	EnqueueMedia(image)
 
 	LogInfoWithRequest(r, LogCategoryPhoto, "Photo upload completed", map[string]interface{}{
 		"userId":      user.Id,

@@ -525,7 +525,7 @@ const PhotoIssues = ({ photos }: { photos: server.PhotoProblems }) => {
         )}
         {photos.failed > 0 && <li>{photos.failed} failed to process</li>}
         {photos.stuck > 0 && (
-          <li>{photos.stuck} stuck in processing for over an hour with nothing attending them</li>
+          <li>{photos.stuck} stuck in processing with no worker holding them</li>
         )}
         {photos.analysisFailed > 0 && <li>{photos.analysisFailed} failed face analysis</li>}
       </ul>

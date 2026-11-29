@@ -538,7 +538,6 @@ func GetSystemAnalytics(ctx *vbeam.Context, req Empty) (resp SystemAnalyticsResp
 		QueueLength: processingCount,
 	}
 
-	stuckBefore := time.Now().Add(-time.Hour)
 	var failures []FailedPhoto
 	for _, photo := range photos {
 		switch {
@@ -548,7 +547,7 @@ func GetSystemAnalytics(ctx *vbeam.Context, req Empty) (resp SystemAnalyticsResp
 				FilePath:  photo.FilePath,
 				CreatedAt: photo.CreatedAt.Format("2006-01-02 15:04"),
 			})
-		case photo.Status == PhotoProcessing && photo.CreatedAt.Before(stuckBefore):
+		case mediaStuck(photo):
 			resp.PhotoFailures.Stuck++
 		}
 	}

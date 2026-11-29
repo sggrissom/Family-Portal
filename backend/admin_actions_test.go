@@ -49,6 +49,7 @@ func TestRequeueStuckPhotos(t *testing.T) {
 			globalPhotoWorker.stopImmediately()
 			globalPhotoWorker = nil
 		}()
+		EnqueueMedia(Image{Id: 2})
 
 		vbolt.WithReadTx(db, func(tx *vbolt.Tx) {
 			resp, err := RequeueStuckPhotos(&vbeam.Context{Tx: tx, Token: token}, RequeueStuckPhotosRequest{})
@@ -56,7 +57,7 @@ func TestRequeueStuckPhotos(t *testing.T) {
 				t.Fatalf("RequeueStuckPhotos() error = %v", err)
 			}
 			if resp.Queued != 1 {
-				t.Errorf("Queued = %d, want 1 — only the row stranded for over an hour", resp.Queued)
+				t.Errorf("Queued = %d, want 1 — only the row no worker holds", resp.Queued)
 			}
 		})
 	})

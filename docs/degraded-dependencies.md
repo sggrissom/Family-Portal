@@ -105,7 +105,7 @@ accepted original, and nothing may be accepted that cannot be kept.
 
 Rejections are the uploader's file, not a fault, so they are counted in admin
 health without making the system unhealthy. Processing failures, videos stuck
-processing for six hours, deletes failing repeatedly, and a family with video
+in processing with no worker holding them, deletes failing repeatedly, and a family with video
 on while processing is unavailable all do.
 
 ## Push notifications

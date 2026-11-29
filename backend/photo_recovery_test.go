@@ -62,7 +62,7 @@ func TestAPhotoQueuedWhileNoWorkerRunsIsFinishedOnStart(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = deletePhotoFiles(photo) })
 
-	QueuePhotoProcessing(photo.Id)
+	EnqueueMedia(photo)
 
 	InitializePhotoWorker(db)
 	t.Cleanup(func() {
