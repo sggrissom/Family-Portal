@@ -30,30 +30,20 @@ func RequeueStuckPhotos(ctx *vbeam.Context, req RequeueStuckPhotosRequest) (resp
 		return
 	}
 
-	pw := activePhotoWorker()
-	if pw == nil {
+	if activePhotoWorker() == nil {
 		err = ErrPhotoWorkerUnavailable
 		return
 	}
 
 	stuckBefore := time.Now().Add(-stuckPhotoAge)
-	var toQueue []PhotoProcessingJob
+	var toQueue []int
 	vbolt.IterateAll(ctx.Tx, ImagesBkt, func(key int, image Image) bool {
 		if !image.IsVideo() && image.Status == PhotoProcessing && image.CreatedAt.Before(stuckBefore) {
-			toQueue = append(toQueue, PhotoProcessingJob{
-				ImageId:   image.Id,
-				FamilyId:  image.FamilyId,
-				FilePath:  image.FilePath,
-				MimeType:  image.MimeType,
-				Reprocess: true,
-			})
+			toQueue = append(toQueue, image.Id)
 		}
 		return true
 	})
-
-	queueBacklog(pw, toQueue,
-		"Failed to requeue a stuck photo",
-		"Stuck-photo backlog fully queued")
+	QueuePhotoReprocessing(toQueue...)
 
 	LogInfo(LogCategoryAdmin, "Requeued photos stranded in processing", map[string]interface{}{
 		"count": len(toQueue),

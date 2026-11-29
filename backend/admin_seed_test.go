@@ -13,7 +13,7 @@ import (
 const testSeedPassword = "review-account-pw"
 
 func init() {
-	processSeedPhotos = func(*vbolt.DB, []PhotoProcessingJob) {}
+	processSeedPhotos = func(*vbolt.DB, []SeedPhoto) {}
 }
 
 func createSeedData(t *testing.T, db *vbolt.DB, token string, req CreateSeedDataRequest) (CreateSeedDataResponse, error) {

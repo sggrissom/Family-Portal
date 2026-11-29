@@ -751,24 +751,7 @@ func uploadPhotoHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	job := PhotoProcessingJob{
-		ImageId:        image.Id,
-		FamilyId:       image.FamilyId,
-		FilePath:       image.FilePath,
-		FileData:       fileData,
-		MimeType:       mimeType,
-		OriginalWidth:  width,
-		OriginalHeight: height,
-	}
-
-	if err := QueuePhotoProcessing(job); err != nil {
-		LogErrorWithRequest(r, LogCategoryPhoto, "Upload could not queue its photo for processing", map[string]interface{}{"photoId": image.Id, "error": err.Error()})
-		markPhotoFailed(image.Id)
-		RespondUnavailableError(w, r,
-			"The photo could not be processed right now. Please try again in a few minutes.",
-			err.Error())
-		return
-	}
+	QueuePhotoProcessing(image.Id)
 
 	LogInfoWithRequest(r, LogCategoryPhoto, "Photo upload completed", map[string]interface{}{
 		"userId":      user.Id,
@@ -787,18 +770,6 @@ func uploadPhotoHandler(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
-}
-
-func markPhotoFailed(imageId int) {
-	vbolt.WithWriteTx(appDb, func(tx *vbolt.Tx) {
-		var image Image
-		if !vbolt.Read(tx, ImagesBkt, imageId, &image) || image.Id == 0 {
-			return
-		}
-		image.Status = PhotoFailed
-		saveImage(tx, &image)
-		vbolt.TxCommit(tx)
-	})
 }
 
 const photoCacheControl = "private, max-age=300, must-revalidate"

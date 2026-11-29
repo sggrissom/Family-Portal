@@ -35,8 +35,11 @@ func (c *appleKeyCache) reset() {
 	c.lastAttempt = time.Time{}
 }
 
-func waitForBacklogFeeders() {
-	backlogFeeders.Wait()
+// startPhotoWorkerWithoutSweep runs a photo worker that only takes what is
+// queued to it, so a test's own Processing rows aren't picked up on start.
+func startPhotoWorkerWithoutSweep(db *vbolt.DB) {
+	globalPhotoWorker = newPhotoWorker(db)
+	globalPhotoWorker.run(nil)
 }
 
 func ValidateRefreshToken(tx *vbolt.Tx, tokenString string) (RefreshToken, bool) {
