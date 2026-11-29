@@ -196,7 +196,7 @@ func (w *videoAnalysisWorker) analyzeFrames(image Image, sampled sampledFrames) 
 		deleteVideoFrameFiles(image)
 		return nil
 	}
-	QueuePhotoEmbedding(image.Id)
+	mediaStepDone(videoFramesStored, image)
 	return nil
 }
 

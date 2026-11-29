@@ -186,7 +186,6 @@ func importVideos(
 			Description:      video.Description,
 			DurationMs:       video.DurationMs,
 			CreatedAt:        orNow(video.CreatedAt),
-			Status:           PhotoProcessing,
 			MediaKind:        MediaVideo,
 			OriginalKey:      key,
 			DerivedBytes:     int(size) + videoPosterAllowance,
@@ -197,6 +196,7 @@ func importVideos(
 			recordTime, photoDate = unknownRecordTime(SourceLegacy), time.Time{}
 		}
 		image.RecordTime, image.PhotoDate = recordTime, photoDate
+		admitMedia(&image)
 		createImage(tx, &image)
 		l.photos[video.Id] = image.Id
 

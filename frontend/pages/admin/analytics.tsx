@@ -417,7 +417,7 @@ const SystemView = ({ data }: { data: server.SystemAnalyticsResponse }) => {
               <span className="error-value">{data.photoFailures.failed}</span>
             </div>
             <div className="error-stat">
-              <span className="error-label">Stuck in processing over an hour</span>
+              <span className="error-label">Stuck in processing</span>
               <span className="error-value">{data.photoFailures.stuck}</span>
             </div>
           </div>

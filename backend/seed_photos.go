@@ -50,8 +50,8 @@ func (s *seeder) photo(familyId int, owner User, file, title, description string
 		Description:      description,
 		PhotoDate:        on,
 		CreatedAt:        s.now,
-		Status:           PhotoProcessing,
 	}
+	admitMedia(&photo)
 	createImage(s.tx, &photo)
 
 	for _, person := range people {
@@ -121,7 +121,7 @@ func ProcessSeedPhotos(db *vbolt.DB, jobs []SeedPhoto) {
 		vbolt.WithWriteTx(db, func(tx *vbolt.Tx) {
 			for _, id := range unwritten {
 				if image := GetImageById(tx, id); image.Id != 0 {
-					image.Status = PhotoFailed
+					mediaFailed(&image, "The original could not be saved.")
 					saveImage(tx, &image)
 				}
 			}
@@ -129,7 +129,7 @@ func ProcessSeedPhotos(db *vbolt.DB, jobs []SeedPhoto) {
 		})
 	}
 	if activePhotoWorker() != nil {
-		QueuePhotoProcessing(ids...)
+		queuePhotoProcessing(ids...)
 		return
 	}
 	pw := newPhotoWorker(db)

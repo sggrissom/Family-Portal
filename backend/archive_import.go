@@ -105,10 +105,10 @@ func (done archiveImported) queue() {
 		QueueMilestoneEmbedding(id)
 	}
 	for _, photo := range done.Photos {
-		QueuePhotoProcessing(photo.ImageId)
+		EnqueueMedia(Image{Id: photo.ImageId})
 	}
 	for _, video := range done.Videos {
-		QueueVideoProcessing(video.ImageId)
+		EnqueueMedia(Image{Id: video.ImageId, MediaKind: MediaVideo})
 	}
 }
 

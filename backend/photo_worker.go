@@ -79,9 +79,7 @@ func activePhotoWorker() *PhotoWorker {
 	return pw
 }
 
-// QueuePhotoProcessing never fails: a photo the worker can't take now stays
-// Processing and the next startup sweep picks it up.
-func QueuePhotoProcessing(imageIds ...int) {
+func queuePhotoProcessing(imageIds ...int) {
 	if globalPhotoWorker != nil {
 		globalPhotoWorker.add(imageIds...)
 	}
@@ -153,7 +151,7 @@ func (pw *PhotoWorker) processPhoto(imageId int) {
 		return
 	}
 
-	err := pw.updatePhotoStatus(imageId, PhotoProcessing)
+	_, err := pw.update(imageId, admitMedia)
 	if err != nil {
 		if errors.Is(err, errPhotoRecordGone) {
 			pw.discardFiles(image)
@@ -165,7 +163,7 @@ func (pw *PhotoWorker) processPhoto(imageId int) {
 
 	sourceData, err := os.ReadFile(photoOriginalPath(image.FilePath))
 	if err != nil {
-		pw.updatePhotoStatus(imageId, PhotoFailed)
+		pw.fail(imageId, "The original file is missing.")
 		outcome(false, "original file is missing: "+err.Error())
 		return
 	}
@@ -176,39 +174,42 @@ func (pw *PhotoWorker) processPhoto(imageId int) {
 
 	processedImages, processedWidth, processedHeight, err := ProcessAndSaveMultipleSizes(sourceData, image.MimeType)
 	if err != nil {
-		pw.updatePhotoStatus(imageId, PhotoFailed)
+		pw.fail(imageId, "The image could not be read.")
 		outcome(false, "could not decode or re-encode the image: "+err.Error())
 		return
 	}
 
 	_, err = writeImageVariants(image.FilePath, processedImages)
 	if err != nil {
-		pw.updatePhotoStatus(imageId, PhotoFailed)
+		pw.fail(imageId, "The resized copies could not be saved.")
 		outcome(false, "could not write the variants to disk: "+err.Error())
 		return
 	}
 
-	err = pw.updatePhotoComplete(imageId, processedWidth, processedHeight)
+	done, err := pw.update(imageId, func(image *Image) {
+		mediaReady(image)
+		if processedWidth > 0 {
+			image.Width = processedWidth
+		}
+		if processedHeight > 0 {
+			image.Height = processedHeight
+		}
+	})
 	if err != nil {
 		if errors.Is(err, errPhotoRecordGone) {
 			pw.discardFiles(image)
 			return
 		}
-		pw.updatePhotoStatus(imageId, PhotoFailed)
+		pw.fail(imageId, "Processing could not be finished.")
 		outcome(false, "could not mark the photo complete: "+err.Error())
 		return
 	}
 
-	// An imported photo arrives with its faces already analysed and decided.
-	analyse := reprocess
-	if !analyse {
-		vbolt.WithReadTx(pw.db, func(tx *vbolt.Tx) { analyse = imageNeedsAnalysis(GetImageById(tx, imageId)) })
+	step := photoProcessed
+	if reprocess {
+		step = photoReprocessed
 	}
-	if analyse {
-		QueuePhotoAnalysis(PhotoAnalysisJob{ImageId: imageId, FamilyId: image.FamilyId})
-	}
-	QueuePhotoFeatures(imageId)
-	QueuePhotoEmbedding(imageId)
+	mediaStepDone(step, done)
 
 	outcome(true, "")
 }
@@ -222,53 +223,26 @@ func (pw *PhotoWorker) discardFiles(image Image) {
 	}
 }
 
-func (pw *PhotoWorker) updatePhotoStatus(imageId int, status int) error {
+// update applies change to the stored photo and saves it.
+func (pw *PhotoWorker) update(imageId int, change func(*Image)) (image Image, err error) {
 	if pw.db == nil {
-		return fmt.Errorf("photo worker database not initialized")
+		return Image{}, fmt.Errorf("photo worker database not initialized")
 	}
-
-	var updateError error
 	vbolt.WithWriteTx(pw.db, func(tx *vbolt.Tx) {
-		image := GetImageById(tx, imageId)
+		image = GetImageById(tx, imageId)
 		if image.Id == 0 {
-			updateError = errPhotoRecordGone
+			err = errPhotoRecordGone
 			return
 		}
-
-		image.Status = status
+		change(&image)
 		saveImage(tx, &image)
 		vbolt.TxCommit(tx)
 	})
-
-	return updateError
+	return
 }
 
-func (pw *PhotoWorker) updatePhotoComplete(imageId int, width, height int) error {
-	if pw.db == nil {
-		return fmt.Errorf("photo worker database not initialized")
-	}
-
-	var updateError error
-	vbolt.WithWriteTx(pw.db, func(tx *vbolt.Tx) {
-		image := GetImageById(tx, imageId)
-		if image.Id == 0 {
-			updateError = errPhotoRecordGone
-			return
-		}
-
-		image.Status = PhotoReady
-		if width > 0 {
-			image.Width = width
-		}
-		if height > 0 {
-			image.Height = height
-		}
-
-		saveImage(tx, &image)
-		vbolt.TxCommit(tx)
-	})
-
-	return updateError
+func (pw *PhotoWorker) fail(imageId int, reason string) {
+	pw.update(imageId, func(image *Image) { mediaFailed(image, reason) })
 }
 
 type ProcessingStats struct {

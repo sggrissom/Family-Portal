@@ -98,8 +98,6 @@ const healthLogWindow = 24 * time.Hour
 
 const healthRecentErrors = 5
 
-const stuckPhotoAge = time.Hour
-
 func GetSystemHealth(ctx *vbeam.Context, req Empty) (resp SystemHealthResponse, err error) {
 	if err = requireAdminAccess(ctx); err != nil {
 		return
@@ -313,8 +311,6 @@ func collectLogProblems(reviewedThrough time.Time) LogProblems {
 	return problems
 }
 
-const stuckVideoAge = 6 * time.Hour
-
 const failingDeleteAttempts = 3
 
 // A rejected video is the uploader's file, not a fault in the system, so it is
@@ -330,7 +326,7 @@ func collectVideoProblems(tx *vbolt.Tx) VideoProblems {
 		problems.Enabled = problems.Enabled || family.VideoEnabled
 		return !problems.Enabled
 	})
-	stuckBefore := time.Now().Add(-stuckVideoAge)
+	stuck := stuckMediaCheck(tx)
 	vbolt.IterateAll(tx, ImagesBkt, func(_ int, image Image) bool {
 		if !image.IsVideo() {
 			return true
@@ -340,7 +336,7 @@ func collectVideoProblems(tx *vbolt.Tx) VideoProblems {
 			problems.Failed++
 		case image.Status == PhotoFailed:
 			problems.Rejected++
-		case image.Status == PhotoProcessing && image.CreatedAt.Before(stuckBefore):
+		case stuck(image):
 			problems.Stuck++
 		}
 		return true
@@ -361,7 +357,7 @@ func collectPhotoProblems(tx *vbolt.Tx) PhotoProblems {
 		WorkerStopped: !processing.IsRunning,
 	}
 
-	stuckBefore := time.Now().Add(-stuckPhotoAge)
+	stuck := stuckMediaCheck(tx)
 	vbolt.IterateAll(tx, ImagesBkt, func(key int, image Image) bool {
 		if image.IsVideo() {
 			return true
@@ -369,7 +365,7 @@ func collectPhotoProblems(tx *vbolt.Tx) PhotoProblems {
 		switch {
 		case image.Status == PhotoFailed:
 			problems.Failed++
-		case image.Status == PhotoProcessing && image.CreatedAt.Before(stuckBefore):
+		case stuck(image):
 			problems.Stuck++
 		}
 		if image.AnalysisStatus == AnalysisFailed {

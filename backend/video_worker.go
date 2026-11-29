@@ -99,7 +99,7 @@ func newVideoWorker(db *vbolt.DB, tools mediaTools, scratch string) *videoWorker
 	return w
 }
 
-func QueueVideoProcessing(imageId int) {
+func queueVideoProcessing(imageId int) {
 	if globalVideoWorker != nil {
 		globalVideoWorker.add(imageId)
 	}
@@ -333,9 +333,8 @@ func (w *videoWorker) process(imageId int) error {
 			}
 			current.PhotoDate = probe.CreatedAt
 		}
-		current.Status = PhotoReady
+		mediaReady(&current)
 		current.ContentHash = contentHash
-		current.ProcessingError = ""
 		current.FilePath = outputs.posterPath
 		current.PlaybackKey = outputs.playbackKey
 		current.Width, current.Height = probe.Width, probe.Height
@@ -346,14 +345,14 @@ func (w *videoWorker) process(imageId int) error {
 		saveImage(tx, &current)
 		vbolt.TxCommit(tx)
 		published = true
+		image = current
 	})
 	if !published {
 		outputs.discard(store)
 		return nil
 	}
 
-	QueuePhotoEmbedding(imageId)
-	QueueVideoAnalysis(imageId)
+	mediaStepDone(videoProcessed, image)
 	w.record(imageId, start, "ready", "")
 	return nil
 }
@@ -370,8 +369,7 @@ func (w *videoWorker) reject(image Image, start time.Time, reason string, cause 
 		}
 		queueMediaDeletionTx(tx, current.OriginalKey)
 		current.OriginalKey = ""
-		current.Status = PhotoFailed
-		current.ProcessingError = reason
+		mediaFailed(&current, reason)
 		current.DerivedBytes = 0
 		saveImage(tx, &current)
 		vbolt.TxCommit(tx)
@@ -396,8 +394,7 @@ func (w *videoWorker) fail(image Image, start time.Time, reason string, keepOrig
 		if !keepOriginal {
 			current.OriginalKey = ""
 		}
-		current.Status = PhotoFailed
-		current.ProcessingError = reason
+		mediaFailed(&current, reason)
 		current.DerivedBytes = 0
 		saveImage(tx, &current)
 		vbolt.TxCommit(tx)
@@ -545,16 +542,10 @@ func RetryFailedVideos(ctx *vbeam.Context, req Empty) (resp RetryFailedVideosRes
 		}
 		return true
 	})
-	for _, id := range ids {
-		image := GetImageById(ctx.Tx, id)
-		image.Status = PhotoProcessing
-		image.ProcessingError = ""
-		image.DerivedBytes = image.FileSize + videoPosterAllowance
-		saveImage(ctx.Tx, &image)
-	}
+	again := RetryMedia(ctx.Tx, ids...)
 	vbolt.TxCommit(ctx.Tx)
-	globalVideoWorker.add(ids...)
-	resp.Queued = len(ids)
+	EnqueueMedia(again...)
+	resp.Queued = len(again)
 	return
 }
 
