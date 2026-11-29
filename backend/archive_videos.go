@@ -118,7 +118,7 @@ func importVideos(
 	l *archiveLedger,
 	staged map[int]stagedMedia,
 	dryRun bool,
-) (imported, skipped int, queued []importedVideo, warnings []string) {
+) (counts ImportSection, queued []importedVideo, warnings []string) {
 	store := activeMediaStore()
 	_, localStore := store.(*localMediaStore)
 	used := FamilyStorageUsage(tx, familyId)
@@ -132,44 +132,44 @@ func importVideos(
 		}
 		file, ok := staged[video.Id]
 		if !ok {
-			skipped++
+			counts.Skipped++
 			continue
 		}
 		hash := file.hash
 		if id, ok := takeMediaByHash(existing, hash); ok {
 			l.photos[video.Id] = id
 			importTranscript(tx, id, familyId, ownerUserId, video.Transcript)
-			skipped++
+			counts.Merged++
 			continue
 		}
 		if file.noRoom {
 			overQuota++
-			skipped++
+			counts.Skipped++
 			continue
 		}
 
 		ext, supported := videoExtensions[video.MimeType]
 		if store == nil || !supported {
 			unavailable++
-			skipped++
+			counts.Skipped++
 			continue
 		}
 		size := file.size
 		reservation := int64(videoReservationBytes(int(size)))
 		if cfg.FamilyStorageQuotaBytes > 0 && used+reservation > cfg.FamilyStorageQuotaBytes {
 			overQuota++
-			skipped++
+			counts.Skipped++
 			continue
 		}
 		if localStore && !dryRun && CheckDiskHeadroom(cfg.MediaDir, pendingDisk+reservation, cfg.MinFreeDiskBytes) != nil {
 			overQuota++
-			skipped++
+			counts.Skipped++
 			continue
 		}
 		pendingDisk += reservation
 		mediaId, err := newMediaId()
 		if err != nil {
-			skipped++
+			counts.Skipped++
 			continue
 		}
 		key := "videos/" + mediaId + "/original" + ext
@@ -208,7 +208,7 @@ func importVideos(
 			ImageId: image.Id,
 			File:    stagedUpload{From: file.path, Key: key, Size: size, ContentType: video.MimeType},
 		})
-		imported++
+		counts.Imported++
 	}
 
 	if unavailable > 0 {

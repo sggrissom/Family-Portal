@@ -20,8 +20,8 @@ func TestImportedActivitiesJoinTheOnesAFamilyHas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.ImportedActivities.Activities != 0 || resp.ImportedActivities.Reused != 1 || resp.ImportedActivities.Seasons != 1 {
-		t.Errorf("imported %+v; want the season added to the family's own swim club", resp.ImportedActivities)
+	if resp.section("activities").Imported != 0 || resp.section("activities").Merged != 1 || resp.section("seasons").Imported != 1 {
+		t.Errorf("imported %+v; want the season added to the family's own swim club", resp.Sections)
 	}
 	source := readArchiveContents(t, fx.db, fx.familyId)
 	restored := readArchiveContents(t, fx.db, restorer.FamilyId)

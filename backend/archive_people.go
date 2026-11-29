@@ -331,7 +331,7 @@ func calculateMatchConfidence(importPerson ImportPerson, existing Person) float6
 	return score / totalFactors
 }
 
-func importMeasurements(tx *vbolt.Tx, importHeights []ImportHeight, importWeights []ImportWeight, personIdMapping map[int]int, familyId int) (int, int, []string) {
+func importMeasurements(tx *vbolt.Tx, importHeights []ImportHeight, importWeights []ImportWeight, personIdMapping map[int]int, familyId int) (counts ImportSection, errors []string) {
 	type measurement struct {
 		label     string
 		personId  int
@@ -353,17 +353,18 @@ func importMeasurements(tx *vbolt.Tx, importHeights []ImportHeight, importWeight
 	}
 	recorderOf := importRecorders(tx, familyId)
 
-	var errors []string
-	importedCount := 0
-	skippedCount := 0
 	for _, m := range measurements {
 		newPersonId, exists := personIdMapping[m.personId]
 		if !exists {
 			errors = append(errors, fmt.Sprintf("%s measurement for unknown person ID: %d", m.label, m.personId))
 			continue
 		}
-		if m.date.Year() == 1 || isDuplicateMeasurement(tx, newPersonId, m.date, m.kind, m.value, m.unit) {
-			skippedCount++
+		if m.date.Year() == 1 {
+			counts.Skipped++
+			continue
+		}
+		if isDuplicateMeasurement(tx, newPersonId, m.date, m.kind, m.value, m.unit) {
+			counts.Merged++
 			continue
 		}
 		if m.createdAt.IsZero() {
@@ -380,10 +381,10 @@ func importMeasurements(tx *vbolt.Tx, importHeights []ImportHeight, importWeight
 			CreatedAt:       m.createdAt,
 			CreatedBy:       recorderOf(m.recorder),
 		})
-		importedCount++
+		counts.Imported++
 	}
 
-	return importedCount, skippedCount, errors
+	return counts, errors
 }
 
 // enteredMeasurement is the value and unit a measurement was entered in.
@@ -539,16 +540,12 @@ func buildRelationExport(tx *vbolt.Tx, people []Person, personNames map[int]stri
 // created or merged onto. Skipped are edges reaching a person who was filtered
 // out, edges already stated in either direction, and edges whose ends collapse
 // onto one person because two import rows merged onto the same existing one.
-func importRelations(tx *vbolt.Tx, relations []ExportRelation, personIdMapping map[int]int) (int, int, []string) {
-	var errors []string
-	importedCount := 0
-	skippedCount := 0
-
+func importRelations(tx *vbolt.Tx, relations []ExportRelation, personIdMapping map[int]int) (counts ImportSection, errors []string) {
 	for _, relation := range relations {
 		fromId, fromExists := personIdMapping[relation.FromId]
 		toId, toExists := personIdMapping[relation.ToId]
 		if !fromExists || !toExists || fromId == toId {
-			skippedCount++
+			counts.Skipped++
 			continue
 		}
 
@@ -560,7 +557,7 @@ func importRelations(tx *vbolt.Tx, relations []ExportRelation, personIdMapping m
 
 		edge := Relation{FromId: fromId, ToId: toId, Kind: kind}
 		if _, found := findRelationTx(tx, edge); found {
-			skippedCount++
+			counts.Merged++
 			continue
 		}
 
@@ -568,13 +565,13 @@ func importRelations(tx *vbolt.Tx, relations []ExportRelation, personIdMapping m
 			errors = append(errors, fmt.Sprintf("Failed to import relationship: %s", err.Error()))
 			continue
 		}
-		importedCount++
+		counts.Imported++
 	}
 
-	return importedCount, skippedCount, errors
+	return counts, errors
 }
 
-func importTags(tx *vbolt.Tx, exportedTags []ExportTag, familyId int, l *archiveLedger) (imported, skipped int) {
+func importTags(tx *vbolt.Tx, exportedTags []ExportTag, familyId int, l *archiveLedger) (counts ImportSection) {
 	for _, exportTag := range exportedTags {
 		lowerName := strings.ToLower(exportTag.Name)
 		tagId := l.tagByName[lowerName]
@@ -585,7 +582,7 @@ func importTags(tx *vbolt.Tx, exportedTags []ExportTag, familyId int, l *archive
 		}
 
 		if tagId != 0 {
-			skipped++
+			counts.Merged++
 		} else {
 			tag := Tag{
 				Id:        vbolt.NextIntId(tx, TagBkt),
@@ -600,7 +597,7 @@ func importTags(tx *vbolt.Tx, exportedTags []ExportTag, familyId int, l *archive
 			vbolt.Write(tx, TagBkt, tag.Id, &tag)
 			vbolt.SetTargetSingleTerm(tx, TagByFamilyIndex, tag.Id, tag.FamilyId)
 			tagId = tag.Id
-			imported++
+			counts.Imported++
 		}
 		l.tagByName[lowerName] = tagId
 		l.tags[exportTag.Id] = tagId

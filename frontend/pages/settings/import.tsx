@@ -8,6 +8,7 @@ import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { FamilySelect } from "../../components/FamilySelect";
+import { copy } from "../../lib/copy";
 import "./import-styles";
 
 type Data = {};
@@ -384,92 +385,21 @@ const ImportPage = ({ form }: ImportPageProps) => {
             {form.dryRun ? "Dry Run Finished: Nothing Was Saved" : "Import Successful!"}
           </h2>
           <div className="import-stats">
-            <div className="stat">
-              <span className="stat-number">{form.result.importedPeople}</span>
-              <span className="stat-label">People Imported</span>
-            </div>
-            {form.result.mergedPeople > 0 && (
-              <div className="stat">
-                <span className="stat-number">{form.result.mergedPeople}</span>
-                <span className="stat-label">People Merged</span>
-              </div>
-            )}
-            {form.result.skippedPeople > 0 && (
-              <div className="stat">
-                <span className="stat-number">{form.result.skippedPeople}</span>
-                <span className="stat-label">People Skipped</span>
-              </div>
-            )}
-            <div className="stat">
-              <span className="stat-number">{form.result.importedMeasurements}</span>
-              <span className="stat-label">Measurements Imported</span>
-            </div>
-            {form.result.skippedMeasurements > 0 && (
-              <div className="stat">
-                <span className="stat-number">{form.result.skippedMeasurements}</span>
-                <span className="stat-label">Measurements Skipped</span>
-              </div>
-            )}
-            {form.result.importedRelations > 0 && (
-              <div className="stat">
-                <span className="stat-number">{form.result.importedRelations}</span>
-                <span className="stat-label">Relationships Imported</span>
-              </div>
-            )}
-            {form.result.skippedRelations > 0 && (
-              <div className="stat">
-                <span className="stat-number">{form.result.skippedRelations}</span>
-                <span className="stat-label">Relationships Skipped</span>
-              </div>
-            )}
-            {form.result.importedMilestones > 0 && (
-              <div className="stat">
-                <span className="stat-number">{form.result.importedMilestones}</span>
-                <span className="stat-label">Moments Imported</span>
-              </div>
-            )}
-            {form.result.skippedMilestones > 0 && (
-              <div className="stat">
-                <span className="stat-number">{form.result.skippedMilestones}</span>
-                <span className="stat-label">Moments Skipped</span>
-              </div>
-            )}
-            {form.result.importedTags > 0 && (
-              <div className="stat">
-                <span className="stat-number">{form.result.importedTags}</span>
-                <span className="stat-label">Tags Imported</span>
-              </div>
-            )}
-            {form.result.skippedTags > 0 && (
-              <div className="stat">
-                <span className="stat-number">{form.result.skippedTags}</span>
-                <span className="stat-label">Tags Skipped</span>
-              </div>
-            )}
-            {form.result.importedPhotos > 0 && (
-              <div className="stat">
-                <span className="stat-number">{form.result.importedPhotos}</span>
-                <span className="stat-label">Photos Imported</span>
-              </div>
-            )}
-            {form.result.skippedPhotos > 0 && (
-              <div className="stat">
-                <span className="stat-number">{form.result.skippedPhotos}</span>
-                <span className="stat-label">Photos Skipped</span>
-              </div>
-            )}
-            {form.result.importedVideos > 0 && (
-              <div className="stat">
-                <span className="stat-number">{form.result.importedVideos}</span>
-                <span className="stat-label">Videos Imported</span>
-              </div>
-            )}
-            {form.result.skippedVideos > 0 && (
-              <div className="stat">
-                <span className="stat-number">{form.result.skippedVideos}</span>
-                <span className="stat-label">Videos Skipped</span>
-              </div>
-            )}
+            {(form.result.sections ?? []).flatMap(section => {
+              const label = copy.archiveImport.sections[section.section] ?? section.section;
+              return [
+                { count: section.imported, text: copy.archiveImport.imported(label) },
+                { count: section.merged, text: copy.archiveImport.merged(label) },
+                { count: section.skipped, text: copy.archiveImport.skipped(label) },
+              ]
+                .filter(stat => stat.count > 0)
+                .map(stat => (
+                  <div className="stat" key={stat.text}>
+                    <span className="stat-number">{stat.count}</span>
+                    <span className="stat-label">{stat.text}</span>
+                  </div>
+                ));
+            })}
           </div>
 
           {form.result.warnings && form.result.warnings.length > 0 && (

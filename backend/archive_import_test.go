@@ -89,7 +89,7 @@ func TestZipImportHonoursTheImportOptions(t *testing.T) {
 
 	restorer := fx.newUser(t, "restorer")
 	resp := fx.importBundle(t, restorer, bundle, ImportDataRequest{FilterPersonIds: []int{chosen.Id}})
-	if resp.ImportedPeople != 1 || resp.ImportedMilestones != 0 || resp.ImportedActivities.Activities != 0 {
+	if resp.section("people").Imported != 1 || resp.section("milestones").Imported != 0 || resp.section("activities").Imported != 0 {
 		t.Errorf("imported %+v; want only %s, without moments or activities", resp, chosen.Name)
 	}
 	inScope := 0
@@ -98,8 +98,8 @@ func TestZipImportHonoursTheImportOptions(t *testing.T) {
 			inScope++
 		}
 	}
-	if resp.ImportedPhotos != inScope || inScope == len(records.Photos) {
-		t.Errorf("imported %d of %d photos; want the %d of or without %s", resp.ImportedPhotos, len(records.Photos), inScope, chosen.Name)
+	if resp.section("photos").Imported != inScope || inScope == len(records.Photos) {
+		t.Errorf("imported %d of %d photos; want the %d of or without %s", resp.section("photos").Imported, len(records.Photos), inScope, chosen.Name)
 	}
 	restored := readArchiveContents(t, fx.db, restorer.FamilyId)
 	if len(restored["people"]) != 1 || len(restored["milestones"]) != 0 || len(restored["activities"]) != 0 {
@@ -135,7 +135,7 @@ func TestZipImportPreviewAndDryRunWriteNothing(t *testing.T) {
 	dryResp.PersonIdMapping, real.PersonIdMapping = nil, nil
 	dryJSON, _ := json.Marshal(dryResp)
 	realJSON, _ := json.Marshal(real)
-	if real.ImportedPhotos == 0 || string(dryJSON) != string(realJSON) {
+	if real.section("photos").Imported == 0 || string(dryJSON) != string(realJSON) {
 		t.Errorf("dry run reported\n%s\nbut the import reported\n%s", dryJSON, realJSON)
 	}
 }
@@ -156,9 +156,9 @@ func TestRecordsImportReportsTheMediaItLeftOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.ImportedPhotos != 0 || resp.SkippedPhotos != len(records.Photos) || resp.SkippedVideos != len(records.Videos) {
+	if resp.section("photos").Imported != 0 || resp.section("photos").Skipped != len(records.Photos) || resp.section("videos").Skipped != len(records.Videos) {
 		t.Errorf("imported %d photos, skipped %d photos and %d videos; want 0, %d, %d",
-			resp.ImportedPhotos, resp.SkippedPhotos, resp.SkippedVideos, len(records.Photos), len(records.Videos))
+			resp.section("photos").Imported, resp.section("photos").Skipped, resp.section("videos").Skipped, len(records.Photos), len(records.Videos))
 	}
 	if !strings.Contains(strings.Join(resp.Warnings, "\n"), "files aren't in this file") {
 		t.Errorf("no warning about the missing media in %v", resp.Warnings)
@@ -186,9 +186,9 @@ func TestImportingRecordsTwiceChangesNothing(t *testing.T) {
 	for _, d := range diffArchiveContents(once, readArchiveContents(t, fx.db, restorer.FamilyId)) {
 		t.Errorf("the second import changed the family: %s", d)
 	}
-	if again.ImportedPeople != 0 || again.MergedPeople != first.ImportedPeople ||
-		again.ImportedMeasurements != 0 || again.SkippedMeasurements != first.ImportedMeasurements ||
-		again.ImportedMilestones != 0 || again.SkippedMilestones != first.ImportedMilestones {
+	if again.section("people").Imported != 0 || again.section("people").Merged != first.section("people").Imported ||
+		again.section("measurements").Imported != 0 || again.section("measurements").Merged != first.section("measurements").Imported ||
+		again.section("milestones").Imported != 0 || again.section("milestones").Merged != first.section("milestones").Imported {
 		t.Errorf("second import reported %+v after a first of %+v", again, first)
 	}
 }
@@ -252,8 +252,8 @@ func TestImportRejectsRecordsThatDontHoldTogether(t *testing.T) {
 	valid, _ := json.Marshal(archiveRecords{
 		People: []ImportPerson{ruth, nora}, Relations: []ExportRelation{{FromId: 1, ToId: 2, Kind: "parent"}},
 	})
-	if resp, err := fx.importRecords(t, restorer, ImportDataRequest{JsonData: string(valid)}); err != nil || resp.ImportedRelations != 1 {
-		t.Errorf("a valid file: imported %d relations, error %v; want 1 and none", resp.ImportedRelations, err)
+	if resp, err := fx.importRecords(t, restorer, ImportDataRequest{JsonData: string(valid)}); err != nil || resp.section("relations").Imported != 1 {
+		t.Errorf("a valid file: imported %d relations, error %v; want 1 and none", resp.section("relations").Imported, err)
 	}
 }
 
@@ -290,7 +290,7 @@ func TestBooksFindMomentsAndInterviewsAlreadyInTheFamily(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.ImportedBooks == 0 {
+	if resp.section("books").Imported == 0 {
 		t.Fatal("no books imported")
 	}
 	source := readArchiveContents(t, fx.db, fx.familyId)["books"]
@@ -337,9 +337,9 @@ func TestFilteredOutMediaIsNotReportedAsSkipped(t *testing.T) {
 	req := ImportDataRequest{FilterPersonIds: []int{chosen.Id}}
 
 	fromZip := fx.importBundle(t, fx.newUser(t, "zip"), bundle, req)
-	if fromZip.SkippedPhotos != 0 || fromZip.SkippedVideos != 0 || fromZip.ImportedVideos != wantVideos {
+	if fromZip.section("photos").Skipped != 0 || fromZip.section("videos").Skipped != 0 || fromZip.section("videos").Imported != wantVideos {
 		t.Errorf("zip skipped %d photos and %d videos and imported %d videos; want 0, 0 and %d",
-			fromZip.SkippedPhotos, fromZip.SkippedVideos, fromZip.ImportedVideos, wantVideos)
+			fromZip.section("photos").Skipped, fromZip.section("videos").Skipped, fromZip.section("videos").Imported, wantVideos)
 	}
 
 	req.JsonData = string(data)
@@ -347,9 +347,9 @@ func TestFilteredOutMediaIsNotReportedAsSkipped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fromRecords.SkippedPhotos != wantPhotos || fromRecords.SkippedVideos != wantVideos {
+	if fromRecords.section("photos").Skipped != wantPhotos || fromRecords.section("videos").Skipped != wantVideos {
 		t.Errorf("records skipped %d photos and %d videos; want %d and %d",
-			fromRecords.SkippedPhotos, fromRecords.SkippedVideos, wantPhotos, wantVideos)
+			fromRecords.section("photos").Skipped, fromRecords.section("videos").Skipped, wantPhotos, wantVideos)
 	}
 }
 
@@ -376,8 +376,8 @@ func TestReimportMatchesPeopleWhoseBirthdayIsNotAtMidnight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.ImportedPeople != 0 || again.MergedPeople != first.ImportedPeople {
-		t.Errorf("second import added %d and merged %d people; want 0 and %d", again.ImportedPeople, again.MergedPeople, first.ImportedPeople)
+	if again.section("people").Imported != 0 || again.section("people").Merged != first.section("people").Imported {
+		t.Errorf("second import added %d and merged %d people; want 0 and %d", again.section("people").Imported, again.section("people").Merged, first.section("people").Imported)
 	}
 }
 
@@ -441,8 +441,8 @@ func TestLegacyFileWithAFutureBirthdayImportsItAsAPregnancy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.ImportedPeople != 3 || resp.ImportedMeasurements != 2 {
-		t.Errorf("imported %d people and %d measurements; want 3 and 2", resp.ImportedPeople, resp.ImportedMeasurements)
+	if resp.section("people").Imported != 3 || resp.section("measurements").Imported != 2 {
+		t.Errorf("imported %d people and %d measurements; want 3 and 2", resp.section("people").Imported, resp.section("measurements").Imported)
 	}
 	if bump, ok := fx.listPeople(t, restorer)["Bump"]; !ok || !bump.IsPregnancy {
 		t.Errorf("Bump = %+v; want a pregnancy", bump)
