@@ -40,7 +40,7 @@ func TestMilestoneImportsQueueCommittedRecords(t *testing.T) {
 				if err = zw.Close(); err != nil {
 					t.Fatal(err)
 				}
-				recorder := postImportBundle(t, fx.owner, archive.Bytes(), ImportDataRequest{ImportMilestones: true})
+				recorder := postImportArchive(t, fx.owner, archive.Bytes(), ImportDataRequest{ImportMilestones: true})
 				if recorder.Code != http.StatusOK {
 					t.Fatalf("import failed: %d %s", recorder.Code, recorder.Body.String())
 				}

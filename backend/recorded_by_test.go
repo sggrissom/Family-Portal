@@ -81,12 +81,9 @@ func TestRecorderSurvivesExportAndImportByName(t *testing.T) {
 		vbolt.TxCommit(tx)
 	})
 
-	exported, err := callAs(t, fx, ExportData, ExportDataRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	exported := downloadArchive(t, fx.db, fx.owner, "records", 0).Body.String()
 	var data archiveRecords
-	if err := json.Unmarshal([]byte(exported.JsonData), &data); err != nil {
+	if err := json.Unmarshal([]byte(exported), &data); err != nil {
 		t.Fatal(err)
 	}
 	byText := map[string]string{}
@@ -108,8 +105,9 @@ func TestRecorderSurvivesExportAndImportByName(t *testing.T) {
 		vbolt.TxCommit(tx)
 	})
 	var resp ImportDataResponse
+	var err error
 	fx.asUser(t, other, func(ctx *vbeam.Context) {
-		resp, err = ImportData(ctx, ImportDataRequest{JsonData: exported.JsonData, ImportMilestones: true})
+		resp, err = ImportData(ctx, ImportDataRequest{JsonData: exported, ImportMilestones: true})
 	})
 	if err != nil {
 		t.Fatal(err)

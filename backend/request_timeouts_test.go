@@ -19,7 +19,7 @@ func TestRequestDeadlinesByRoute(t *testing.T) {
 		{"photo upload", "/api/upload-photo", uploadReadTimeout, defaultWriteTimeout},
 		{"old family import path", "/api/import-bundle", defaultReadTimeout, defaultWriteTimeout},
 		{"archive upload", localMediaUploadPrefix + "imports/abc/archive.zip", mediaUploadReadTimeout, mediaUploadReadTimeout + defaultWriteTimeout},
-		{"family export", "/api/export-bundle", defaultReadTimeout, downloadWriteTimeout},
+		{"family export", "/api/archive", defaultReadTimeout, downloadWriteTimeout},
 		{"database snapshot", SnapshotPath, defaultReadTimeout, downloadWriteTimeout},
 		{"photo download", "/api/photo/1234/medium", defaultReadTimeout, downloadWriteTimeout},
 		{"video upload", localMediaUploadPrefix + "videos/abc/original.mov", mediaUploadReadTimeout, mediaUploadReadTimeout + defaultWriteTimeout},

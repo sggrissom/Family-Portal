@@ -489,10 +489,6 @@ func TestProceduresRefuseAnotherFamilyId(t *testing.T) {
 			_, err := GetChatMessages(ctx, GetChatMessagesRequest{FamilyId: fx.ownerFamily})
 			return err
 		}},
-		{"ExportData", func(ctx *vbeam.Context) error {
-			_, err := ExportData(ctx, ExportDataRequest{FamilyId: fx.ownerFamily})
-			return err
-		}},
 		{"ImportData", func(ctx *vbeam.Context) error {
 			_, err := ImportData(ctx, ImportDataRequest{
 				JsonData: `{"people":[]}`, FamilyId: fx.ownerFamily,

@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -91,13 +93,13 @@ func TestFamilyArchiveRoundTrip(t *testing.T) {
 	fx := setupArchiveFixture(t)
 	source := readArchiveContents(t, fx.db, fx.familyId)
 
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	restorer := fx.newUser(t, "restorer")
-	fx.importBundle(t, restorer, bundle, importEverything)
+	fx.importArchive(t, restorer, bundle, importEverything)
 	restored := readArchiveContents(t, fx.db, restorer.FamilyId)
 	assertArchiveMatches(t, source, restored)
 
-	fx.importBundle(t, restorer, bundle, importEverything)
+	fx.importArchive(t, restorer, bundle, importEverything)
 	reimported := readArchiveContents(t, fx.db, restorer.FamilyId)
 	assertArchiveMatches(t, restored, reimported)
 }
@@ -105,14 +107,14 @@ func TestFamilyArchiveRoundTrip(t *testing.T) {
 func TestRecordsThenEverythingRestoresMediaLinks(t *testing.T) {
 	fx := setupArchiveFixture(t)
 	source := readArchiveContents(t, fx.db, fx.familyId)
-	records := fx.exportBundle(t, fx.owner, "records")
-	everything := fx.exportBundle(t, fx.owner, "everything")
+	records := fx.downloadArchive(t, fx.owner, "records")
+	everything := fx.downloadArchive(t, fx.owner, "everything")
 	restorer := fx.newUser(t, "restorer")
 
-	fx.importBundle(t, restorer, records, importEverything)
-	fx.importBundle(t, restorer, everything, importEverything)
+	fx.importArchive(t, restorer, records, importEverything)
+	fx.importArchive(t, restorer, everything, importEverything)
 	restored := readArchiveContents(t, fx.db, restorer.FamilyId)
-	fx.importBundle(t, restorer, everything, importEverything)
+	fx.importArchive(t, restorer, everything, importEverything)
 	assertArchiveMatches(t, restored, readArchiveContents(t, fx.db, restorer.FamilyId))
 
 	if books := restored["books"]; len(books) != 1 || books[0]["Revision"] != "2" {
@@ -178,23 +180,49 @@ func TestFormatV1ArchiveImports(t *testing.T) {
 	}
 }
 
-func (fx *archiveFixture) exportBundle(t *testing.T, user User, mode string) []byte {
+// downloadArchive fetches a family archive from db the way the settings page does.
+func downloadArchive(t *testing.T, db *vbolt.DB, user User, kind string, familyId int) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "/api/export-bundle?mode="+mode, nil)
+	previous := appDb
+	appDb = db
+	defer func() { appDb = previous }()
+	target := "/api/archive?kind=" + kind
+	if familyId != 0 {
+		target += "&familyId=" + strconv.Itoa(familyId)
+	}
+	req := httptest.NewRequest(http.MethodGet, target, nil)
 	req = req.WithContext(context.WithValue(req.Context(), UserContextKey, user))
 	rec := httptest.NewRecorder()
-	exportBundleHandler(rec, req)
+	archiveDownloadHandler(rec, req)
+	return rec
+}
+
+func (fx *archiveFixture) downloadArchive(t *testing.T, user User, kind string) []byte {
+	t.Helper()
+	rec := downloadArchive(t, fx.db, user, kind, 0)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("export = %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("download %s = %d %s", kind, rec.Code, rec.Body.String())
 	}
 	return rec.Body.Bytes()
 }
 
+func downloadRecords(t *testing.T, db *vbolt.DB, user User) (records archiveRecords) {
+	t.Helper()
+	rec := downloadArchive(t, db, user, "records", 0)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("download records = %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &records); err != nil {
+		t.Fatal(err)
+	}
+	return
+}
+
 var importEverything = ImportDataRequest{ImportMilestones: true, ImportActivities: true}
 
-func (fx *archiveFixture) importBundle(t *testing.T, user User, bundle []byte, options ImportDataRequest) ImportDataResponse {
+func (fx *archiveFixture) importArchive(t *testing.T, user User, bundle []byte, options ImportDataRequest) ImportDataResponse {
 	t.Helper()
-	rec := postImportBundle(t, user, bundle, options)
+	rec := postImportArchive(t, user, bundle, options)
 	var resp ImportDataResponse
 	if rec.Code != http.StatusOK {
 		t.Fatalf("import = %d %s", rec.Code, rec.Body.String())
@@ -211,7 +239,7 @@ func (fx *archiveFixture) importBundle(t *testing.T, user User, bundle []byte, o
 // postImportBundle imports a zip the way the import page does: begin, PUT to
 // the signed URL, complete, then wait for the job. It answers like an HTTP
 // endpoint so callers can check the outcome by status code.
-func postImportBundle(t *testing.T, user User, bundle []byte, options ImportDataRequest) *httptest.ResponseRecorder {
+func postImportArchive(t *testing.T, user User, bundle []byte, options ImportDataRequest) *httptest.ResponseRecorder {
 	t.Helper()
 	useArchiveUploadStore(t)
 	rec := httptest.NewRecorder()
@@ -221,7 +249,7 @@ func postImportBundle(t *testing.T, user User, bundle []byte, options ImportData
 		return rec
 	}
 	begun, err := callProc(t, user, BeginArchiveImport, BeginArchiveImportRequest{
-		FamilyId: options.FamilyId, Filename: "family.zip", Size: len(bundle),
+		FamilyId: options.FamilyId, Filename: archiveFilename(bundle), Size: len(bundle),
 	})
 	if err != nil {
 		return fail(err)
@@ -239,6 +267,13 @@ func postImportBundle(t *testing.T, user User, bundle []byte, options ImportData
 	rec.WriteHeader(http.StatusOK)
 	json.NewEncoder(rec).Encode(status.Result)
 	return rec
+}
+
+func archiveFilename(archive []byte) string {
+	if bytes.HasPrefix(archive, []byte("{")) {
+		return "family-records.json"
+	}
+	return "family.zip"
 }
 
 // runArchiveImport completes an uploaded archive and waits for its job.
@@ -292,10 +327,10 @@ func drainPhotoJobs() (photos []Image) {
 func TestImportReportsEverySection(t *testing.T) {
 	fx := setupArchiveFixture(t)
 	interviews := len(readArchiveContents(t, fx.db, fx.familyId)["interviews"])
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	restorer := fx.newUser(t, "restorer")
 
-	first := fx.importBundle(t, restorer, bundle, importEverything)
+	first := fx.importArchive(t, restorer, bundle, importEverything)
 	want := []ImportSection{
 		{Section: "people", Imported: 3},
 		{Section: "tags", Imported: 1},
@@ -317,7 +352,7 @@ func TestImportReportsEverySection(t *testing.T) {
 		t.Errorf("first import sections:\n got %+v\nwant %+v", first.Sections, want)
 	}
 
-	second := fx.importBundle(t, restorer, bundle, importEverything)
+	second := fx.importArchive(t, restorer, bundle, importEverything)
 	var again []ImportSection
 	for _, s := range want {
 		again = append(again, ImportSection{Section: s.Section, Merged: s.Imported})
