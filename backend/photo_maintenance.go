@@ -166,29 +166,19 @@ func ReprocessAllPhotos(ctx *vbeam.Context, req ReprocessAllPhotosRequest) (resp
 		return
 	}
 
-	pw := activePhotoWorker()
-	if pw == nil {
+	if activePhotoWorker() == nil {
 		err = ErrPhotoWorkerUnavailable
 		return
 	}
 
-	var toQueue []PhotoProcessingJob
+	var toQueue []int
 	vbolt.IterateAll(ctx.Tx, ImagesBkt, func(key int, image Image) bool {
 		if !image.IsVideo() && !isPhotoProcessed(image) {
-			toQueue = append(toQueue, PhotoProcessingJob{
-				ImageId:   image.Id,
-				FamilyId:  image.FamilyId,
-				FilePath:  image.FilePath,
-				MimeType:  image.MimeType,
-				Reprocess: true,
-			})
+			toQueue = append(toQueue, image.Id)
 		}
 		return true
 	})
-
-	queueBacklog(pw, toQueue,
-		"Failed to queue photo for reprocessing",
-		"Reprocess backlog fully queued")
+	QueuePhotoReprocessing(toQueue...)
 
 	resp.Queued = len(toQueue)
 	return

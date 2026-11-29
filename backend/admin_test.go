@@ -802,9 +802,8 @@ func TestReprocessAllPhotosQueues(t *testing.T) {
 	})
 
 	t.Run("Queues the backlog from a read transaction", func(t *testing.T) {
-		InitializePhotoWorker(10, db)
+		startPhotoWorkerWithoutSweep(db)
 		defer func() {
-			waitForBacklogFeeders()
 			globalPhotoWorker.stopImmediately()
 			globalPhotoWorker = nil
 		}()

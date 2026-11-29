@@ -105,15 +105,7 @@ func (done archiveImported) queue() {
 		QueueMilestoneEmbedding(id)
 	}
 	for _, photo := range done.Photos {
-		err := QueuePhotoProcessing(PhotoProcessingJob{
-			ImageId: photo.ImageId, FamilyId: photo.FamilyId, FilePath: photo.FilePath, MimeType: photo.MimeType,
-		})
-		if err != nil {
-			LogWarn(LogCategoryPhoto, "Imported photo left for stuck-photo recovery", map[string]interface{}{
-				"photoId": photo.ImageId,
-				"error":   err.Error(),
-			})
-		}
+		QueuePhotoProcessing(photo.ImageId)
 	}
 	for _, video := range done.Videos {
 		QueueVideoProcessing(video.ImageId)

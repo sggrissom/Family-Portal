@@ -114,7 +114,7 @@ type SeedSummary struct {
 	Books        int
 	// PhotoJobs carry the bytes for photos whose variants still need
 	// rendering. Pass them to ProcessSeedPhotos once the tx has committed.
-	PhotoJobs []PhotoProcessingJob
+	PhotoJobs []SeedPhoto
 }
 
 // SeedDemoData writes the whole demo dataset into tx and records a SeedRun

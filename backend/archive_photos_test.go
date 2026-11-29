@@ -30,7 +30,7 @@ func TestImportedFacesSurviveTheAnalysisThatFollows(t *testing.T) {
 		{Descriptor: make([]float32, 128), Rect: [4]int{20, 0, 40, 30}},
 	}})
 	for _, job := range jobs {
-		globalPhotoWorker.processPhotoJob(job)
+		globalPhotoWorker.processPhoto(job.Id)
 	}
 	waitFor(t, func() bool {
 		analysed := true

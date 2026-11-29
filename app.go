@@ -326,7 +326,7 @@ func MakeApplication() *vbeam.Application {
 	backend.RegisterBackupHandlers(app)
 
 	// Initialize background photo processing worker
-	backend.InitializePhotoWorker(100, app.DB) // Queue size of 100 jobs
+	backend.InitializePhotoWorker(app.DB)
 
 	// Initialize background face analysis worker
 	backend.InitializeAnalysisWorker(app.DB)

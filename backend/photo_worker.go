@@ -11,17 +11,6 @@ import (
 	"go.hasen.dev/vbolt"
 )
 
-type PhotoProcessingJob struct {
-	ImageId        int
-	FamilyId       int
-	FilePath       string
-	FileData       []byte
-	MimeType       string
-	OriginalWidth  int
-	OriginalHeight int
-	Reprocess      bool
-}
-
 const maxRecentPhotoAttempts = 20
 
 type PhotoAttempt struct {
@@ -33,35 +22,54 @@ type PhotoAttempt struct {
 	Reason     string    `json:"reason"`
 }
 
+// PhotoWorker renders a photo's variants from the original on disk. Its
+// backlog holds image ids only, so anything left Processing by a restart is
+// found again by the startup sweep.
 type PhotoWorker struct {
-	workerLifecycle
-	jobQueue chan PhotoProcessingJob
+	*backlogWorker[int]
 	db       *vbolt.DB
 	attempts attemptLog[PhotoAttempt]
+
+	reprocessMu sync.Mutex
+	reprocess   map[int]bool
 }
 
 var globalPhotoWorker *PhotoWorker
 
 var errPhotoRecordGone = errors.New("photo record no longer exists")
 
-func InitializePhotoWorker(queueSize int, db *vbolt.DB) {
+func InitializePhotoWorker(db *vbolt.DB) {
 	if globalPhotoWorker != nil {
 		LogInfo(LogCategoryWorker, "Photo worker already initialized, skipping")
 		return
 	}
-
-	LogInfo(LogCategoryWorker, "Initializing photo processing worker", map[string]interface{}{"queueSize": queueSize})
-	globalPhotoWorker = &PhotoWorker{
-		jobQueue: make(chan PhotoProcessingJob, queueSize),
-		db:       db,
-	}
-
-	LogInfo(LogCategoryWorker, "Photo worker initialized with database reference")
-	globalPhotoWorker.Start()
+	pw := newPhotoWorker(db)
+	globalPhotoWorker = pw
+	pw.run(func() []int { return photosNeedingProcessing(db) })
 	LogInfo(LogCategoryWorker, "Photo processing worker started")
 }
 
-var errPhotoWorkerStopped = errors.New("photo worker stopped")
+func newPhotoWorker(db *vbolt.DB) *PhotoWorker {
+	pw := &PhotoWorker{db: db, reprocess: map[int]bool{}}
+	pw.backlogWorker = newBacklogWorker("Photo worker", func(id int) error {
+		pw.processPhoto(id)
+		return nil
+	})
+	return pw
+}
+
+func photosNeedingProcessing(db *vbolt.DB) (ids []int) {
+	vbolt.WithReadTx(db, func(tx *vbolt.Tx) {
+		awaiting := archiveMediaAwaitingFiles(tx)
+		vbolt.IterateAll(tx, ImagesBkt, func(_ int, image Image) bool {
+			if !image.IsVideo() && image.Status == PhotoProcessing && !awaiting[image.Id] {
+				ids = append(ids, image.Id)
+			}
+			return true
+		})
+	})
+	return
+}
 
 func activePhotoWorker() *PhotoWorker {
 	pw := globalPhotoWorker
@@ -71,201 +79,144 @@ func activePhotoWorker() *PhotoWorker {
 	return pw
 }
 
-func (pw *PhotoWorker) queueBlocking(job PhotoProcessingJob) error {
-	select {
-	case pw.jobQueue <- job:
-		return nil
-	case <-pw.stopping():
-		return errPhotoWorkerStopped
+// QueuePhotoProcessing never fails: a photo the worker can't take now stays
+// Processing and the next startup sweep picks it up.
+func QueuePhotoProcessing(imageIds ...int) {
+	if globalPhotoWorker != nil {
+		globalPhotoWorker.add(imageIds...)
 	}
 }
 
-var backlogFeeders sync.WaitGroup
-
-func queueBacklog(pw *PhotoWorker, jobs []PhotoProcessingJob, failureMsg, doneMsg string) {
-	if pw == nil || len(jobs) == 0 {
-		return
-	}
-
-	backlogFeeders.Add(1)
-	go func() {
-		defer backlogFeeders.Done()
-		for _, job := range jobs {
-			if err := pw.queueBlocking(job); err != nil {
-				LogErrorSimple(LogCategoryAdmin, failureMsg, map[string]interface{}{
-					"photoId": job.ImageId,
-					"error":   err.Error(),
-				})
-				return
-			}
-		}
-		LogInfo(LogCategoryAdmin, doneMsg, map[string]interface{}{
-			"count": len(jobs),
-		})
-	}()
-}
-
-func QueuePhotoProcessing(job PhotoProcessingJob) error {
-	if globalPhotoWorker == nil {
-		return fmt.Errorf("photo worker not initialized")
-	}
-
-	select {
-	case globalPhotoWorker.jobQueue <- job:
-		return nil
-	default:
-	}
-
-	// The original is already on disk, so a burst of uploads waits for room
-	// instead of failing photos that were saved.
-	pw := activePhotoWorker()
+// QueuePhotoReprocessing also clears the old variants and analyses faces
+// again. A restart forgets the request and the photo is processed normally.
+func QueuePhotoReprocessing(imageIds ...int) {
+	pw := globalPhotoWorker
 	if pw == nil {
-		return fmt.Errorf("processing queue is full")
-	}
-	job.FileData = nil
-	LogInfo(LogCategoryPhoto, "Photo deferred until the processing queue has room", map[string]interface{}{
-		"photoId": job.ImageId,
-	})
-	backlogFeeders.Add(1)
-	go func() {
-		defer backlogFeeders.Done()
-		if err := pw.queueBlocking(job); err != nil {
-			LogWarn(LogCategoryWorker, "Deferred photo was not queued; it will show as stuck", map[string]interface{}{
-				"photoId": job.ImageId,
-				"error":   err.Error(),
-			})
-		}
-	}()
-	return nil
-}
-
-func (pw *PhotoWorker) Start() {
-	quit, done, ok := pw.start()
-	if !ok {
 		return
 	}
-
-	go pw.processJobs(quit, done)
-	LogInfo(LogCategoryWorker, "Photo processing worker started")
+	pw.reprocessMu.Lock()
+	for _, id := range imageIds {
+		pw.reprocess[id] = true
+	}
+	pw.reprocessMu.Unlock()
+	pw.add(imageIds...)
 }
 
-func (pw *PhotoWorker) StopAndDrain(ctx context.Context) bool {
-	return pw.stopAndWait(ctx, true)
+func (pw *PhotoWorker) takeReprocess(imageId int) bool {
+	pw.reprocessMu.Lock()
+	defer pw.reprocessMu.Unlock()
+	wanted := pw.reprocess[imageId]
+	delete(pw.reprocess, imageId)
+	return wanted
+}
+
+func StopPhotoWorker(ctx context.Context) bool {
+	if globalPhotoWorker == nil {
+		return true
+	}
+	return globalPhotoWorker.stopWait(ctx)
 }
 
 func GetQueueLength() int {
 	if globalPhotoWorker == nil {
 		return 0
 	}
-	return len(globalPhotoWorker.jobQueue)
+	return globalPhotoWorker.length()
 }
 
-func (pw *PhotoWorker) processJobs(quit <-chan struct{}, done chan struct{}) {
-	defer close(done)
-	for {
-		select {
-		case job := <-pw.jobQueue:
-			pw.processPhotoJob(job)
-		case <-quit:
-			drained := drainQueue(pw.drainContext(), pw.jobQueue, pw.processPhotoJob)
-			LogInfo(LogCategoryWorker, "Photo worker received stop signal", map[string]interface{}{
-				"drained":   drained,
-				"abandoned": len(pw.jobQueue),
-			})
-			return
-		}
-	}
-}
-
-func (pw *PhotoWorker) processPhotoJob(job PhotoProcessingJob) {
+func (pw *PhotoWorker) processPhoto(imageId int) {
 	startTime := time.Now()
+	reprocess := pw.takeReprocess(imageId)
 
 	outcome := func(success bool, reason string) {
 		now := time.Now()
 		pw.attempts.record(now, success, reason, PhotoAttempt{
 			Time:       now,
-			ImageId:    job.ImageId,
-			Reprocess:  job.Reprocess,
+			ImageId:    imageId,
+			Reprocess:  reprocess,
 			Success:    success,
 			DurationMs: int(time.Since(startTime).Milliseconds()),
 			Reason:     reason,
 		}, maxRecentPhotoAttempts)
 		if !success {
 			LogWarn(LogCategoryPhoto, "Photo processing failed", map[string]interface{}{
-				"photoId":   job.ImageId,
-				"reprocess": job.Reprocess,
+				"photoId":   imageId,
+				"reprocess": reprocess,
 				"reason":    reason,
 			})
 		}
 	}
 
-	err := pw.updatePhotoStatus(job.ImageId, PhotoProcessing)
+	var image Image
+	vbolt.WithReadTx(pw.db, func(tx *vbolt.Tx) { image = GetImageById(tx, imageId) })
+	if image.Id == 0 || image.IsVideo() || (!reprocess && image.Status != PhotoProcessing) {
+		return
+	}
+
+	err := pw.updatePhotoStatus(imageId, PhotoProcessing)
 	if err != nil {
 		if errors.Is(err, errPhotoRecordGone) {
-			pw.discardJobFiles(job)
+			pw.discardFiles(image)
 			return
 		}
 		outcome(false, "could not mark the photo as processing: "+err.Error())
 		return
 	}
 
-	sourceData := job.FileData
-	if len(sourceData) == 0 {
-		sourceData, err = os.ReadFile(photoOriginalPath(job.FilePath))
-		if err != nil {
-			pw.updatePhotoStatus(job.ImageId, PhotoFailed)
-			outcome(false, "original file is missing: "+err.Error())
-			return
-		}
-	}
-
-	if job.Reprocess {
-		removePhotoVariants(job.FilePath)
-	}
-
-	processedImages, processedWidth, processedHeight, err := ProcessAndSaveMultipleSizes(sourceData, job.MimeType)
+	sourceData, err := os.ReadFile(photoOriginalPath(image.FilePath))
 	if err != nil {
-		pw.updatePhotoStatus(job.ImageId, PhotoFailed)
+		pw.updatePhotoStatus(imageId, PhotoFailed)
+		outcome(false, "original file is missing: "+err.Error())
+		return
+	}
+
+	if reprocess {
+		removePhotoVariants(image.FilePath)
+	}
+
+	processedImages, processedWidth, processedHeight, err := ProcessAndSaveMultipleSizes(sourceData, image.MimeType)
+	if err != nil {
+		pw.updatePhotoStatus(imageId, PhotoFailed)
 		outcome(false, "could not decode or re-encode the image: "+err.Error())
 		return
 	}
 
-	_, err = writeImageVariants(job.FilePath, processedImages)
+	_, err = writeImageVariants(image.FilePath, processedImages)
 	if err != nil {
-		pw.updatePhotoStatus(job.ImageId, PhotoFailed)
+		pw.updatePhotoStatus(imageId, PhotoFailed)
 		outcome(false, "could not write the variants to disk: "+err.Error())
 		return
 	}
 
-	err = pw.updatePhotoComplete(job.ImageId, processedWidth, processedHeight)
+	err = pw.updatePhotoComplete(imageId, processedWidth, processedHeight)
 	if err != nil {
 		if errors.Is(err, errPhotoRecordGone) {
-			pw.discardJobFiles(job)
+			pw.discardFiles(image)
 			return
 		}
-		pw.updatePhotoStatus(job.ImageId, PhotoFailed)
+		pw.updatePhotoStatus(imageId, PhotoFailed)
 		outcome(false, "could not mark the photo complete: "+err.Error())
 		return
 	}
 
 	// An imported photo arrives with its faces already analysed and decided.
-	analyse := job.Reprocess
+	analyse := reprocess
 	if !analyse {
-		vbolt.WithReadTx(pw.db, func(tx *vbolt.Tx) { analyse = imageNeedsAnalysis(GetImageById(tx, job.ImageId)) })
+		vbolt.WithReadTx(pw.db, func(tx *vbolt.Tx) { analyse = imageNeedsAnalysis(GetImageById(tx, imageId)) })
 	}
 	if analyse {
-		QueuePhotoAnalysis(PhotoAnalysisJob{ImageId: job.ImageId, FamilyId: job.FamilyId})
+		QueuePhotoAnalysis(PhotoAnalysisJob{ImageId: imageId, FamilyId: image.FamilyId})
 	}
-	QueuePhotoFeatures(job.ImageId)
-	QueuePhotoEmbedding(job.ImageId)
+	QueuePhotoFeatures(imageId)
+	QueuePhotoEmbedding(imageId)
 
 	outcome(true, "")
 }
 
-func (pw *PhotoWorker) discardJobFiles(job PhotoProcessingJob) {
-	if err := deletePhotoFiles(Image{FilePath: job.FilePath}); err != nil {
+func (pw *PhotoWorker) discardFiles(image Image) {
+	if err := deletePhotoFiles(Image{FilePath: image.FilePath}); err != nil {
 		LogErrorSimple(LogCategoryWorker, "Failed to discard files for a deleted photo", map[string]interface{}{
-			"photoId": job.ImageId,
+			"photoId": image.Id,
 			"error":   err.Error(),
 		})
 	}
@@ -286,10 +237,7 @@ func (pw *PhotoWorker) updatePhotoStatus(imageId int, status int) error {
 
 		image.Status = status
 		saveImage(tx, &image)
-
-		if updateError == nil {
-			vbolt.TxCommit(tx)
-		}
+		vbolt.TxCommit(tx)
 	})
 
 	return updateError
@@ -317,10 +265,7 @@ func (pw *PhotoWorker) updatePhotoComplete(imageId int, width, height int) error
 		}
 
 		saveImage(tx, &image)
-
-		if updateError == nil {
-			vbolt.TxCommit(tx)
-		}
+		vbolt.TxCommit(tx)
 	})
 
 	return updateError
@@ -345,7 +290,7 @@ func GetProcessingStats() ProcessingStats {
 	pw := globalPhotoWorker
 	stats := pw.attempts.stats()
 	return ProcessingStats{
-		QueueLength:     len(pw.jobQueue),
+		QueueLength:     pw.length(),
 		IsRunning:       pw.isRunning(),
 		Processed:       stats.succeeded,
 		Failed:          stats.failed,

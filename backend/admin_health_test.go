@@ -109,7 +109,7 @@ func TestGetSystemHealthIsQuietWhenNothingIsWrong(t *testing.T) {
 		globalPhotoWorker.stopImmediately()
 	}
 	globalPhotoWorker = nil
-	InitializePhotoWorker(5, db)
+	startPhotoWorkerWithoutSweep(db)
 	t.Cleanup(func() {
 		globalPhotoWorker.stopImmediately()
 		globalPhotoWorker = nil

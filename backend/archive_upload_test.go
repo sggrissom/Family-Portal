@@ -321,7 +321,7 @@ func TestOtherWritesGoThroughWhileAnImportStagesMedia(t *testing.T) {
 	}
 	for _, job := range jobs {
 		if _, err := os.Stat(photoOriginalPath(job.FilePath)); err != nil {
-			t.Errorf("photo %d is queued without its file: %v", job.ImageId, err)
+			t.Errorf("photo %d is queued without its file: %v", job.Id, err)
 		}
 	}
 	var images []Image
@@ -489,7 +489,7 @@ func TestArchiveImportStoppedAfterItCommitsPlacesItsMediaOnRestart(t *testing.T)
 	}
 	for _, job := range jobs {
 		if _, err := os.Stat(photoOriginalPath(job.FilePath)); err != nil {
-			t.Errorf("photo %d has no file after the restart: %v", job.ImageId, err)
+			t.Errorf("photo %d has no file after the restart: %v", job.Id, err)
 		}
 	}
 	for _, video := range familyVideos(t, fx.db, restorer.FamilyId) {

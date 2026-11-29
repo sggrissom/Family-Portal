@@ -241,13 +241,12 @@ func callProc[Req any, Resp any](t *testing.T, user User, proc func(*vbeam.Conte
 	return
 }
 
-func drainPhotoJobs() (jobs []PhotoProcessingJob) {
-	for {
-		select {
-		case job := <-globalPhotoWorker.jobQueue:
-			jobs = append(jobs, job)
-		default:
-			return
+func drainPhotoJobs() (photos []Image) {
+	pw := globalPhotoWorker
+	vbolt.WithReadTx(pw.db, func(tx *vbolt.Tx) {
+		for id, ok := pw.pop(); ok; id, ok = pw.pop() {
+			photos = append(photos, GetImageById(tx, id))
 		}
-	}
+	})
+	return
 }
