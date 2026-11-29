@@ -85,7 +85,7 @@ func TestRecorderSurvivesExportAndImportByName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var data ExportDataStructure
+	var data archiveRecords
 	if err := json.Unmarshal([]byte(exported.JsonData), &data); err != nil {
 		t.Fatal(err)
 	}

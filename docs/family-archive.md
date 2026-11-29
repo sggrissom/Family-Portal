@@ -82,7 +82,9 @@ with that field stamped at import time.
 
 Search indexes, moment and photo embeddings, vision analysis output
 (`photo_features`), transcript embeddings (`speech_vectors`), sampled video
-frames and face descriptors. These are recomputed from the carried data:
+frames and face descriptors, plus the fields of archived rows listed in
+`archiveDerivedFields` (a photo's status, size and codecs, for example). These
+are recomputed from the carried data:
 
 - moment and interview-answer embeddings are queued when the import commits
 - imported photos and videos go through the normal processing queue, which
@@ -228,7 +230,11 @@ exports the Everything archive, imports it into a fresh family, compares the
 two with ids replaced by content keys (a person's name and birthday, a photo's
 hash, and so on), then imports again and checks that nothing changed. The
 comparison masks nothing. A field the archive leaves out on purpose is listed
-in `archiveExcludedFields` or `archiveIgnored`, with the reason.
+in `archiveExcludedFields`, and a field the site recomputes after an import in
+`archiveDerivedFields`, both in `backend/archive.go` with the reason.
+`TestArchiveFieldPolicyNamesRealFields` fails if either names a field that
+doesn't exist. Row identity, accounts and storage locations are skipped by the
+test's own `archiveIgnored`.
 
 To check a real restore by hand, as in the 2026-11-04 drill:
 

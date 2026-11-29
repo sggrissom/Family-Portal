@@ -122,17 +122,14 @@ var archiveRefs = map[string]string{
 	"AppearanceId": "appearances",
 }
 
-// archiveIgnored are fields that are not family data: row identity, user
-// accounts, storage locations (compared by content instead) and values the
-// workers derive again after an import.
+// archiveIgnored are fields the comparison skips besides the archive's own
+// excluded and derived fields: row identity, user accounts, and storage
+// locations, which are compared by content instead.
 var archiveIgnored = map[string]bool{
 	"Id": true, "FamilyId": true,
 	"OwnerUserId": true, "CreatedBy": true, "EditedBy": true, "ChangedBy": true,
 	"families.InviteCode": true, "families.Creation": true,
 	"images.FilePath": true, "images.OriginalKey": true, "images.PlaybackKey": true,
-	"images.Status": true, "images.AnalysisStatus": true, "images.Width": true, "images.Height": true,
-	"images.DerivedBytes": true, "images.ContentHash": true, "images.ProcessingError": true, "images.VideoCodec": true, "images.AudioCodec": true,
-	"people.Age": true, "people.FaceDescriptor": true, "photo_faces.Descriptor": true,
 }
 
 var bookItemBuckets = map[BookItemKind]string{
@@ -262,7 +259,8 @@ func (v *contentView) flatten(t *testing.T, bucket, path string, val reflect.Val
 		for i := 0; i < typ.NumField(); i++ {
 			f := typ.Field(i)
 			_, excludedField := archiveExcludedFields[bucket+"."+f.Name]
-			if !f.IsExported() || excludedField || archiveIgnored[f.Name] || archiveIgnored[bucket+"."+f.Name] {
+			_, derivedField := archiveDerivedFields[bucket+"."+f.Name]
+			if !f.IsExported() || excludedField || derivedField || archiveIgnored[f.Name] || archiveIgnored[bucket+"."+f.Name] {
 				continue
 			}
 			sub := f.Name
