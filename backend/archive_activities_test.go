@@ -64,3 +64,42 @@ func TestEveryRoundOfABracketSurvivesReimport(t *testing.T) {
 		t.Errorf("after importing twice: %s", d)
 	}
 }
+
+func TestPhotosRestoredOntoAnExistingPerformanceAdvanceItsRevision(t *testing.T) {
+	fx := setupArchiveFixture(t)
+	records := fx.exportBundle(t, fx.owner, "records")
+	everything := fx.exportBundle(t, fx.owner, "everything")
+	restorer := fx.newUser(t, "restorer")
+
+	storedHeat := func() (appearance Appearance, photoIds []int) {
+		vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+			appearances := GetFamilyAppearances(tx, restorer.FamilyId)
+			if len(appearances) != 1 {
+				t.Fatalf("restored %d performances; want the one heat", len(appearances))
+			}
+			appearance = appearances[0]
+			photoIds = GetAppearancePhotoIds(tx, appearance.Id)
+		})
+		return
+	}
+
+	fx.importBundle(t, restorer, records, importEverything)
+	before, photos := storedHeat()
+	if len(photos) != 0 {
+		t.Fatalf("a records import linked %d photos; want none", len(photos))
+	}
+
+	fx.importBundle(t, restorer, everything, importEverything)
+	after, photos := storedHeat()
+	if after.Id != before.Id || len(photos) != 1 {
+		t.Fatalf("everything import: heat %d with %d photos; want heat %d with its photo", after.Id, len(photos), before.Id)
+	}
+	if after.Revision != before.Revision+1 {
+		t.Errorf("revision = %d after the photos landed; want %d", after.Revision, before.Revision+1)
+	}
+
+	fx.importBundle(t, restorer, everything, importEverything)
+	if again, _ := storedHeat(); again.Revision != after.Revision {
+		t.Errorf("revision = %d after an import that changed nothing; want %d", again.Revision, after.Revision)
+	}
+}

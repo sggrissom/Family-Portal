@@ -73,7 +73,19 @@ func resolveActivityPhotoIds(tx *vbolt.Tx, photoIds []int, familyId int) ([]int,
 	return ordered, nil
 }
 
+// setAppearancePhotosTx replaces a stored performance's photos and counts the
+// change.
 func setAppearancePhotosTx(tx *vbolt.Tx, appearance Appearance, photoIds []int) error {
+	if err := replaceAppearancePhotoRowsTx(tx, appearance, photoIds); err != nil {
+		return err
+	}
+	touchAppearanceTx(tx, appearance.Id)
+	return nil
+}
+
+// replaceAppearancePhotoRowsTx leaves the revision alone, for a save that
+// writes the performance itself.
+func replaceAppearancePhotoRowsTx(tx *vbolt.Tx, appearance Appearance, photoIds []int) error {
 	ordered, err := resolveActivityPhotoIds(tx, photoIds, appearance.FamilyId)
 	if err != nil {
 		return err
@@ -133,9 +145,7 @@ func SetAppearancePhotos(ctx *vbeam.Context, req SetAppearancePhotosRequest) (re
 	if err = setAppearancePhotosTx(ctx.Tx, appearance, req.PhotoIds); err != nil {
 		return
 	}
-	// Reloaded inside the write: the copy above came from the read that
-	// preceded it, and writing it back could undo a change made in between.
-	touchAppearanceTx(ctx.Tx, appearance.Id)
+	// Reloaded: the copy above came from the read before the write.
 	appearance = GetAppearanceById(ctx.Tx, appearance.Id)
 	resp.Appearance = appearanceView(ctx.Tx, user, appearance)
 	vbolt.TxCommit(ctx.Tx)

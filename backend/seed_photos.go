@@ -93,7 +93,7 @@ func (s *seeder) appearancePhotos(appearance Appearance, photos ...Image) {
 	for _, photo := range photos {
 		ids = append(ids, photo.Id)
 	}
-	if err := setAppearancePhotosTx(s.tx, appearance, ids); err != nil {
+	if err := replaceAppearancePhotoRowsTx(s.tx, appearance, ids); err != nil {
 		s.fail(fmt.Errorf("appearance photos: %w", err))
 	}
 }
