@@ -635,7 +635,7 @@ func TestArchiveImportsClearStagingACrashLeftBehind(t *testing.T) {
 
 func TestARecordsFileTooBigForARequestImportsThroughTheUpload(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	var records ImportDataStructure
+	var records archiveRecords
 	if err := json.Unmarshal([]byte(fx.exportRecords(t, fx.owner)), &records); err != nil {
 		t.Fatal(err)
 	}

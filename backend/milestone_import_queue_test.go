@@ -18,7 +18,7 @@ func TestMilestoneImportsQueueCommittedRecords(t *testing.T) {
 			previous := globalMilestoneWorker
 			globalMilestoneWorker = newBacklogWorker("import test", func(int) error { return nil })
 			t.Cleanup(func() { globalMilestoneWorker = previous })
-			data := ImportDataStructure{
+			data := archiveRecords{
 				People:     []ImportPerson{{Id: 100, FamilyId: 100, Name: "Imported child", Birthday: fx.alice.Birthday}},
 				Milestones: []ExportMilestone{{Id: 100, PersonId: 100, Description: "First steps", Category: "development", MilestoneDate: featuresEpoch}},
 			}

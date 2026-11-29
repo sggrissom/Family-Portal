@@ -1,5 +1,7 @@
 package backend
 
+import "time"
+
 // ArchiveClass says what the family archive does with a bucket: archives it,
 // rebuilds it after import, or leaves it out. See ADR 0001.
 type ArchiveClass int
@@ -107,4 +109,47 @@ var archiveBuckets = map[string]archiveBucket{
 // leaves out, keyed bucket.Field, with the reason.
 var archiveExcludedFields = map[string]string{
 	"families.VideoEnabled": reasonAccount + ": only an admin turns video on",
+}
+
+// archiveDerivedFields are fields of archived buckets that the site
+// recomputes after an import, keyed bucket.Field, with what recomputes them.
+var archiveDerivedFields = map[string]string{
+	"images.Status":          "the media pipeline, as it processes the file",
+	"images.AnalysisStatus":  "face analysis, after processing",
+	"images.Width":           "the media pipeline, from the file",
+	"images.Height":          "the media pipeline, from the file",
+	"images.DerivedBytes":    "the media pipeline, from the sizes it writes",
+	"images.ContentHash":     "the import, from the file's bytes",
+	"images.ProcessingError": "the media pipeline, as it processes the file",
+	"images.VideoCodec":      "the media pipeline, from the file",
+	"images.AudioCodec":      "the media pipeline, from the file",
+	"people.Age":             "the birthday, whenever the person is read",
+	"people.FaceDescriptor":  "face analysis, from the profile photo",
+	"photo_faces.Descriptor": "face analysis, from the photo",
+}
+
+// archiveRecords is the Records file: every section of a family archive
+// except the media files. An Everything archive carries it as data.json.
+type archiveRecords struct {
+	FormatVersion int `json:"formatVersion"`
+
+	People     []ImportPerson    `json:"people"`
+	Relations  []ExportRelation  `json:"relations"`
+	Heights    []ImportHeight    `json:"heights"`
+	Weights    []ImportWeight    `json:"weights"`
+	Milestones []ExportMilestone `json:"milestones"`
+	Tags       []ExportTag       `json:"tags"`
+	Photos     []ExportPhoto     `json:"photos,omitempty"`
+	Places     []ExportPlace     `json:"places,omitempty"`
+	Videos     []ExportVideo     `json:"videos,omitempty"`
+	Family     *ExportFamily     `json:"family,omitempty"`
+	Activities []ExportActivity  `json:"activities,omitempty"`
+	Books      []ExportBook      `json:"books,omitempty"`
+
+	InterviewQuestions []ExportInterviewQuestion `json:"interviewQuestions,omitempty"`
+	Interviews         []ExportInterview         `json:"interviews,omitempty"`
+	InterviewCadence   *InterviewCadence         `json:"interviewCadence,omitempty"`
+	InterviewDismissed []string                  `json:"interviewDismissedKeys,omitempty"`
+
+	ExportDate time.Time `json:"export_date"`
 }

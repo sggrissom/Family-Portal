@@ -544,7 +544,7 @@ func runArchiveImportJob(db *vbolt.DB, id int) {
 	}
 	defer closeArchive()
 	setArchiveImportState(db, id, ArchiveImportStaging, func(job *ArchiveImport) {
-		job.Records = archiveRecordCount(archive.ImportDataStructure)
+		job.Records = archiveRecordCount(archive.archiveRecords)
 		job.Media = len(archive.media)
 	})
 
@@ -812,7 +812,7 @@ func openUploadedArchive(store MediaStore, key string, size int64) (archive fami
 	return archive, closeFn, nil
 }
 
-func archiveRecordCount(r ImportDataStructure) int {
+func archiveRecordCount(r archiveRecords) int {
 	return len(r.People) + len(r.Relations) + len(r.Heights) + len(r.Weights) + len(r.Milestones) +
 		len(r.Tags) + len(r.Photos) + len(r.Videos) + len(r.Activities) + len(r.Books) +
 		len(r.InterviewQuestions) + len(r.Interviews)

@@ -267,23 +267,6 @@ func namesFor(personIds []int, personNames map[int]string) []string {
 	return names
 }
 
-func countExportedActivities(activities []ExportActivity) (seasons, events, entries, appearances, results int) {
-	for _, activity := range activities {
-		seasons += len(activity.Seasons)
-		for _, season := range activity.Seasons {
-			entries += len(season.Entries)
-			events += len(season.Events)
-			for _, event := range season.Events {
-				appearances += len(event.Appearances)
-				for _, appearance := range event.Appearances {
-					results += len(appearance.Results)
-				}
-			}
-		}
-	}
-	return
-}
-
 type ActivityImportCounts struct {
 	Activities  int `json:"activities"`
 	Seasons     int `json:"seasons"`
