@@ -14,14 +14,7 @@ import { RecordWhenControl } from "../../components/RecordWhenControl";
 import { HeightField, WeightField } from "../../components/MeasurementFields";
 import { chipOrder } from "../../lib/familyGroups";
 import { copy } from "../../lib/copy";
-import {
-  RecordWhen,
-  WhenRequest,
-  exactWhenProblem,
-  exactWhenRequest,
-  exactWhenTime,
-  newRecordWhen,
-} from "../../lib/recordWhen";
+import { WhenField, newWhenField, setWhenAnchors, whenSubmit } from "../../lib/whenField";
 import {
   CheckupEntry,
   checkupValues,
@@ -68,7 +61,7 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
 type CheckupForm = {
   personId: number | null;
   entry: CheckupEntry;
-  when: RecordWhen;
+  when: WhenField;
   defaultsApplied: boolean;
   error: string;
   acceptedWarning: string;
@@ -76,10 +69,13 @@ type CheckupForm = {
 };
 
 const useCheckupForm = vlens.declareHook(
-  (initialPersonId: number | null): CheckupForm => ({
+  (initialPersonId: number | null, people: server.Person[]): CheckupForm => ({
     personId: initialPersonId,
     entry: newEntry(),
-    when: newRecordWhen(),
+    when: newWhenField(
+      "measurement",
+      people.filter(p => p.id === initialPersonId)
+    ),
     defaultsApplied: false,
     error: "",
     acceptedWarning: "",
@@ -106,7 +102,7 @@ export function view(route: string, prefix: string, data: AddGrowthData): preact
   const initial = [fromRoute, readLastPerson()].find(
     id => id !== null && data.people.some(p => p.id === id)
   );
-  const form = useCheckupForm(initial ?? null);
+  const form = useCheckupForm(initial ?? null, data.people);
   if (!form.defaultsApplied) {
     form.defaultsApplied = true;
     applyDefaultUnits(form, data);
@@ -147,14 +143,18 @@ function applyDefaultUnits(form: CheckupForm, data: AddGrowthData) {
 
 function choosePerson(form: CheckupForm, data: AddGrowthData, personId: number) {
   form.personId = form.personId === personId ? null : personId;
+  setWhenAnchors(
+    form.when,
+    data.people.filter(p => p.id === form.personId)
+  );
   form.error = "";
   applyDefaultUnits(form, data);
   vlens.scheduleRedraw();
 }
 
-function ageAtEntry(person: server.Person | undefined, when: WhenRequest): number | null {
-  if (when.inputType === "age") return (when.ageYears ?? 0) * 12 + (when.ageMonths ?? 0);
-  return when.date ? personAgeMonths(person, when.date) : null;
+function ageAtEntry(person: server.Person | undefined, rt: server.RecordTime): number | null {
+  if (rt.basis === "age") return rt.ageYears * 12 + rt.ageMonths;
+  return personAgeMonths(person, rt.from ?? "");
 }
 
 async function saveCheckup(form: CheckupForm, data: AddGrowthData, event: Event) {
@@ -167,22 +167,20 @@ async function saveCheckup(form: CheckupForm, data: AddGrowthData, event: Event)
     return;
   }
   const values = checkupValues(form.entry);
-  const problem =
-    values.error ||
-    exactWhenProblem(form.when, data.people.find(p => p.id === form.personId)?.birthday);
-  if (problem) {
+  const now = new Date();
+  const when = whenSubmit(form.when, now);
+  const problem = values.error || ("problem" in when ? when.problem : "");
+  if (problem || "problem" in when) {
     form.error = problem;
     vlens.scheduleRedraw();
     return;
   }
 
   const personId = form.personId;
-  const now = new Date();
-  const when = exactWhenRequest(form.when, now);
   const person = data.people.find(p => p.id === personId);
   const warning = plausibilityWarning(
     values,
-    ageAtEntry(person, when),
+    ageAtEntry(person, when.recordTime),
     person?.gender ?? server.Unknown,
     data.growth.get(personId) ?? [],
     now
@@ -200,7 +198,7 @@ async function saveCheckup(form: CheckupForm, data: AddGrowthData, event: Event)
 
   const [resp, err] = await server.AddCheckup({
     personId,
-    recordTime: exactWhenTime(form.when, now, personId),
+    recordTime: when.recordTime,
     height: values.height,
     weight: values.weight,
   });
@@ -261,13 +259,7 @@ const CheckupPage = ({ form, data }: { form: CheckupForm; data: AddGrowthData })
               <span className="entry-subject-missing">{copy.measurement.pickPerson}</span>
             )}
           </span>
-          <RecordWhenControl
-            when={form.when}
-            isMoment={false}
-            exact
-            disabled={disabled}
-            birthday={person?.birthday}
-          />
+          <RecordWhenControl when={form.when} disabled={disabled} />
         </div>
 
         <FormError message={form.error} />

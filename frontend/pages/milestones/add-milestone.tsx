@@ -10,12 +10,12 @@ import { getIdFromRoute } from "../../lib/routeHelpers";
 import { chipOrder } from "../../lib/familyGroups";
 import { copy } from "../../lib/copy";
 import {
-  RecordWhen,
-  newRecordWhen,
-  recordWhenLookup,
-  recordWhenProblem,
-  recordWhenTime,
-} from "../../lib/recordWhen";
+  WhenField,
+  newWhenField,
+  setWhenAnchors,
+  whenLookup,
+  whenSubmit,
+} from "../../lib/whenField";
 import { RecordWhenControl } from "../../components/RecordWhenControl";
 import { readLastPerson, returnPath, takeReturnPath, writeLastPerson } from "../../lib/addFlow";
 import { NoFamilyMembersPage } from "../../components/NoFamilyMembersPage";
@@ -37,7 +37,7 @@ type AddMilestoneForm = {
   description: string;
   category: string;
   context: string;
-  when: RecordWhen;
+  when: WhenField;
   photoIds: number[];
   tagIds: number[];
   error: string;
@@ -53,35 +53,40 @@ type AddMilestoneForm = {
   previews: Record<number, string>;
 };
 
-const useAddMilestoneForm = vlens.declareHook((personId: number | null): AddMilestoneForm => {
-  scrollSelectedChipIntoView();
-  return {
-    personId,
-    description: "",
-    category: "first",
-    context: "",
-    when: newRecordWhen(),
-    photoIds: [],
-    tagIds: [],
-    error: "",
-    saving: false,
-    categoryTouched: false,
-    categorySuggested: false,
-    suggestedPhotoIds: [],
-    lookupKey: "",
-    lookupTimer: 0,
-    uploading: false,
-    uploadProgress: 0,
-    uploadError: "",
-    previews: {},
-  };
-});
+const useAddMilestoneForm = vlens.declareHook(
+  (personId: number | null, people: server.Person[]): AddMilestoneForm => {
+    scrollSelectedChipIntoView();
+    return {
+      personId,
+      description: "",
+      category: "first",
+      context: "",
+      when: newWhenField(
+        "moment",
+        people.filter(p => p.id === personId)
+      ),
+      photoIds: [],
+      tagIds: [],
+      error: "",
+      saving: false,
+      categoryTouched: false,
+      categorySuggested: false,
+      suggestedPhotoIds: [],
+      lookupKey: "",
+      lookupTimer: 0,
+      uploading: false,
+      uploadProgress: 0,
+      uploadError: "",
+      previews: {},
+    };
+  }
+);
 
 // Suggestions refresh a moment after the description, person, or date stop
 // changing: a category (unless one was picked by hand) and nearby photos.
 function scheduleLookups(form: AddMilestoneForm) {
   const text = form.description.trim();
-  const when = recordWhenLookup(form.when, new Date());
+  const when = whenLookup(form.when, new Date());
   const key = JSON.stringify([form.personId, text, when]);
   if (key === form.lookupKey) return;
   form.lookupKey = key;
@@ -108,13 +113,12 @@ function scheduleLookups(form: AddMilestoneForm) {
 }
 
 function applyAgeFromText(form: AddMilestoneForm, years: number, months: number) {
-  form.when = {
-    ...form.when,
+  Object.assign(form.when, {
     mode: "age",
     ageYears: String(years),
     ageMonths: months ? String(months) : "",
     ageToYears: "",
-  };
+  });
   vlens.scheduleRedraw();
 }
 
@@ -161,7 +165,7 @@ export function view(route: string, prefix: string, data: AddMilestoneData): pre
   const initial = [fromRoute, readLastPerson()].find(
     id => id !== null && data.people.some(p => p.id === id)
   );
-  const form = useAddMilestoneForm(initial ?? null);
+  const form = useAddMilestoneForm(initial ?? null, data.people);
 
   return (
     <div>
@@ -174,23 +178,21 @@ export function view(route: string, prefix: string, data: AddMilestoneData): pre
   );
 }
 
-async function onSubmitMilestone(form: AddMilestoneForm, people: server.Person[], event: Event) {
+async function onSubmitMilestone(form: AddMilestoneForm, event: Event) {
   event.preventDefault();
   if (form.saving || form.uploading) return;
 
   const personId = form.personId;
+  const when = whenSubmit(form.when, new Date());
   const problem =
     personId === null
       ? copy.milestone.pickPerson
       : !form.description.trim()
         ? copy.milestone.needsText
-        : recordWhenProblem(
-            { ...form.when, anchorPersonId: personId },
-            true,
-            people.find(p => p.id === personId)?.birthday,
-            new Date()
-          );
-  if (problem || personId === null) {
+        : "problem" in when
+          ? when.problem
+          : "";
+  if (problem || personId === null || "problem" in when) {
     form.error = problem;
     vlens.scheduleRedraw();
     return;
@@ -207,7 +209,7 @@ async function onSubmitMilestone(form: AddMilestoneForm, people: server.Person[]
     context: form.context.trim(),
     photoIds: form.photoIds,
     tagIds: form.tagIds,
-    recordTime: recordWhenTime({ ...form.when, anchorPersonId: personId }, new Date(), true),
+    recordTime: when.recordTime,
   });
 
   if (!resp) {
@@ -222,8 +224,12 @@ async function onSubmitMilestone(form: AddMilestoneForm, people: server.Person[]
   navigate(`/profile/${personId}`);
 }
 
-function choosePerson(form: AddMilestoneForm, personId: number) {
+function choosePerson(form: AddMilestoneForm, people: server.Person[], personId: number) {
   form.personId = form.personId === personId ? null : personId;
+  setWhenAnchors(
+    form.when,
+    people.filter(p => p.id === form.personId)
+  );
   form.photoIds = [];
   form.error = "";
   vlens.scheduleRedraw();
@@ -273,14 +279,14 @@ const AddMilestonePage = ({ form, people, tags }: AddMilestonePageProps) => {
       <PersonChips
         people={people}
         selected={form.personId !== null ? [form.personId] : []}
-        onToggle={vlens.cachePartial(choosePerson, form)}
+        onToggle={vlens.cachePartial(choosePerson, form, people)}
         label={copy.milestone.who}
         disabled={disabled}
       />
 
       <form
         className="entry-form"
-        onSubmit={vlens.cachePartial(onSubmitMilestone, form, people)}
+        onSubmit={vlens.cachePartial(onSubmitMilestone, form)}
         noValidate
       >
         <FormError message={form.error} />
@@ -296,12 +302,7 @@ const AddMilestonePage = ({ form, people, tags }: AddMilestonePageProps) => {
 
         <div className="entry-subject">
           <span className="entry-label">{copy.when.label}</span>
-          <RecordWhenControl
-            when={form.when}
-            isMoment={true}
-            disabled={disabled}
-            birthday={people.find(p => p.id === form.personId)?.birthday}
-          />
+          <RecordWhenControl when={form.when} disabled={disabled} />
           {statedAge && !ageAlreadyUsed && (
             <button
               type="button"
