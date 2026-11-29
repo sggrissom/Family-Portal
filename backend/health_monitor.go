@@ -166,7 +166,7 @@ func describeHealth(health SystemHealthResponse) string {
 		add("Photos: %d failed to process", health.Photos.Failed)
 	}
 	if health.Photos.Stuck > 0 {
-		add("Photos: %d stuck processing for over an hour", health.Photos.Stuck)
+		add("Photos: %d stuck processing with no worker holding them", health.Photos.Stuck)
 	}
 	if health.Photos.AnalysisFailed > 0 {
 		add("Photos: %d failed face analysis", health.Photos.AnalysisFailed)

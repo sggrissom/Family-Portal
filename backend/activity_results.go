@@ -360,6 +360,15 @@ func prepareResults(inputs []ResultInput, familyId int, roster []int) ([]Result,
 	return prepared, nil
 }
 
+// setAppearanceResultsTx replaces a stored performance's results and counts the
+// change.
+func setAppearanceResultsTx(tx *vbolt.Tx, appearanceId int, prepared []Result) {
+	replaceResultsTx(tx, appearanceId, prepared)
+	touchAppearanceTx(tx, appearanceId)
+}
+
+// replaceResultsTx leaves the revision alone, for a save that writes the
+// performance itself.
 func replaceResultsTx(tx *vbolt.Tx, appearanceId int, prepared []Result) {
 	for _, existing := range GetAppearanceResults(tx, appearanceId) {
 		deleteResultRowTx(tx, existing.Id)
@@ -392,10 +401,8 @@ func SetAppearanceResults(ctx *vbeam.Context, req SetAppearanceResultsRequest) (
 	}
 
 	vbeam.UseWriteTx(ctx)
-	replaceResultsTx(ctx.Tx, appearance.Id, prepared)
-	// Reloaded inside the write: the copy above came from the read that
-	// preceded it, and writing it back could undo a change made in between.
-	touchAppearanceTx(ctx.Tx, appearance.Id)
+	setAppearanceResultsTx(ctx.Tx, appearance.Id, prepared)
+	// Reloaded: the copy above came from the read before the write.
 	appearance = GetAppearanceById(ctx.Tx, appearance.Id)
 	resp.Appearance = appearanceView(ctx.Tx, user, appearance)
 	vbolt.TxCommit(ctx.Tx)
@@ -504,5 +511,5 @@ func commitAppearanceSaveTx(tx *vbolt.Tx, save *appearanceSave) error {
 	}
 	writeAppearanceTx(tx, &save.appearance)
 	replaceResultsTx(tx, save.appearance.Id, save.results)
-	return setAppearancePhotosTx(tx, save.appearance, save.photoIds)
+	return replaceAppearancePhotoRowsTx(tx, save.appearance, save.photoIds)
 }

@@ -59,8 +59,7 @@ func setupAccessFixture(t *testing.T) (accessFixture, func()) {
 			MeasurementType: "height",
 			Value:           90.5,
 			Unit:            "cm",
-			InputType:       "date",
-			MeasurementDate: stringPtr("2023-06-15"),
+			RecordTime:      onDay("2023-06-15"),
 		}, famA)
 		if err != nil {
 			t.Fatalf("AddGrowthDataTx: %v", err)
@@ -290,8 +289,7 @@ func TestFamilyScopedHelpersDenyForeignFamily(t *testing.T) {
 			MeasurementType: "height",
 			Value:           95,
 			Unit:            "cm",
-			InputType:       "date",
-			MeasurementDate: stringPtr("2023-07-15"),
+			RecordTime:      onDay("2023-07-15"),
 		}, foreign); err == nil {
 			t.Error("AddGrowthDataTx allowed writing against a foreign family's person")
 		}

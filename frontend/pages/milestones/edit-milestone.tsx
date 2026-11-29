@@ -7,13 +7,7 @@ import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { getIdFromRoute } from "../../lib/routeHelpers";
 import { copy } from "../../lib/copy";
-import {
-  RecordWhen,
-  recordWhenFrom,
-  recordWhenLookup,
-  recordWhenProblem,
-  recordWhenTime,
-} from "../../lib/recordWhen";
+import { WhenField, whenFieldFrom, whenLookup, whenSubmit } from "../../lib/whenField";
 import { RecordWhenControl } from "../../components/RecordWhenControl";
 import { ErrorPage, ViewOnlyPage } from "../../components/ErrorPage";
 import { canContribute } from "../../lib/authCache";
@@ -32,7 +26,7 @@ type EditMilestoneForm = {
   description: string;
   category: string;
   context: string;
-  when: RecordWhen;
+  when: WhenField;
   photoIds: number[];
   tagIds: number[];
   error: string;
@@ -47,11 +41,11 @@ type EditMilestoneForm = {
 };
 
 const useEditMilestoneForm = vlens.declareHook(
-  (milestone: server.Milestone): EditMilestoneForm => ({
+  (milestone: server.Milestone, people: server.Person[]): EditMilestoneForm => ({
     description: milestone.description,
     category: milestone.category,
     context: milestone.context ?? "",
-    when: recordWhenFrom(milestone.recordTime, milestone.milestoneDate),
+    when: whenFieldFrom("moment", milestone.recordTime, milestone.milestoneDate, people),
     photoIds: [...(milestone.photoIds ?? [])],
     tagIds: [...(milestone.tagIds ?? [])],
     error: "",
@@ -70,7 +64,7 @@ const useEditMilestoneForm = vlens.declareHook(
 // a moment after the description or date stop changing.
 function scheduleLookup(form: EditMilestoneForm, milestone: server.Milestone) {
   const text = form.description.trim();
-  const when = recordWhenLookup(form.when, new Date());
+  const when = whenLookup(form.when, new Date());
   const key = JSON.stringify([text, when]);
   if (key === form.lookupKey) return;
   form.lookupKey = key;
@@ -89,7 +83,7 @@ function scheduleLookup(form: EditMilestoneForm, milestone: server.Milestone) {
 type EditMilestoneData = {
   milestone: server.GetMilestoneResponse;
   tags: server.Tag[];
-  birthday: string;
+  people: server.Person[];
 };
 
 export async function fetch(
@@ -108,9 +102,9 @@ export async function fetch(
   const [tagsResp] = await server.ListTags({});
   const [peopleResp] = await server.ListPeople({});
   const person = peopleResp?.people.find(p => p.id === milestone!.milestone.personId);
-  const birthday = person && !person.isPregnancy ? person.birthday : "";
+  const people = person ? [person] : [];
 
-  return [{ milestone: milestone!, tags: tagsResp?.tags ?? [], birthday }, ""];
+  return [{ milestone: milestone!, tags: tagsResp?.tags ?? [], people }, ""];
 }
 
 export function view(
@@ -139,18 +133,13 @@ export function view(
     return <ViewOnlyPage backLink={`/milestone/${milestone.id}`} />;
   }
 
-  const form = useEditMilestoneForm(milestone);
+  const form = useEditMilestoneForm(milestone, data.people);
 
   return (
     <div>
       <Header isHome={false} />
       <main id="app" className="entry-container">
-        <EditMilestonePage
-          form={form}
-          milestone={milestone}
-          tags={data.tags}
-          birthday={data.birthday}
-        />
+        <EditMilestonePage form={form} milestone={milestone} tags={data.tags} />
       </main>
       <Footer />
     </div>
@@ -162,22 +151,17 @@ function chooseCategory(form: EditMilestoneForm, category: string) {
   vlens.scheduleRedraw();
 }
 
-async function save(
-  form: EditMilestoneForm,
-  milestone: server.Milestone,
-  birthday: string,
-  event: Event
-) {
+async function save(form: EditMilestoneForm, milestone: server.Milestone, event: Event) {
   event.preventDefault();
   if (form.saving || form.uploading) return;
 
-  const when = { ...form.when, anchorPersonId: form.when.anchorPersonId || milestone.personId };
   const isAnswer = milestone.category === "interview";
+  const when = whenSubmit(form.when, new Date());
   const problem = !form.description.trim()
     ? copy.milestone.needsText
-    : isAnswer
-      ? ""
-      : recordWhenProblem(when, true, birthday, new Date());
+    : !isAnswer && "problem" in when
+      ? when.problem
+      : "";
   if (problem) {
     form.error = problem;
     vlens.scheduleRedraw();
@@ -195,7 +179,7 @@ async function save(
     context: form.context.trim(),
     photoIds: form.photoIds,
     tagIds: form.tagIds,
-    recordTime: isAnswer ? null : recordWhenTime(when, new Date(), true),
+    recordTime: isAnswer || "problem" in when ? null : when.recordTime,
   });
   if (!resp) {
     form.error = err || "That moment could not be saved. Please try again.";
@@ -210,10 +194,9 @@ interface EditMilestonePageProps {
   form: EditMilestoneForm;
   milestone: server.Milestone;
   tags: server.Tag[];
-  birthday: string;
 }
 
-const EditMilestonePage = ({ form, milestone, tags, birthday }: EditMilestonePageProps) => {
+const EditMilestonePage = ({ form, milestone, tags }: EditMilestonePageProps) => {
   const disabled = form.saving || form.uploading;
   const isAnswer = milestone.category === "interview";
   if (BROWSER && !isAnswer) scheduleLookup(form, milestone);
@@ -223,11 +206,7 @@ const EditMilestonePage = ({ form, milestone, tags, birthday }: EditMilestonePag
         {isAnswer ? copy.interview.editAnswer : copy.milestone.editTitle}
       </h1>
 
-      <form
-        className="entry-form"
-        onSubmit={vlens.cachePartial(save, form, milestone, birthday)}
-        noValidate
-      >
+      <form className="entry-form" onSubmit={vlens.cachePartial(save, form, milestone)} noValidate>
         <FormError message={form.error} />
 
         {isAnswer ? (
@@ -253,12 +232,7 @@ const EditMilestonePage = ({ form, milestone, tags, birthday }: EditMilestonePag
 
             <div className="entry-subject">
               <span className="entry-label">{copy.when.label}</span>
-              <RecordWhenControl
-                when={form.when}
-                isMoment={true}
-                disabled={disabled}
-                birthday={birthday}
-              />
+              <RecordWhenControl when={form.when} disabled={disabled} />
             </div>
           </>
         )}

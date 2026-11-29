@@ -77,7 +77,7 @@ func setupDeletionFixture(t *testing.T) deletionFixture {
 		measurementDate := "2024-01-05"
 		fx.growth, err = AddGrowthDataTx(tx, AddGrowthDataRequest{
 			PersonId: fx.person.Id, MeasurementType: "height", Value: 90, Unit: "cm",
-			InputType: "date", MeasurementDate: &measurementDate,
+			RecordTime: onDay(measurementDate),
 		}, fx.familyId)
 		if err != nil {
 			t.Fatalf("AddGrowthDataTx() error = %v", err)

@@ -99,7 +99,7 @@ func newVideoWorker(db *vbolt.DB, tools mediaTools, scratch string) *videoWorker
 	return w
 }
 
-func QueueVideoProcessing(imageId int) {
+func queueVideoProcessing(imageId int) {
 	if globalVideoWorker != nil {
 		globalVideoWorker.add(imageId)
 	}
@@ -115,8 +115,9 @@ func StopVideoWorker(ctx context.Context) bool {
 
 func videosNeedingProcessing(db *vbolt.DB) (ids []int) {
 	vbolt.WithReadTx(db, func(tx *vbolt.Tx) {
+		awaiting := archiveMediaAwaitingFiles(tx)
 		vbolt.IterateAll(tx, ImagesBkt, func(_ int, image Image) bool {
-			if image.IsVideo() && image.Status == PhotoProcessing {
+			if image.IsVideo() && image.Status == PhotoProcessing && !awaiting[image.Id] {
 				ids = append(ids, image.Id)
 			}
 			return true
@@ -332,9 +333,8 @@ func (w *videoWorker) process(imageId int) error {
 			}
 			current.PhotoDate = probe.CreatedAt
 		}
-		current.Status = PhotoReady
+		mediaReady(&current)
 		current.ContentHash = contentHash
-		current.ProcessingError = ""
 		current.FilePath = outputs.posterPath
 		current.PlaybackKey = outputs.playbackKey
 		current.Width, current.Height = probe.Width, probe.Height
@@ -345,14 +345,14 @@ func (w *videoWorker) process(imageId int) error {
 		saveImage(tx, &current)
 		vbolt.TxCommit(tx)
 		published = true
+		image = current
 	})
 	if !published {
 		outputs.discard(store)
 		return nil
 	}
 
-	QueuePhotoEmbedding(imageId)
-	QueueVideoAnalysis(imageId)
+	mediaStepDone(videoProcessed, image)
 	w.record(imageId, start, "ready", "")
 	return nil
 }
@@ -369,8 +369,7 @@ func (w *videoWorker) reject(image Image, start time.Time, reason string, cause 
 		}
 		queueMediaDeletionTx(tx, current.OriginalKey)
 		current.OriginalKey = ""
-		current.Status = PhotoFailed
-		current.ProcessingError = reason
+		mediaFailed(&current, reason)
 		current.DerivedBytes = 0
 		saveImage(tx, &current)
 		vbolt.TxCommit(tx)
@@ -395,8 +394,7 @@ func (w *videoWorker) fail(image Image, start time.Time, reason string, keepOrig
 		if !keepOriginal {
 			current.OriginalKey = ""
 		}
-		current.Status = PhotoFailed
-		current.ProcessingError = reason
+		mediaFailed(&current, reason)
 		current.DerivedBytes = 0
 		saveImage(tx, &current)
 		vbolt.TxCommit(tx)
@@ -544,16 +542,10 @@ func RetryFailedVideos(ctx *vbeam.Context, req Empty) (resp RetryFailedVideosRes
 		}
 		return true
 	})
-	for _, id := range ids {
-		image := GetImageById(ctx.Tx, id)
-		image.Status = PhotoProcessing
-		image.ProcessingError = ""
-		image.DerivedBytes = image.FileSize + videoPosterAllowance
-		saveImage(ctx.Tx, &image)
-	}
+	again := RetryMedia(ctx.Tx, ids...)
 	vbolt.TxCommit(ctx.Tx)
-	globalVideoWorker.add(ids...)
-	resp.Queued = len(ids)
+	EnqueueMedia(again...)
+	resp.Queued = len(again)
 	return
 }
 

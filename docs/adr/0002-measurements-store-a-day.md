@@ -1,0 +1,3 @@
+# Measurements and interviews store a day, not a record time
+
+A measurement or interview can be entered as an exact day or as the person's age, and the server resolves an age against the birthday and stores only the one day it names. Moments and photos keep the whole record time instead, because "around 1970" or "at age 4" is what the family knows about them. A measurement is a point on a growth chart and an interview sits on one day, so a single day is all they need. Storing the record time would need a storage change, a migration and archive changes for no current use. The cost is that "at 2 years 3 months" is lost once it is saved: an edit shows the resolved day, and correcting a birthday later doesn't move measurements entered by age.

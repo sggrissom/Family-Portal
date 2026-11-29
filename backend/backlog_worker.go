@@ -25,10 +25,12 @@ type backlogWorker[T comparable] struct {
 	name    string
 	process func(T) error
 
-	mu      sync.Mutex
-	backlog []T
-	queued  map[T]bool
-	wake    chan struct{}
+	mu        sync.Mutex
+	backlog   []T
+	queued    map[T]bool
+	active    T
+	hasActive bool
+	wake      chan struct{}
 }
 
 func newBacklogWorker[T comparable](name string, process func(T) error) *backlogWorker[T] {
@@ -77,7 +79,22 @@ func (w *backlogWorker[T]) pop() (T, bool) {
 	job := w.backlog[0]
 	w.backlog = w.backlog[1:]
 	delete(w.queued, job)
+	w.active, w.hasActive = job, true
 	return job, true
+}
+
+func (w *backlogWorker[T]) finish() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var zero T
+	w.active, w.hasActive = zero, false
+}
+
+// has reports whether job is waiting in the backlog or running now.
+func (w *backlogWorker[T]) has(job T) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.queued[job] || (w.hasActive && w.active == job)
 }
 
 func (w *backlogWorker[T]) length() int {
@@ -107,8 +124,12 @@ func (w *backlogWorker[T]) run(sweep func() []T) bool {
 			default:
 			}
 			if job, ok := w.pop(); ok {
-				if err := w.process(job); errors.Is(err, errRetryLater) {
+				retry := errors.Is(w.process(job), errRetryLater)
+				if retry {
 					w.pushFront(job)
+				}
+				w.finish()
+				if retry {
 					pause = min(max(pause*2, retryPauseMin), retryPauseMax)
 					select {
 					case <-quit:

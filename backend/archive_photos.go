@@ -281,7 +281,7 @@ func importPhotos(
 		}
 		image.PhotoDate = photoDate
 		image.RecordTime = recordTime
-		image.Status = PhotoProcessing
+		admitMedia(&image)
 		image.CreatedAt = orNow(photo.CreatedAt)
 		if photo.AnalysisVersion > 0 {
 			image.AnalysisStatus = AnalysisDone

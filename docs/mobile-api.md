@@ -338,21 +338,18 @@ device's zone either.
 
 ### The one that actually bites
 
-Growth records and historical interviews take an `inputType`. Milestones
-(`AddMilestone`, `UpdateMilestone`), photo edits (`UpdatePhoto`) and
-`SuggestMilestonePhotos` take a `recordTime` instead; `UpdatePhoto` without one
-leaves the date alone.
+Milestones (`AddMilestone`, `UpdateMilestone`), photo edits (`UpdatePhoto`),
+`SuggestMilestonePhotos`, growth records (`AddGrowthData`, `AddCheckup`,
+`UpdateGrowthData`) and historical interviews (`SaveHistoricalInterview`,
+`ImportInterviews`) take a `recordTime`; `UpdatePhoto` without one leaves the
+date alone. A growth record or historical interview accepts only an exact day
+or an age in years or years and months, anchored on that same person, and is
+stored on the one day it names. `StartInterview` and `UpdateInterview` take a
+`date` (`"YYYY-MM-DD"`), which is required.
 
-| `inputType` | Fields | Server behavior |
-| --- | --- | --- |
-| `"today"` | none | the server's current **UTC** day |
-| `"date"` | `measurementDate: "YYYY-MM-DD"` | parsed as given |
-| `"age"` | `ageYears`, `ageMonths` (0–11) | birthday + that offset |
-
-**Send `"date"` with the device's local calendar date. Never send `"today"`.**
-The server is not in the user's time zone, so `"today"` from a phone at 8pm can
-land on tomorrow. `"date"` is the only form where the record matches the day the
-user believes they entered.
+**Send the device's local calendar day.** The server is not in the user's time
+zone; it accepts a day up to tomorrow in UTC so a device east of UTC can send
+its own today.
 
 A photo upload takes an optional `recordTime` form field (JSON). Without one,
 the photo is dated by its EXIF capture time, else by `photoDate`
@@ -703,8 +700,7 @@ payload is versioned:
 ## 10. Nullable fields
 
 Optional values are `*T` with `omitempty`, which means **absent, not null**.
-`rank`, `outOf`, `score`, `personId`, `measurementDate`, `ageYears`,
-`ageMonths`. Decode with `decodeIfPresent`, encode with `encodeIfPresent`, and
+`rank`, `outOf`, `score`, `personId`. Decode with `decodeIfPresent`, encode with `encodeIfPresent`, and
 do not substitute zero — the server distinguishes "no placement" from "first
 place" precisely by presence.
 

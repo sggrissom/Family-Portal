@@ -18,8 +18,8 @@ import (
 var seedPhotoFiles embed.FS
 
 // photo writes an Image row in the processing state and tags the people in it.
-// The bytes ride along in a PhotoProcessingJob, because variants cannot be
-// written until the caller has committed; see ProcessSeedPhotos.
+// The bytes ride along in a SeedPhoto, because the original cannot be written
+// until the caller has committed; see ProcessSeedPhotos.
 func (s *seeder) photo(familyId int, owner User, file, title, description string, on time.Time, people []Person, tags ...Tag) Image {
 	data, err := seedPhotoFiles.ReadFile("seedphotos/" + file)
 	if err != nil {
@@ -50,8 +50,8 @@ func (s *seeder) photo(familyId int, owner User, file, title, description string
 		Description:      description,
 		PhotoDate:        on,
 		CreatedAt:        s.now,
-		Status:           PhotoProcessing,
 	}
+	admitMedia(&photo)
 	createImage(s.tx, &photo)
 
 	for _, person := range people {
@@ -62,15 +62,7 @@ func (s *seeder) photo(familyId int, owner User, file, title, description string
 	}
 
 	s.sum.Photos++
-	s.sum.PhotoJobs = append(s.sum.PhotoJobs, PhotoProcessingJob{
-		ImageId:        photo.Id,
-		FamilyId:       familyId,
-		FilePath:       photo.FilePath,
-		FileData:       data,
-		MimeType:       photo.MimeType,
-		OriginalWidth:  config.Width,
-		OriginalHeight: config.Height,
-	})
+	s.sum.PhotoJobs = append(s.sum.PhotoJobs, SeedPhoto{ImageId: photo.Id, FilePath: photo.FilePath, Data: data})
 	return photo
 }
 
@@ -93,9 +85,15 @@ func (s *seeder) appearancePhotos(appearance Appearance, photos ...Image) {
 	for _, photo := range photos {
 		ids = append(ids, photo.Id)
 	}
-	if err := setAppearancePhotosTx(s.tx, appearance, ids); err != nil {
+	if err := replaceAppearancePhotoRowsTx(s.tx, appearance, ids); err != nil {
 		s.fail(fmt.Errorf("appearance photos: %w", err))
 	}
+}
+
+type SeedPhoto struct {
+	ImageId  int
+	FilePath string
+	Data     []byte
 }
 
 // ProcessSeedPhotos renders the variants for a committed seed run. A running
@@ -103,26 +101,39 @@ func (s *seeder) appearancePhotos(appearance Appearance, photos ...Image) {
 // inline against its own database handle.
 var processSeedPhotos = ProcessSeedPhotos
 
-func ProcessSeedPhotos(db *vbolt.DB, jobs []PhotoProcessingJob) {
+func ProcessSeedPhotos(db *vbolt.DB, jobs []SeedPhoto) {
 	if len(jobs) == 0 {
 		return
 	}
+	var ids, unwritten []int
 	for _, job := range jobs {
-		if err := writePhotoOriginal(job.FilePath, job.FileData); err != nil {
+		if err := writePhotoOriginal(job.FilePath, job.Data); err != nil {
 			LogErrorSimple(LogCategoryWorker, "Failed to write a seeded photo's original", map[string]interface{}{
 				"photoId": job.ImageId,
 				"error":   err.Error(),
 			})
+			unwritten = append(unwritten, job.ImageId)
+			continue
 		}
+		ids = append(ids, job.ImageId)
 	}
-	if pw := activePhotoWorker(); pw != nil {
-		queueBacklog(pw, jobs,
-			"Failed to queue seeded photo for processing",
-			"Seeded photos fully queued")
+	if len(unwritten) > 0 {
+		vbolt.WithWriteTx(db, func(tx *vbolt.Tx) {
+			for _, id := range unwritten {
+				if image := GetImageById(tx, id); image.Id != 0 {
+					mediaFailed(&image, "The original could not be saved.")
+					saveImage(tx, &image)
+				}
+			}
+			vbolt.TxCommit(tx)
+		})
+	}
+	if activePhotoWorker() != nil {
+		queuePhotoProcessing(ids...)
 		return
 	}
-	pw := &PhotoWorker{db: db}
-	for _, job := range jobs {
-		pw.processPhotoJob(job)
+	pw := newPhotoWorker(db)
+	for _, id := range ids {
+		pw.processPhoto(id)
 	}
 }

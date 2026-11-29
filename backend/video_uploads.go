@@ -416,12 +416,12 @@ func CompleteVideoUpload(ctx *vbeam.Context, req CompleteVideoUploadRequest) (re
 		Title:            title,
 		Description:      upload.Description,
 		CreatedAt:        time.Now(),
-		Status:           PhotoProcessing,
 		MediaKind:        MediaVideo,
 		OriginalKey:      upload.Key,
 		DerivedBytes:     upload.DeclaredBytes + videoPosterAllowance,
 	}
 	setExactDate(&image.RecordTime, &image.PhotoDate, upload.FallbackDate, SourceMetadata, user.Id)
+	admitMedia(&image)
 	createImage(ctx.Tx, &image)
 	for _, person := range people {
 		AddPersonToPhoto(ctx.Tx, image.Id, person.Id, image.FamilyId)
@@ -435,7 +435,7 @@ func CompleteVideoUpload(ctx *vbeam.Context, req CompleteVideoUploadRequest) (re
 	resp.Image.TagIds = []int{}
 	vbolt.TxCommit(ctx.Tx)
 
-	QueueVideoProcessing(image.Id)
+	EnqueueMedia(image)
 	LogInfo(LogCategoryPhoto, "Video upload completed", map[string]interface{}{
 		"userId": user.Id, "uploadId": upload.Id, "imageId": image.Id, "bytes": obj.Size,
 	})

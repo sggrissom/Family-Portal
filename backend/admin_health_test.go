@@ -40,6 +40,10 @@ func TestGetSystemHealthReportsEveryProblemClass(t *testing.T) {
 		}
 		vbolt.TxCommit(tx)
 	})
+	previousWorker := globalPhotoWorker
+	globalPhotoWorker = newPhotoWorker(db)
+	t.Cleanup(func() { globalPhotoWorker = previousWorker })
+	EnqueueMedia(Image{Id: 3})
 
 	var resp SystemHealthResponse
 	vbolt.WithReadTx(db, func(tx *vbolt.Tx) {
@@ -78,7 +82,7 @@ func TestGetSystemHealthReportsEveryProblemClass(t *testing.T) {
 			t.Errorf("Failed = %d, want 1", resp.Photos.Failed)
 		}
 		if resp.Photos.Stuck != 1 {
-			t.Errorf("Stuck = %d, want 1 — the photo created just now is in progress, not stranded", resp.Photos.Stuck)
+			t.Errorf("Stuck = %d, want 1 — the queued photo is in progress, not stranded", resp.Photos.Stuck)
 		}
 		if resp.Photos.AnalysisFailed != 1 {
 			t.Errorf("AnalysisFailed = %d, want 1", resp.Photos.AnalysisFailed)
@@ -109,7 +113,7 @@ func TestGetSystemHealthIsQuietWhenNothingIsWrong(t *testing.T) {
 		globalPhotoWorker.stopImmediately()
 	}
 	globalPhotoWorker = nil
-	InitializePhotoWorker(5, db)
+	startPhotoWorkerWithoutSweep(db)
 	t.Cleanup(func() {
 		globalPhotoWorker.stopImmediately()
 		globalPhotoWorker = nil

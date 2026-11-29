@@ -253,6 +253,19 @@ CI runs it as the last step of the deploy job, from the same two secrets on
 the target's environment, against that environment's URL. When they are unset the step logs a warning and passes, so an
 un-armed check is visible on every deploy rather than silent.
 
+## Media processing
+
+`backend/media_pipeline.go` is the only code that moves a photo or video
+between Processing, Ready and Failed, and the one table of what runs after
+each step (analysis, features, embeddings, video analysis). Uploads, archive
+imports and the seeder admit media in the transaction that creates it and
+enqueue it after the commit; enqueueing can't fail. The photo and video workers
+each re-queue everything still marked Processing when they start, so a restart
+or a crash loses no work. A photo or video is **stuck** when it is marked
+Processing but neither worker holds it, which after that sweep means a bug, not
+a slow queue. "Requeue stuck" on `/admin/photos` recovers both kinds. Failed
+media stays failed until an admin retries it.
+
 ## Face analysis
 
 The daemon serves `/recognize` and `/embed` over the Unix socket, plus `/healthz`

@@ -268,8 +268,7 @@ func TestWritesLandInTheNamedFamily(t *testing.T) {
 			MeasurementType: "height",
 			Value:           102,
 			Unit:            "cm",
-			InputType:       "date",
-			MeasurementDate: stringPtr("2024-02-01"),
+			RecordTime:      onDay("2024-02-01"),
 		}, measurementFamily)
 		if err != nil {
 			t.Fatalf("AddGrowthDataTx: %v", err)

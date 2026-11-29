@@ -386,10 +386,10 @@ func (h *harness) stepAddPerson(ctx context.Context) (string, error) {
 }
 
 func (h *harness) stepAddGrowth(ctx context.Context) (string, error) {
+	day := time.Now().UTC().Format(time.DateOnly)
 	var added struct {
 		GrowthData struct {
-			Id    int     `json:"id"`
-			Value float64 `json:"value"`
+			Id int `json:"id"`
 		} `json:"growthData"`
 	}
 	err := h.rpc(ctx, "AddGrowthData", map[string]any{
@@ -397,10 +397,14 @@ func (h *harness) stepAddGrowth(ctx context.Context) (string, error) {
 		"measurementType": "height",
 		"value":           104.5,
 		"unit":            "cm",
-		"inputType":       "today",
-		"measurementDate": nil,
-		"ageYears":        nil,
-		"ageMonths":       nil,
+		"recordTime": map[string]any{
+			"version":   1,
+			"meaning":   "occurrence",
+			"basis":     "calendar",
+			"precision": "day",
+			"from":      day,
+			"source":    "family",
+		},
 	}, &added)
 	if err != nil {
 		return "", err
@@ -411,7 +415,8 @@ func (h *harness) stepAddGrowth(ctx context.Context) (string, error) {
 
 	var listed struct {
 		GrowthData []struct {
-			Id int `json:"id"`
+			Id              int       `json:"id"`
+			MeasurementDate time.Time `json:"measurementDate"`
 		} `json:"growthData"`
 	}
 	if err := h.rpc(ctx, "GetPerson", map[string]any{"id": h.personId}, &listed); err != nil {
@@ -419,6 +424,9 @@ func (h *harness) stepAddGrowth(ctx context.Context) (string, error) {
 	}
 	for _, record := range listed.GrowthData {
 		if record.Id == added.GrowthData.Id {
+			if got := record.MeasurementDate.Format(time.DateOnly); got != day {
+				return "", fmt.Errorf("measurement %d has date %s, want %s", record.Id, got, day)
+			}
 			return fmt.Sprintf("measurement %d on person %d", record.Id, h.personId), nil
 		}
 	}

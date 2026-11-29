@@ -17,9 +17,7 @@ var workerShutdownOrder = []struct {
 	queued func() int
 }{
 	{"An archive import was still running at shutdown", StopArchiveImports, nil},
-	{"Photo worker still had queued photos at shutdown", func(ctx context.Context) bool {
-		return globalPhotoWorker == nil || globalPhotoWorker.StopAndDrain(ctx)
-	}, GetQueueLength},
+	{"Photo worker did not stop before the deadline", StopPhotoWorker, nil},
 	{"Mail worker still had queued messages at shutdown", func(ctx context.Context) bool {
 		return globalMailWorker == nil || globalMailWorker.StopAndDrain(ctx)
 	}, GetMailQueueLength},

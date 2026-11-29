@@ -9,30 +9,45 @@ import (
 
 var ErrDateRequired = errors.New("Choose when this happened")
 
-// applyRecordTime puts a client's assertion on a record after checking it.
-// The derived range is always recomputed here; clients never set it.
-func applyRecordTime(tx *vbolt.Tx, familyId int, userId int, requested RecordTime, allowPeriod bool, rt *RecordTime, at *time.Time) error {
+// checkRecordTime validates a client's assertion and recomputes its derived
+// range; clients never set the range themselves.
+func checkRecordTime(tx *vbolt.Tx, familyId int, requested RecordTime, allowPeriod bool) (RecordTime, error) {
 	switch requested.Source {
 	case "":
 		requested.Source = SourceFamily
 	case SourceFamily, SourceInscription:
 	default:
-		return errors.New("Unknown date source")
+		return requested, errors.New("Unknown date source")
 	}
 	if err := validateRecordTime(requested, allowPeriod); err != nil {
-		return err
+		return requested, err
 	}
 
 	anchor := RecordAnchor{}
 	if requested.Basis == BasisAge {
 		person := GetPersonById(tx, requested.AnchorPersonId)
 		if person.Id == 0 || !CanFamilyAccess(tx, familyId, person.FamilyId, AccessView) {
-			return errors.New("Choose whose age this is")
+			return requested, errors.New("Choose whose age this is")
 		}
 		anchor = anchorOf(person)
 	}
 	resolveRecordTime(&requested, anchor)
-	if err := checkRecordTimeNotFuture(requested, time.Now().UTC()); err != nil {
+	// A family east of UTC can already be on tomorrow's UTC day. A coarser
+	// calendar date gets no such slack: a year can't start tomorrow.
+	today := time.Now().UTC()
+	if requested.Basis == BasisAge || requested.Precision == PrecisionDay {
+		today = today.AddDate(0, 0, 1)
+	}
+	if err := checkRecordTimeNotFuture(requested, today); err != nil {
+		return requested, err
+	}
+	return requested, nil
+}
+
+// applyRecordTime puts a client's assertion on a moment or photo.
+func applyRecordTime(tx *vbolt.Tx, familyId int, userId int, requested RecordTime, allowPeriod bool, rt *RecordTime, at *time.Time) error {
+	requested, err := checkRecordTime(tx, familyId, requested, allowPeriod)
+	if err != nil {
 		return err
 	}
 	if requested.ExactDay() && rt.ExactDay() && rt.From == requested.From && rt.Source == requested.Source && rt.Note == requested.Note {
@@ -47,4 +62,29 @@ func applyRecordTime(tx *vbolt.Tx, familyId int, userId int, requested RecordTim
 	}
 	*rt = requested
 	return nil
+}
+
+// recordDay is the one day a measurement or interview names: an exact day, or
+// the person's own age in years or in years and months.
+func recordDay(tx *vbolt.Tx, familyId int, requested *RecordTime, person Person) (time.Time, error) {
+	if requested == nil {
+		return time.Time{}, ErrDateRequired
+	}
+	rt := *requested
+	age := rt.Basis == BasisAge && (rt.Precision == PrecisionYear || rt.Precision == PrecisionMonth)
+	if rt.Estimated || rt.Meaning != MeaningOccurrence || !(age || rt.ExactDay()) {
+		return time.Time{}, errors.New("Choose a day or an age")
+	}
+	if age && rt.AnchorPersonId != person.Id {
+		return time.Time{}, errors.New("Use " + person.Name + "'s own age")
+	}
+	rt, err := checkRecordTime(tx, familyId, rt, false)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if !rt.Resolved {
+		return time.Time{}, errors.New("Add a birthday to date this by age")
+	}
+	start, _, _, _ := parseCivil(rt.Start)
+	return start.Time(), nil
 }

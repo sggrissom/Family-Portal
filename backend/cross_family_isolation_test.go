@@ -78,7 +78,7 @@ func setupIsolationFixture(t *testing.T) (isolationFixture, func()) {
 		measurementDate := "2024-01-05"
 		fx.growth, err = AddGrowthDataTx(tx, AddGrowthDataRequest{
 			PersonId: fx.person.Id, MeasurementType: "height", Value: 90, Unit: "cm",
-			InputType: "date", MeasurementDate: &measurementDate,
+			RecordTime: onDay(measurementDate),
 		}, fx.ownerFamily)
 		if err != nil {
 			t.Fatalf("AddGrowthDataTx() error = %v", err)
@@ -224,7 +224,7 @@ func TestProceduresRefuseAnotherFamilysRecords(t *testing.T) {
 		{"AddGrowthData", func(ctx *vbeam.Context) error {
 			_, err := AddGrowthData(ctx, AddGrowthDataRequest{
 				PersonId: fx.person.Id, MeasurementType: "weight", Value: 12, Unit: "kg",
-				InputType: "date", MeasurementDate: &date,
+				RecordTime: onDay(date),
 			})
 			return err
 		}},
@@ -235,7 +235,7 @@ func TestProceduresRefuseAnotherFamilysRecords(t *testing.T) {
 		{"UpdateGrowthData", func(ctx *vbeam.Context) error {
 			_, err := UpdateGrowthData(ctx, UpdateGrowthDataRequest{
 				Id: fx.growth.Id, MeasurementType: "height", Value: 200, Unit: "cm",
-				InputType: "date", MeasurementDate: &date,
+				RecordTime: onDay(date),
 			})
 			return err
 		}},

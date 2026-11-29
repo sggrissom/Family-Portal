@@ -36,7 +36,7 @@ func setupArchiveFixture(t *testing.T) *archiveFixture {
 	previousDb, previousStore, previousFree, previousWorker := appDb, mediaStore, freeDiskBytes, globalPhotoWorker
 	appDb, mediaStore = db, store
 	freeDiskBytes = func(string) (int64, error) { return 1 << 50, nil }
-	globalPhotoWorker = &PhotoWorker{db: db, jobQueue: make(chan PhotoProcessingJob, 100)}
+	globalPhotoWorker = newPhotoWorker(db)
 	jwtKey = []byte("family-archive-test-secret-key-32b")
 	t.Cleanup(func() {
 		appDb, mediaStore, freeDiskBytes, globalPhotoWorker = previousDb, previousStore, previousFree, previousWorker

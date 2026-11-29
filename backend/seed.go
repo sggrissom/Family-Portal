@@ -114,7 +114,7 @@ type SeedSummary struct {
 	Books        int
 	// PhotoJobs carry the bytes for photos whose variants still need
 	// rendering. Pass them to ProcessSeedPhotos once the tx has committed.
-	PhotoJobs []PhotoProcessingJob
+	PhotoJobs []SeedPhoto
 }
 
 // SeedDemoData writes the whole demo dataset into tx and records a SeedRun
@@ -366,14 +366,13 @@ func (s *seeder) milestone(person Person, on time.Time, description, category st
 }
 
 func (s *seeder) measurement(person Person, on time.Time, kind string, value float64, unit string) {
-	date := on.Format("2006-01-02")
+	date := exactRecordTime(on, SourceFamily)
 	_, err := AddGrowthDataTx(s.tx, AddGrowthDataRequest{
 		PersonId:        person.Id,
 		MeasurementType: kind,
 		Value:           math.Round(value*10) / 10,
 		Unit:            unit,
-		InputType:       "date",
-		MeasurementDate: &date,
+		RecordTime:      &date,
 	}, person.FamilyId)
 	if err != nil {
 		s.fail(fmt.Errorf("measurement for %q: %w", person.Name, err))

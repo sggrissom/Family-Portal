@@ -44,12 +44,12 @@ func TestRequeueStuckPhotos(t *testing.T) {
 	})
 
 	t.Run("queues only the stranded rows", func(t *testing.T) {
-		InitializePhotoWorker(10, db)
+		startPhotoWorkerWithoutSweep(db)
 		defer func() {
-			waitForBacklogFeeders()
 			globalPhotoWorker.stopImmediately()
 			globalPhotoWorker = nil
 		}()
+		EnqueueMedia(Image{Id: 2})
 
 		vbolt.WithReadTx(db, func(tx *vbolt.Tx) {
 			resp, err := RequeueStuckPhotos(&vbeam.Context{Tx: tx, Token: token}, RequeueStuckPhotosRequest{})
@@ -57,7 +57,7 @@ func TestRequeueStuckPhotos(t *testing.T) {
 				t.Fatalf("RequeueStuckPhotos() error = %v", err)
 			}
 			if resp.Queued != 1 {
-				t.Errorf("Queued = %d, want 1 — only the row stranded for over an hour", resp.Queued)
+				t.Errorf("Queued = %d, want 1 — only the row no worker holds", resp.Queued)
 			}
 		})
 	})
@@ -157,19 +157,11 @@ func TestPhotoWorkerRecordsAttempts(t *testing.T) {
 		vbolt.TxCommit(tx)
 	})
 
-	InitializePhotoWorker(5, db)
-	defer func() {
-		globalPhotoWorker.stopImmediately()
-		globalPhotoWorker = nil
-	}()
+	globalPhotoWorker = newPhotoWorker(db)
+	defer func() { globalPhotoWorker = nil }()
 
-	globalPhotoWorker.processPhotoJob(PhotoProcessingJob{
-		ImageId:   1,
-		FamilyId:  1,
-		FilePath:  "photos/no-such-file.jpg",
-		MimeType:  "image/jpeg",
-		Reprocess: true,
-	})
+	globalPhotoWorker.reprocess[1] = true
+	globalPhotoWorker.processPhoto(1)
 
 	stats := GetProcessingStats()
 	if stats.Failed != 1 {

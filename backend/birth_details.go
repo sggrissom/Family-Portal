@@ -31,12 +31,12 @@ func validateBirthDetails(d BirthDetails) error {
 		return errors.New("Birth place is too long")
 	}
 	if d.BirthWeight != nil && d.BirthWeight.Value != 0 {
-		if err := validateMeasurementFields("weight", d.BirthWeight.Value, d.BirthWeight.Unit, "date"); err != nil {
+		if err := validateMeasurementFields("weight", d.BirthWeight.Value, d.BirthWeight.Unit); err != nil {
 			return err
 		}
 	}
 	if d.BirthLength != nil && d.BirthLength.Value != 0 {
-		if err := validateMeasurementFields("height", d.BirthLength.Value, d.BirthLength.Unit, "date"); err != nil {
+		if err := validateMeasurementFields("height", d.BirthLength.Value, d.BirthLength.Unit); err != nil {
 			return err
 		}
 	}

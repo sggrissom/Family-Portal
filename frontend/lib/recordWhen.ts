@@ -255,7 +255,7 @@ export function recordWhenPreview(
   return { label, bounds: rt.basis === "age" ? `Based on birthday: ${span}` : `Matches ${span}` };
 }
 
-export function isApproximateMode(w: RecordWhen): boolean {
+function isApproximateMode(w: RecordWhen): boolean {
   const controls = recordWhenControls(w);
   return (
     !["today", "yesterday", "date"].includes(w.mode) ||
@@ -268,63 +268,4 @@ export function isApproximateMode(w: RecordWhen): boolean {
 export function recordWhenLookup(w: RecordWhen, now: Date): server.RecordTime | null {
   if (isApproximateMode(w) || recordWhenProblem(w, false, undefined, now)) return null;
   return recordWhenTime(w, now, false);
-}
-
-// Measurements and interviews are dated by an exact day or an age, which the
-// server resolves against the birthday. RecordWhenControl's exact mode offers
-// only those.
-export interface WhenRequest {
-  inputType: "date" | "age";
-  date: string | null;
-  ageYears: number | null;
-  ageMonths: number | null;
-}
-
-export function ageDate(birthday: string, w: RecordWhen): string | null {
-  const years = parseInt(str(w.ageYears));
-  const months = str(w.ageMonths) === "" ? 0 : parseInt(str(w.ageMonths));
-  const born = new Date(birthday);
-  if (isNaN(years) || isNaN(months) || isNaN(born.getTime()) || born.getUTCFullYear() < 1000) {
-    return null;
-  }
-  const date = new Date(
-    Date.UTC(born.getUTCFullYear() + years, born.getUTCMonth() + months, born.getUTCDate())
-  );
-  return date.toISOString().slice(0, 10);
-}
-
-export function exactWhenProblem(w: RecordWhen, birthday?: string): string {
-  if (w.mode === "date" && !w.date) return "Pick a date";
-  if (w.mode === "age") {
-    const years = parseInt(str(w.ageYears));
-    const months = str(w.ageMonths) === "" ? 0 : parseInt(str(w.ageMonths));
-    if (isNaN(years) || years < 0) return "Enter an age in years";
-    if (isNaN(months) || months < 0 || months > 11) return "Months should be 0 to 11";
-    const date = birthday ? ageDate(birthday, w) : null;
-    if (date && date > localDateString(new Date())) return "That age hasn't happened yet";
-  }
-  return "";
-}
-
-export function exactWhenRequest(w: RecordWhen, now: Date): WhenRequest {
-  const day = (date: string): WhenRequest => ({
-    inputType: "date",
-    date,
-    ageYears: null,
-    ageMonths: null,
-  });
-  switch (w.mode) {
-    case "today":
-      return day(localDateString(now));
-    case "yesterday":
-      return day(yesterday(now));
-    case "age":
-      return {
-        inputType: "age",
-        date: null,
-        ageYears: parseInt(str(w.ageYears)),
-        ageMonths: str(w.ageMonths) === "" ? 0 : parseInt(str(w.ageMonths)),
-      };
-  }
-  return day(w.date);
 }

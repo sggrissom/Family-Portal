@@ -211,7 +211,7 @@ func TestPreviewAndImportPastInterviews(t *testing.T) {
 	}
 	var interviews []HistoricalInterview
 	for _, p := range preview.Proposals {
-		in := HistoricalInterview{InputType: "date", Date: p.Date}
+		in := HistoricalInterview{RecordTime: onDay(p.Date)}
 		for _, r := range p.Rows {
 			a := ImportAnswer{Ref: r.Ref, Answer: r.Answer}
 			if r.Ref == "" && strings.Contains(r.Raw, "dinosaur") {
@@ -252,7 +252,7 @@ func TestPreviewAndImportPastInterviews(t *testing.T) {
 		t.Errorf("the dinosaur question was created %d times, want once across both interviews", len(dinos))
 	}
 
-	dup := HistoricalInterview{InputType: "date", Date: "2020-01-01", Answers: []ImportAnswer{
+	dup := HistoricalInterview{RecordTime: onDay("2020-01-01"), Answers: []ImportAnswer{
 		{Ref: "key:fav-food", Answer: "a"}, {Ref: "key:fav-food", Answer: "b"},
 	}}
 	if _, err := callAs(t, fx, ImportInterviews, ImportInterviewsRequest{PersonId: fx.alice.Id, Interviews: []HistoricalInterview{dup}}); err == nil {
@@ -260,7 +260,7 @@ func TestPreviewAndImportPastInterviews(t *testing.T) {
 	}
 
 	byAge, err := callAs(t, fx, SaveHistoricalInterview, SaveHistoricalInterviewRequest{PersonId: fx.bob.Id, Interview: HistoricalInterview{
-		InputType: "age", AgeYears: 4, Notes: "From the baby book",
+		RecordTime: ageOf(fx.bob, 4, 0), Notes: "From the baby book",
 		Answers: []ImportAnswer{{Ref: "key:fav-color", Answer: "orange"}, {Ref: "key:fav-food", Answer: " "}},
 	}})
 	if err != nil {

@@ -93,7 +93,7 @@ func setupFamilyLinkFixture(t *testing.T) (familyLinkFixture, func()) {
 			MeasurementType: "height",
 			Value:           110,
 			Unit:            "cm",
-			InputType:       "today",
+			RecordTime:      onToday(),
 		}, fx.famA)
 		if err != nil {
 			t.Fatalf("AddGrowthDataTx: %v", err)

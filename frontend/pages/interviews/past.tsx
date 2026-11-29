@@ -5,12 +5,7 @@ import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { getIdFromRoute } from "../../lib/routeHelpers";
-import {
-  RecordWhen,
-  exactWhenProblem,
-  exactWhenRequest,
-  newRecordWhen,
-} from "../../lib/recordWhen";
+import { WhenField, newWhenField, setWhenAnchors, whenSubmit } from "../../lib/whenField";
 import { RecordWhenControl } from "../../components/RecordWhenControl";
 import { copy } from "../../lib/copy";
 import { firstName, questionRef } from "../../lib/interviews";
@@ -28,7 +23,7 @@ type Extra = { text: string; answer: string; keep: boolean };
 
 type PastState = {
   source: server.GetInterviewSetupResponse | null;
-  when: RecordWhen;
+  when: WhenField;
   answers: Record<string, string>;
   extras: Extra[];
   showRetired: boolean;
@@ -41,7 +36,7 @@ type PastState = {
 const usePast = vlens.declareHook(
   (_personId: number): PastState => ({
     source: null,
-    when: { ...newRecordWhen(), mode: "age" },
+    when: newWhenField("interview", [], "age"),
     answers: {},
     extras: [],
     showRetired: false,
@@ -61,6 +56,7 @@ export function view(
   const state = usePast(data.person.id);
   if (state.source !== data) {
     state.source = data;
+    setWhenAnchors(state.when, [data.person]);
     state.answers = {};
     state.extras = [];
     state.error = "";
@@ -93,13 +89,7 @@ export function view(
 
         <div className="iv-field">
           <span className="entry-label">{t.when}</span>
-          <RecordWhenControl
-            when={state.when}
-            isMoment={false}
-            exact
-            disabled={state.saving}
-            birthday={data.person.birthday}
-          />
+          <RecordWhenControl when={state.when} disabled={state.saving} />
         </div>
 
         {sections.map(section => (
@@ -233,13 +223,12 @@ export function view(
 }
 
 async function save(state: PastState, data: server.GetInterviewSetupResponse) {
-  const problem = exactWhenProblem(state.when, data.person.birthday);
-  if (problem) {
-    state.error = problem;
+  const when = whenSubmit(state.when, new Date());
+  if ("problem" in when) {
+    state.error = when.problem;
     vlens.scheduleRedraw();
     return;
   }
-  const when = exactWhenRequest(state.when, new Date());
   const answers: server.ImportAnswer[] = Object.entries(state.answers)
     .filter(([, a]) => a.trim())
     .map(([ref, answer]) => ({ ref, answer, newText: "", keep: false }));
@@ -254,10 +243,7 @@ async function save(state: PastState, data: server.GetInterviewSetupResponse) {
   const [resp, err] = await server.SaveHistoricalInterview({
     personId: data.person.id,
     interview: {
-      inputType: when.inputType,
-      date: when.date ?? "",
-      ageYears: when.ageYears ?? 0,
-      ageMonths: when.ageMonths ?? 0,
+      recordTime: when.recordTime,
       title: state.title,
       notes: state.notes,
       answers,
