@@ -42,22 +42,36 @@ func mediaQueued(image Image) bool {
 	return globalPhotoWorker != nil && globalPhotoWorker.has(image.Id)
 }
 
-// mediaStuck is media marked Processing that no worker is holding, which
-// after the startup sweep means something went wrong.
-func mediaStuck(image Image) bool {
-	return image.Status == PhotoProcessing && !mediaQueued(image)
+func mediaWorkerFor(image Image) bool {
+	if image.IsVideo() {
+		return globalVideoWorker != nil
+	}
+	return globalPhotoWorker != nil
 }
 
+// stuckMediaCheck reports media marked Processing that no worker is holding
+// and no import is still placing, which after the startup sweep means
+// something went wrong.
+func stuckMediaCheck(tx *vbolt.Tx) func(Image) bool {
+	awaiting := archiveMediaAwaitingFiles(tx)
+	return func(image Image) bool {
+		return image.Status == PhotoProcessing && !awaiting[image.Id] && !mediaQueued(image)
+	}
+}
+
+// RecoverStuckMedia queues the stuck media a worker exists to take, and
+// returns how many.
 func RecoverStuckMedia(tx *vbolt.Tx) int {
-	var stuck []Image
+	stuck := stuckMediaCheck(tx)
+	var again []Image
 	vbolt.IterateAll(tx, ImagesBkt, func(_ int, image Image) bool {
-		if mediaStuck(image) {
-			stuck = append(stuck, image)
+		if stuck(image) && mediaWorkerFor(image) {
+			again = append(again, image)
 		}
 		return true
 	})
-	EnqueueMedia(stuck...)
-	return len(stuck)
+	EnqueueMedia(again...)
+	return len(again)
 }
 
 // RetryMedia starts media over. Pass what it returns to EnqueueMedia once tx

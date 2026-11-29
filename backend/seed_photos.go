@@ -121,7 +121,7 @@ func ProcessSeedPhotos(db *vbolt.DB, jobs []SeedPhoto) {
 		vbolt.WithWriteTx(db, func(tx *vbolt.Tx) {
 			for _, id := range unwritten {
 				if image := GetImageById(tx, id); image.Id != 0 {
-					image.Status = PhotoFailed
+					mediaFailed(&image, "The original could not be saved.")
 					saveImage(tx, &image)
 				}
 			}

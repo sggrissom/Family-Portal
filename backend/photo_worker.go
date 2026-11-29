@@ -163,7 +163,7 @@ func (pw *PhotoWorker) processPhoto(imageId int) {
 
 	sourceData, err := os.ReadFile(photoOriginalPath(image.FilePath))
 	if err != nil {
-		pw.fail(imageId)
+		pw.fail(imageId, "The original file is missing.")
 		outcome(false, "original file is missing: "+err.Error())
 		return
 	}
@@ -174,14 +174,14 @@ func (pw *PhotoWorker) processPhoto(imageId int) {
 
 	processedImages, processedWidth, processedHeight, err := ProcessAndSaveMultipleSizes(sourceData, image.MimeType)
 	if err != nil {
-		pw.fail(imageId)
+		pw.fail(imageId, "The image could not be read.")
 		outcome(false, "could not decode or re-encode the image: "+err.Error())
 		return
 	}
 
 	_, err = writeImageVariants(image.FilePath, processedImages)
 	if err != nil {
-		pw.fail(imageId)
+		pw.fail(imageId, "The resized copies could not be saved.")
 		outcome(false, "could not write the variants to disk: "+err.Error())
 		return
 	}
@@ -200,7 +200,7 @@ func (pw *PhotoWorker) processPhoto(imageId int) {
 			pw.discardFiles(image)
 			return
 		}
-		pw.fail(imageId)
+		pw.fail(imageId, "Processing could not be finished.")
 		outcome(false, "could not mark the photo complete: "+err.Error())
 		return
 	}
@@ -241,8 +241,8 @@ func (pw *PhotoWorker) update(imageId int, change func(*Image)) (image Image, er
 	return
 }
 
-func (pw *PhotoWorker) fail(imageId int) {
-	pw.update(imageId, func(image *Image) { mediaFailed(image, "") })
+func (pw *PhotoWorker) fail(imageId int, reason string) {
+	pw.update(imageId, func(image *Image) { mediaFailed(image, reason) })
 }
 
 type ProcessingStats struct {

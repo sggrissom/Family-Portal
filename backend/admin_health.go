@@ -326,6 +326,7 @@ func collectVideoProblems(tx *vbolt.Tx) VideoProblems {
 		problems.Enabled = problems.Enabled || family.VideoEnabled
 		return !problems.Enabled
 	})
+	stuck := stuckMediaCheck(tx)
 	vbolt.IterateAll(tx, ImagesBkt, func(_ int, image Image) bool {
 		if !image.IsVideo() {
 			return true
@@ -335,7 +336,7 @@ func collectVideoProblems(tx *vbolt.Tx) VideoProblems {
 			problems.Failed++
 		case image.Status == PhotoFailed:
 			problems.Rejected++
-		case mediaStuck(image):
+		case stuck(image):
 			problems.Stuck++
 		}
 		return true
@@ -356,6 +357,7 @@ func collectPhotoProblems(tx *vbolt.Tx) PhotoProblems {
 		WorkerStopped: !processing.IsRunning,
 	}
 
+	stuck := stuckMediaCheck(tx)
 	vbolt.IterateAll(tx, ImagesBkt, func(key int, image Image) bool {
 		if image.IsVideo() {
 			return true
@@ -363,7 +365,7 @@ func collectPhotoProblems(tx *vbolt.Tx) PhotoProblems {
 		switch {
 		case image.Status == PhotoFailed:
 			problems.Failed++
-		case mediaStuck(image):
+		case stuck(image):
 			problems.Stuck++
 		}
 		if image.AnalysisStatus == AnalysisFailed {
