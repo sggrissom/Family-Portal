@@ -79,7 +79,7 @@ test("a family downloads Records and the Everything archive and imports them bac
     const dir = testInfo.outputPath("downloads");
     recordsFile = await download(
       page,
-      () => records.getByRole("button", { name: "Download Records" }).click(),
+      () => records.getByRole("link", { name: "Download Records" }).click(),
       dir
     );
     expect(recordsFile).toMatch(/\.json$/);

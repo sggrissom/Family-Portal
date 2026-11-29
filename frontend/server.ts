@@ -1651,14 +1651,6 @@ export interface GetArchiveImportStatusRequest {
     importId: number
 }
 
-export interface ExportDataRequest {
-    familyId: number
-}
-
-export interface ExportDataResponse {
-    jsonData: string
-}
-
 export interface GetArchiveExportSizesRequest {
     familyId: number
 }
@@ -4067,10 +4059,6 @@ export async function CompleteArchiveImport(data: CompleteArchiveImportRequest):
 
 export async function GetArchiveImportStatus(data: GetArchiveImportStatusRequest): Promise<rpc.Response<ArchiveImportStatus>> {
     return await rpc.call<ArchiveImportStatus>('GetArchiveImportStatus', JSON.stringify(data));
-}
-
-export async function ExportData(data: ExportDataRequest): Promise<rpc.Response<ExportDataResponse>> {
-    return await rpc.call<ExportDataResponse>('ExportData', JSON.stringify(data));
 }
 
 export async function GetArchiveExportSizes(data: GetArchiveExportSizesRequest): Promise<rpc.Response<GetArchiveExportSizesResponse>> {

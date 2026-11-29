@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -28,7 +29,7 @@ func zipEntryNames(t *testing.T, bundle []byte) []string {
 
 func TestEverythingArchiveHoldsPhotosAndVideos(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	names := zipEntryNames(t, fx.exportBundle(t, fx.owner, "everything"))
+	names := zipEntryNames(t, fx.downloadArchive(t, fx.owner, "everything"))
 
 	var photos, videos int
 	for _, name := range names {
@@ -42,10 +43,46 @@ func TestEverythingArchiveHoldsPhotosAndVideos(t *testing.T) {
 	if !slices.Contains(names, "data.json") || photos == 0 || videos == 0 {
 		t.Errorf("the Everything archive holds %v; want data.json, photos and videos", names)
 	}
+}
 
-	legacy := zipEntryNames(t, fx.exportBundle(t, fx.owner, "with_photos"))
-	if !slices.Equal(legacy, names) {
-		t.Errorf("the old with_photos mode exports %v; want the Everything archive %v", legacy, names)
+func TestRecordsDownloadIsTheRecordsFile(t *testing.T) {
+	fx := setupArchiveFixture(t)
+	rec := downloadArchive(t, fx.db, fx.owner, "records", 0)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("download = %d %s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/json" {
+		t.Errorf("Content-Type = %q, want application/json", got)
+	}
+	if got := rec.Header().Get("Content-Disposition"); !strings.Contains(got, `filename="family-records-`) || !strings.HasSuffix(got, `.json"`) {
+		t.Errorf("Content-Disposition = %q, want a family-records-<date>.json attachment", got)
+	}
+	archive, err := readArchiveRecords(rec.Body.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(archive.People) != 3 || len(archive.Milestones) == 0 || len(archive.Photos) != 0 {
+		t.Errorf("Records holds %d people, %d moments and %d photos; want 3 people, the moments and no photos",
+			len(archive.People), len(archive.Milestones), len(archive.Photos))
+	}
+}
+
+func TestArchiveDownloadRefusesOtherKinds(t *testing.T) {
+	fx := setupArchiveFixture(t)
+	for _, kind := range []string{"", "data_only", "with_photos", "bundle"} {
+		if rec := downloadArchive(t, fx.db, fx.owner, kind, 0); rec.Code != http.StatusBadRequest {
+			t.Errorf("kind %q = %d; want 400", kind, rec.Code)
+		}
+	}
+}
+
+func TestArchiveDownloadStaysInTheFamily(t *testing.T) {
+	fx := setupArchiveFixture(t)
+	outsider := fx.newUser(t, "outsider")
+	for _, kind := range []string{"records", "everything"} {
+		if rec := downloadArchive(t, fx.db, outsider, kind, fx.familyId); rec.Code != http.StatusForbidden {
+			t.Errorf("an outsider's %s download of another family = %d; want 403", kind, rec.Code)
+		}
 	}
 }
 
@@ -59,7 +96,7 @@ func TestEverythingArchiveReportsMissingOriginals(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	zr, err := zip.NewReader(bytes.NewReader(bundle), int64(len(bundle)))
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +110,7 @@ func TestEverythingArchiveReportsMissingOriginals(t *testing.T) {
 	if err != nil || !strings.Contains(string(body), "videos/"+videoExportFileName(videos[0])) {
 		t.Fatalf("missing video not in the report: %s, %v", body, err)
 	}
-	resp := fx.importBundle(t, fx.newUser(t, "restorer"), bundle, importEverything)
+	resp := fx.importArchive(t, fx.newUser(t, "restorer"), bundle, importEverything)
 	if !strings.Contains(strings.Join(resp.Warnings, " "), incompleteArchiveEntry) {
 		t.Fatalf("missing export warning: %v", resp.Warnings)
 	}
@@ -90,14 +127,14 @@ func withinPercent(got, want, percent int) bool {
 func TestArchiveExportSizesEstimateTheDownloads(t *testing.T) {
 	fx := setupArchiveFixture(t)
 	records := len(fx.exportRecords(t, fx.owner))
-	everything := len(fx.exportBundle(t, fx.owner, "everything"))
+	everything := len(fx.downloadArchive(t, fx.owner, "everything"))
 
 	sizes, err := callProc(t, fx.owner, GetArchiveExportSizes, GetArchiveExportSizesRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !withinPercent(sizes.RecordsBytes, records, 10) {
-		t.Errorf("Records is estimated at %d bytes; the download is %d", sizes.RecordsBytes, records)
+	if sizes.RecordsBytes != records {
+		t.Errorf("Records is sized at %d bytes; the download is %d", sizes.RecordsBytes, records)
 	}
 	if !withinPercent(sizes.EverythingBytes, everything, 25) {
 		t.Errorf("the Everything archive is estimated at %d bytes; the download is %d", sizes.EverythingBytes, everything)
@@ -108,7 +145,7 @@ func TestArchiveExportSizesCountTheVideosTheArchiveHolds(t *testing.T) {
 	fx := setupArchiveFixture(t)
 	check := func(when string) {
 		t.Helper()
-		bundle := fx.exportBundle(t, fx.owner, "everything")
+		bundle := fx.downloadArchive(t, fx.owner, "everything")
 		videos := 0
 		for _, name := range zipEntryNames(t, bundle) {
 			if strings.HasPrefix(name, "videos/") {

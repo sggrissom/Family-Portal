@@ -12,12 +12,14 @@ with its export and import side by side. `archive.go` classifies every bucket.
 
 | download | what it is | how it's made |
 | --- | --- | --- |
-| **Records** | one JSON file: every person, moment, measurement, relation, tag, activity, interview, book, place, face decision and transcript, and the photo and video records, with no media files | `ExportData` (the settings page saves `jsonData`) |
-| **Everything archive** | a zip: `data.json` (the same records) plus `photos/<original>` and `videos/<date>_<id>_<name>` | `GET /api/export-bundle?mode=everything` |
+| **Records** | one JSON file, `family-records-<date>.json`: every person, moment, measurement, relation, tag, activity, interview, book, place and transcript, and the video records, with no media files | `GET /api/archive?kind=records` |
+| **Everything archive** | a zip: `data.json` (the same records plus the photo records, with their people, tags and faces) plus `photos/<original>` and `videos/<date>_<id>_<name>` | `GET /api/archive?kind=everything` |
 
-`?mode=records` returns the records as a zip holding only `data.json`. The old
-mode names, `data_only` and `with_photos`, are still accepted.
-`GetArchiveExportSizes` estimates both downloads for the settings page.
+Both take an optional `familyId`. Any other `kind` is refused. One module,
+`archive_export.go`, plans an archive from a read transaction and then
+streams it. `GetArchiveExportSizes` sizes the same plan for the settings page:
+the Records size is exact, and the Everything size adds the compressed records
+to each media file's stored size.
 
 Only videos that have finished processing (or failed but kept their original)
 are exported. A photo is exported once it's ready. If an original can't be
@@ -125,8 +127,7 @@ run that reports the counts without writing anything.
   most), the family's storage quota and the disk floor, and returns a signed
   upload URL. A filename ending in `.json` is read as a Records file; anything
   else as a zip. Records JSON is limited to 64 MiB before compression,
-  whether uploaded by itself or as `data.json` in the zip. This includes the
-  `?mode=records` download. The `import` rate rule applies here. The browser
+  whether uploaded by itself or as `data.json` in the zip. The `import` rate rule applies here. The browser
   PUTs the file straight to the media store. The upload URL lasts 12 hours,
   and the PUT gets that long to finish. `CompleteArchiveImport`
   `{importId, options}` checks that the upload arrived and starts a background

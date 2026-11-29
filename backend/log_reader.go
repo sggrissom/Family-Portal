@@ -481,7 +481,7 @@ func (p *perfAccumulator) add(entry logEntry) {
 	case path == "/api/upload-photo", path == vbeam.PREFIX_RPC+"ImportData",
 		strings.HasPrefix(path, localMediaUploadPrefix):
 		p.uploadDurations = append(p.uploadDurations, duration)
-	case path == "/api/export-bundle", path == SnapshotPath, path == vbeam.PREFIX_RPC+"ExportData",
+	case path == "/api/archive", path == SnapshotPath,
 		strings.HasPrefix(path, "/api/photo/"), strings.HasPrefix(path, localMediaObjectPrefix):
 		p.downloadDurations = append(p.downloadDurations, duration)
 	case strings.HasPrefix(path, vbeam.PREFIX_RPC), strings.HasPrefix(path, "/api/"):

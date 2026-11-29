@@ -163,12 +163,12 @@ func TestAnUploadedVideoRunsThroughEveryStep(t *testing.T) {
 func TestImportedPhotosRunThroughEveryStepAndKeepTheirFaces(t *testing.T) {
 	fx := setupArchiveFixture(t)
 	source := readArchiveContents(t, fx.db, fx.familyId)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 
 	h := newPipelineHarness(t, fx.db)
 	h.useFaceDaemon(t, oneFace)
 	restorer := fx.newUser(t, "restorer")
-	if rec := postImportBundle(t, restorer, bundle, importEverything); rec.Code != http.StatusOK {
+	if rec := postImportArchive(t, restorer, bundle, importEverything); rec.Code != http.StatusOK {
 		t.Fatalf("import = %d %s", rec.Code, rec.Body.String())
 	}
 	vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {

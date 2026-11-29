@@ -87,7 +87,7 @@ func (fx *archiveFixture) importWithDisk(t *testing.T, user User, bundle []byte,
 
 func TestArchivePhotosNeedRoomOnDiskOnlyOnce(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	photos := bundleMediaSizes(t, bundle, "photos/")
 	restorer := fx.newUser(t, "restorer")
 
@@ -99,12 +99,12 @@ func TestArchivePhotosNeedRoomOnDiskOnlyOnce(t *testing.T) {
 
 func TestArchiveImportLowOnDiskStillLinksPhotosTheFamilyHas(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	reference := fx.newUser(t, "reference")
-	fx.importBundle(t, reference, bundle, importEverything)
+	fx.importArchive(t, reference, bundle, importEverything)
 
 	restorer := fx.newUser(t, "restorer")
-	fx.importBundle(t, restorer, bundle, ImportDataRequest{ImportActivities: true})
+	fx.importArchive(t, restorer, bundle, ImportDataRequest{ImportActivities: true})
 	resp := fx.importWithDisk(t, restorer, bundle, 0, importEverything)
 	if resp.section("photos").Imported != 0 {
 		t.Errorf("imported %d photos with no room on disk", resp.section("photos").Imported)
@@ -143,7 +143,7 @@ func TestArchiveVideosShareTheDiskTheyNeed(t *testing.T) {
 		}
 		vbolt.TxCommit(tx)
 	})
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	videos := bundleMediaSizes(t, bundle, "videos/")
 	if len(videos) != 2 || videos[0] != videos[1] {
 		t.Fatalf("the archive holds videos of %v bytes; want two of one size", videos)
@@ -196,12 +196,12 @@ func familyPhotoCount(contents archiveContents) (n int) {
 
 func TestImportLinksPhotosTheFamilyAlreadyUploaded(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	photos := familyPhotoCount(readArchiveContents(t, fx.db, fx.familyId))
 
 	restorer := fx.newUser(t, "restorer")
 	fx.uploadPhoto(t, restorer, "sandcastle-from-my-phone.png", createTestImage(40, 30))
-	resp := fx.importBundle(t, restorer, bundle, importEverything)
+	resp := fx.importArchive(t, restorer, bundle, importEverything)
 
 	if got := familyPhotoCount(readArchiveContents(t, fx.db, restorer.FamilyId)); got != photos {
 		t.Errorf("the family has %d photos after the import; want the archive's %d, the uploaded one linked", got, photos)
@@ -213,13 +213,13 @@ func TestImportLinksPhotosTheFamilyAlreadyUploaded(t *testing.T) {
 
 func TestImportRecognisesMediaStoredBeforeImagesHadAHash(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	before := readArchiveContents(t, fx.db, fx.familyId)
 
 	if hashed := BackfillMediaContentHashes(fx.db); hashed != len(before["images"]) {
 		t.Errorf("backfilled %d hashes; want one for each of the %d photos and videos", hashed, len(before["images"]))
 	}
-	fx.importBundle(t, fx.owner, bundle, importEverything)
+	fx.importArchive(t, fx.owner, bundle, importEverything)
 
 	after := readArchiveContents(t, fx.db, fx.familyId)
 	for _, bucket := range []string{"images", "photo_person", "photo_tags"} {
@@ -231,10 +231,10 @@ func TestImportRecognisesMediaStoredBeforeImagesHadAHash(t *testing.T) {
 
 func TestImportRecognisesUnhashedMediaBeforeTheBackfillReachesIt(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	before := readArchiveContents(t, fx.db, fx.familyId)
 
-	fx.importBundle(t, fx.owner, bundle, importEverything)
+	fx.importArchive(t, fx.owner, bundle, importEverything)
 
 	after := readArchiveContents(t, fx.db, fx.familyId)
 	for _, d := range diffArchiveContents(archiveContents{"images": before["images"]}, archiveContents{"images": after["images"]}) {

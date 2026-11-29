@@ -65,11 +65,11 @@ func TestVideoWorkerKeepsImportedTranscripts(t *testing.T) {
 	if err := fx.store.Put(context.Background(), seeded.OriginalKey, bytes.NewReader(clip), int64(len(clip)), seeded.MimeType); err != nil {
 		t.Fatal(err)
 	}
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 
 	restorer := fx.newUser(t, "restorer")
 	stopWorkers := fx.startArchiveVideoWorkers(t, tools)
-	if resp := fx.importBundle(t, restorer, bundle, importEverything); resp.section("videos").Imported != 1 {
+	if resp := fx.importArchive(t, restorer, bundle, importEverything); resp.section("videos").Imported != 1 {
 		t.Fatalf("imported %d videos; want 1", resp.section("videos").Imported)
 	}
 
