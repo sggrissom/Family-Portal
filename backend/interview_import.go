@@ -561,13 +561,10 @@ type ImportAnswer struct {
 }
 
 type HistoricalInterview struct {
-	InputType string         `json:"inputType"`
-	Date      string         `json:"date"`
-	AgeYears  int            `json:"ageYears"`
-	AgeMonths int            `json:"ageMonths"`
-	Title     string         `json:"title"`
-	Notes     string         `json:"notes"`
-	Answers   []ImportAnswer `json:"answers"`
+	RecordTime *RecordTime    `json:"recordTime"`
+	Title      string         `json:"title"`
+	Notes      string         `json:"notes"`
+	Answers    []ImportAnswer `json:"answers"`
 }
 
 type ImportInterviewsRequest struct {
@@ -645,11 +642,7 @@ func (r *questionResolver) resolve(a ImportAnswer) (InterviewQuestion, error) {
 }
 
 func saveHistoricalTx(tx *vbolt.Tx, person Person, userId int, r *questionResolver, in HistoricalInterview) (Interview, []int, error) {
-	inputType := in.InputType
-	if inputType == "" {
-		inputType = "date"
-	}
-	date, err := resolveEntryDate("Interview", inputType, &in.Date, &in.AgeYears, &in.AgeMonths, person.Birthday)
+	date, err := recordDay(tx, person.FamilyId, in.RecordTime, person)
 	if err != nil {
 		return Interview{}, nil, err
 	}

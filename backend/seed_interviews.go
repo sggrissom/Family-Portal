@@ -35,7 +35,8 @@ func (s *seeder) interviews(person Person) {
 		if date.After(s.now) {
 			break
 		}
-		in := HistoricalInterview{InputType: "date", Date: date.Format("2006-01-02")}
+		exact := exactRecordTime(date, SourceFamily)
+		in := HistoricalInterview{RecordTime: &exact}
 		for _, q := range seedInterviewAnswers {
 			if s.rng.Float64() < 0.15 {
 				continue

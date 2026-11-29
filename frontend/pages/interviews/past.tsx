@@ -5,12 +5,7 @@ import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { getIdFromRoute } from "../../lib/routeHelpers";
-import {
-  RecordWhen,
-  exactWhenProblem,
-  exactWhenRequest,
-  newRecordWhen,
-} from "../../lib/recordWhen";
+import { RecordWhen, exactWhenProblem, exactWhenTime, newRecordWhen } from "../../lib/recordWhen";
 import { RecordWhenControl } from "../../components/RecordWhenControl";
 import { copy } from "../../lib/copy";
 import { firstName, questionRef } from "../../lib/interviews";
@@ -239,7 +234,6 @@ async function save(state: PastState, data: server.GetInterviewSetupResponse) {
     vlens.scheduleRedraw();
     return;
   }
-  const when = exactWhenRequest(state.when, new Date());
   const answers: server.ImportAnswer[] = Object.entries(state.answers)
     .filter(([, a]) => a.trim())
     .map(([ref, answer]) => ({ ref, answer, newText: "", keep: false }));
@@ -254,10 +248,7 @@ async function save(state: PastState, data: server.GetInterviewSetupResponse) {
   const [resp, err] = await server.SaveHistoricalInterview({
     personId: data.person.id,
     interview: {
-      inputType: when.inputType,
-      date: when.date ?? "",
-      ageYears: when.ageYears ?? 0,
-      ageMonths: when.ageMonths ?? 0,
+      recordTime: exactWhenTime(state.when, new Date(), data.person.id),
       title: state.title,
       notes: state.notes,
       answers,

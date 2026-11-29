@@ -306,6 +306,10 @@ export function exactWhenProblem(w: RecordWhen, birthday?: string): string {
   return "";
 }
 
+export function exactWhenTime(w: RecordWhen, now: Date, personId: number): server.RecordTime {
+  return recordWhenTime({ ...w, anchorPersonId: personId }, now, false);
+}
+
 export function exactWhenRequest(w: RecordWhen, now: Date): WhenRequest {
   const day = (date: string): WhenRequest => ({
     inputType: "date",

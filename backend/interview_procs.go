@@ -96,15 +96,15 @@ func setInterviewDate(tx *vbolt.Tx, interview *Interview, date time.Time) {
 	}
 }
 
-func parseInterviewDate(date string, birthday time.Time) (time.Time, error) {
+func parseInterviewDate(date string) (time.Time, error) {
 	if strings.TrimSpace(date) == "" {
-		return dayStart(time.Now().UTC()), nil
+		return time.Time{}, ErrDateRequired
 	}
-	day, err := resolveEntryDate("Interview", "date", &date, nil, nil, birthday)
+	day, err := time.Parse("2006-01-02", date)
 	if err != nil {
 		return day, errors.New("Interview date must look like 2025-05-03")
 	}
-	return dayStart(day), nil
+	return day, nil
 }
 
 func createOneOffQuestion(tx *vbolt.Tx, familyId int, text string) (InterviewQuestion, error) {
@@ -176,7 +176,7 @@ func startInterviewTx(tx *vbolt.Tx, person Person, req StartInterviewRequest) (I
 	if inProgressInterview(tx, person.Id).Id > 0 {
 		return Interview{}, ErrInterviewInProgress
 	}
-	date, err := parseInterviewDate(req.Date, person.Birthday)
+	date, err := parseInterviewDate(req.Date)
 	if err != nil {
 		return Interview{}, err
 	}
@@ -603,7 +603,7 @@ func updateInterviewTx(tx *vbolt.Tx, interview Interview, person Person, req Upd
 			return interview, err
 		}
 	}
-	date, err := parseInterviewDate(req.Date, person.Birthday)
+	date, err := parseInterviewDate(req.Date)
 	if err != nil {
 		return interview, err
 	}

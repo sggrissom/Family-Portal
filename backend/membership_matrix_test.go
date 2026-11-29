@@ -114,7 +114,7 @@ func (fx *matrixFixture) level(t *testing.T, name string) AccessLevel {
 		reached = AccessView
 	}
 	if fx.call(t, user, func(ctx *vbeam.Context) error {
-		_, err := AddGrowthData(ctx, AddGrowthDataRequest{PersonId: fx.kid.Id, MeasurementType: "height", Value: 40, Unit: "in", InputType: "today"})
+		_, err := AddGrowthData(ctx, AddGrowthDataRequest{PersonId: fx.kid.Id, MeasurementType: "height", Value: 40, Unit: "in", RecordTime: onToday()})
 		return err
 	}) == nil {
 		reached = AccessContribute

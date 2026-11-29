@@ -19,6 +19,7 @@ import {
   WhenRequest,
   exactWhenProblem,
   exactWhenRequest,
+  exactWhenTime,
   newRecordWhen,
 } from "../../lib/recordWhen";
 import {
@@ -199,10 +200,7 @@ async function saveCheckup(form: CheckupForm, data: AddGrowthData, event: Event)
 
   const [resp, err] = await server.AddCheckup({
     personId,
-    inputType: when.inputType,
-    measurementDate: when.date,
-    ageYears: when.ageYears,
-    ageMonths: when.ageMonths,
+    recordTime: exactWhenTime(form.when, now, personId),
     height: values.height,
     weight: values.weight,
   });

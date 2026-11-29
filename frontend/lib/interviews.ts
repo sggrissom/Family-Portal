@@ -1,4 +1,5 @@
 import * as server from "../server";
+import { newRecordWhen, recordWhenTime } from "./recordWhen";
 
 export function ageYearsAt(birthday: string, date: string): number {
   if (!birthday || !date) return 0;
@@ -354,10 +355,11 @@ export function importRequest(
     interviews: drafts
       .filter(d => !d.skip)
       .map(d => ({
-        inputType: "date",
-        date: d.date,
-        ageYears: 0,
-        ageMonths: 0,
+        recordTime: recordWhenTime(
+          { ...newRecordWhen(), mode: "date", date: d.date },
+          new Date(),
+          false
+        ),
         title: "",
         notes: "",
         answers: d.rows
