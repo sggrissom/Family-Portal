@@ -6,12 +6,7 @@ import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { getIdFromRoute } from "../../lib/routeHelpers";
 import { copy } from "../../lib/copy";
-import {
-  RecordWhen,
-  exactWhenProblem,
-  exactWhenRequest,
-  newRecordWhen,
-} from "../../lib/recordWhen";
+import { RecordWhen, exactWhenProblem, exactWhenTime, newRecordWhen } from "../../lib/recordWhen";
 import { CheckupEntry, entryForRecord, heightValue, weightValue } from "../../lib/checkup";
 import { ErrorPage, ViewOnlyPage } from "../../components/ErrorPage";
 import { canContribute } from "../../lib/authCache";
@@ -116,16 +111,12 @@ async function save(form: EditGrowthForm, record: server.GrowthData, event: Even
   form.error = "";
   vlens.scheduleRedraw();
 
-  const when = exactWhenRequest(form.when, new Date());
   const [resp, err] = await server.UpdateGrowthData({
     id: record.id,
     measurementType: form.kind,
     value: parsed.value.value,
     unit: parsed.value.unit,
-    inputType: when.inputType,
-    measurementDate: when.date,
-    ageYears: when.ageYears,
-    ageMonths: when.ageMonths,
+    recordTime: exactWhenTime(form.when, new Date(), record.personId),
   });
   if (!resp) {
     form.error = err || "That measurement could not be saved.";

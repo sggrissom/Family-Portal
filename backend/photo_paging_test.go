@@ -229,7 +229,7 @@ func TestFamilyTimelineWindow(t *testing.T) {
 		date := "2023-03-03"
 		if _, err := AddGrowthDataTx(tx, AddGrowthDataRequest{
 			PersonId: fx.kid.Id, MeasurementType: "height", Value: 90, Unit: "cm",
-			InputType: "date", MeasurementDate: &date,
+			RecordTime: onDay(date),
 		}, fx.kid.FamilyId); err != nil {
 			t.Fatalf("AddGrowthDataTx: %v", err)
 		}

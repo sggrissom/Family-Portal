@@ -366,14 +366,13 @@ func (s *seeder) milestone(person Person, on time.Time, description, category st
 }
 
 func (s *seeder) measurement(person Person, on time.Time, kind string, value float64, unit string) {
-	date := on.Format("2006-01-02")
+	date := exactRecordTime(on, SourceFamily)
 	_, err := AddGrowthDataTx(s.tx, AddGrowthDataRequest{
 		PersonId:        person.Id,
 		MeasurementType: kind,
 		Value:           math.Round(value*10) / 10,
 		Unit:            unit,
-		InputType:       "date",
-		MeasurementDate: &date,
+		RecordTime:      &date,
 	}, person.FamilyId)
 	if err != nil {
 		s.fail(fmt.Errorf("measurement for %q: %w", person.Name, err))

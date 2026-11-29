@@ -77,7 +77,7 @@ func TestStartInterviewSeedsTheListAndRendersPlaceholders(t *testing.T) {
 func TestStartInterviewWithOneOffs(t *testing.T) {
 	fx := setupResultsFixture(t)
 	resp, err := callAs(t, fx, StartInterview, StartInterviewRequest{
-		PersonId: fx.bob.Id, DefaultKeys: []string{"fav-color"}, OneOffQuestions: []string{"Who is your favorite dinosaur?"},
+		PersonId: fx.bob.Id, Date: "2024-05-01", DefaultKeys: []string{"fav-color"}, OneOffQuestions: []string{"Who is your favorite dinosaur?"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -266,7 +266,7 @@ func TestInterviewAccessThroughLinksIsReadOnly(t *testing.T) {
 
 	var interview Interview
 	call(fx.userA, func(ctx *vbeam.Context) {
-		resp, err := StartInterview(ctx, StartInterviewRequest{PersonId: fx.alice.Id, DefaultKeys: []string{"fav-food"}})
+		resp, err := StartInterview(ctx, StartInterviewRequest{PersonId: fx.alice.Id, Date: "2024-05-01", DefaultKeys: []string{"fav-food"}})
 		if err != nil {
 			t.Fatal(err)
 		}

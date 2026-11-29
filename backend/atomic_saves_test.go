@@ -43,15 +43,15 @@ func TestAddCheckupSavesAllOrNothing(t *testing.T) {
 		return n
 	}
 
-	resp, err := callAs(t, fx, AddCheckup, AddCheckupRequest{PersonId: fx.alice.Id, InputType: "today", Height: &CheckupValue{40, "in"}})
+	resp, err := callAs(t, fx, AddCheckup, AddCheckupRequest{PersonId: fx.alice.Id, RecordTime: onToday(), Height: &CheckupValue{40, "in"}})
 	if err != nil || len(resp.GrowthData) != 1 || resp.GrowthData[0].MeasurementType != Height {
 		t.Fatalf("height only: %+v, %v", resp, err)
 	}
-	resp, err = callAs(t, fx, AddCheckup, AddCheckupRequest{PersonId: fx.alice.Id, InputType: "today", Weight: &CheckupValue{30, "kg"}})
+	resp, err = callAs(t, fx, AddCheckup, AddCheckupRequest{PersonId: fx.alice.Id, RecordTime: onToday(), Weight: &CheckupValue{30, "kg"}})
 	if err != nil || len(resp.GrowthData) != 1 || resp.GrowthData[0].MeasurementType != Weight || resp.GrowthData[0].Unit != "kg" {
 		t.Fatalf("weight only: %+v, %v", resp, err)
 	}
-	resp, err = callAs(t, fx, AddCheckup, AddCheckupRequest{PersonId: fx.alice.Id, InputType: "today", Height: &CheckupValue{41, "in"}, Weight: &CheckupValue{31, "lbs"}})
+	resp, err = callAs(t, fx, AddCheckup, AddCheckupRequest{PersonId: fx.alice.Id, RecordTime: onToday(), Height: &CheckupValue{41, "in"}, Weight: &CheckupValue{31, "lbs"}})
 	if err != nil || len(resp.GrowthData) != 2 {
 		t.Fatalf("both: %+v, %v", resp, err)
 	}
@@ -63,10 +63,10 @@ func TestAddCheckupSavesAllOrNothing(t *testing.T) {
 	}
 
 	for name, req := range map[string]AddCheckupRequest{
-		"empty":                {PersonId: fx.alice.Id, InputType: "today"},
-		"invalid second":       {PersonId: fx.alice.Id, InputType: "today", Height: &CheckupValue{42, "in"}, Weight: &CheckupValue{31, "stone"}},
-		"invalid date":         {PersonId: fx.alice.Id, InputType: "date", Height: &CheckupValue{42, "in"}, Weight: &CheckupValue{31, "lbs"}},
-		"another family's kid": {PersonId: fx.outsiderPerson(t).Id, InputType: "today", Height: &CheckupValue{42, "in"}},
+		"empty":                {PersonId: fx.alice.Id, RecordTime: onToday()},
+		"invalid second":       {PersonId: fx.alice.Id, RecordTime: onToday(), Height: &CheckupValue{42, "in"}, Weight: &CheckupValue{31, "stone"}},
+		"invalid date":         {PersonId: fx.alice.Id, RecordTime: &RecordTime{}, Height: &CheckupValue{42, "in"}, Weight: &CheckupValue{31, "lbs"}},
+		"another family's kid": {PersonId: fx.outsiderPerson(t).Id, RecordTime: onToday(), Height: &CheckupValue{42, "in"}},
 	} {
 		if _, err := callAs(t, fx, AddCheckup, req); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -76,7 +76,7 @@ func TestAddCheckupSavesAllOrNothing(t *testing.T) {
 		t.Fatalf("a rejected checkup saved something: %d records", count())
 	}
 
-	single, err := callAs(t, fx, AddGrowthData, AddGrowthDataRequest{PersonId: fx.alice.Id, MeasurementType: "height", Value: 43, Unit: "cm", InputType: "today"})
+	single, err := callAs(t, fx, AddGrowthData, AddGrowthDataRequest{PersonId: fx.alice.Id, MeasurementType: "height", Value: 43, Unit: "cm", RecordTime: onToday()})
 	if err != nil || single.GrowthData.Unit != "cm" || count() != 5 {
 		t.Fatalf("single-measurement API: %+v, %v", single, err)
 	}

@@ -26,15 +26,12 @@ const (
 )
 
 type AddGrowthDataRequest struct {
-	PersonId        int     `json:"personId"`
-	MeasurementType string  `json:"measurementType"`
-	Value           float64 `json:"value"`
-	Unit            string  `json:"unit"`
-	InputType       string  `json:"inputType"`
-	MeasurementDate *string `json:"measurementDate,omitempty"`
-	AgeYears        *int    `json:"ageYears,omitempty"`
-	AgeMonths       *int    `json:"ageMonths,omitempty"`
-	UserId          int     `json:"-"`
+	PersonId        int         `json:"personId"`
+	MeasurementType string      `json:"measurementType"`
+	Value           float64     `json:"value"`
+	Unit            string      `json:"unit"`
+	RecordTime      *RecordTime `json:"recordTime"`
+	UserId          int         `json:"-"`
 }
 
 type AddGrowthDataResponse struct {
@@ -47,14 +44,11 @@ type CheckupValue struct {
 }
 
 type AddCheckupRequest struct {
-	PersonId        int           `json:"personId"`
-	InputType       string        `json:"inputType"`
-	MeasurementDate *string       `json:"measurementDate,omitempty"`
-	AgeYears        *int          `json:"ageYears,omitempty"`
-	AgeMonths       *int          `json:"ageMonths,omitempty"`
-	Height          *CheckupValue `json:"height,omitempty"`
-	Weight          *CheckupValue `json:"weight,omitempty"`
-	UserId          int           `json:"-"`
+	PersonId   int           `json:"personId"`
+	RecordTime *RecordTime   `json:"recordTime"`
+	Height     *CheckupValue `json:"height,omitempty"`
+	Weight     *CheckupValue `json:"weight,omitempty"`
+	UserId     int           `json:"-"`
 }
 
 type AddCheckupResponse struct {
@@ -62,14 +56,11 @@ type AddCheckupResponse struct {
 }
 
 type UpdateGrowthDataRequest struct {
-	Id              int     `json:"id"`
-	MeasurementType string  `json:"measurementType"`
-	Value           float64 `json:"value"`
-	Unit            string  `json:"unit"`
-	InputType       string  `json:"inputType"`
-	MeasurementDate *string `json:"measurementDate,omitempty"`
-	AgeYears        *int    `json:"ageYears,omitempty"`
-	AgeMonths       *int    `json:"ageMonths,omitempty"`
+	Id              int         `json:"id"`
+	MeasurementType string      `json:"measurementType"`
+	Value           float64     `json:"value"`
+	Unit            string      `json:"unit"`
+	RecordTime      *RecordTime `json:"recordTime"`
 }
 
 type UpdateGrowthDataResponse struct {
@@ -176,7 +167,7 @@ func UpdateGrowthDataTx(tx *vbolt.Tx, req UpdateGrowthDataRequest, familyId int)
 		return growthData, errors.New("Person not found")
 	}
 
-	growthData.MeasurementDate, err = resolveEntryDate("Measurement", req.InputType, req.MeasurementDate, req.AgeYears, req.AgeMonths, person.Birthday)
+	growthData.MeasurementDate, err = recordDay(tx, familyId, req.RecordTime, person)
 	if err != nil {
 		return growthData, err
 	}
@@ -225,7 +216,7 @@ func AddGrowthDataTx(tx *vbolt.Tx, req AddGrowthDataRequest, familyId int) (Grow
 	if !ok {
 		return GrowthData{}, errors.New("Invalid measurement type")
 	}
-	date, err := resolveGrowthDate(tx, req.PersonId, familyId, req.InputType, req.MeasurementDate, req.AgeYears, req.AgeMonths)
+	date, err := resolveGrowthDate(tx, req.PersonId, familyId, req.RecordTime)
 	if err != nil {
 		return GrowthData{}, err
 	}
@@ -233,7 +224,7 @@ func AddGrowthDataTx(tx *vbolt.Tx, req AddGrowthDataRequest, familyId int) (Grow
 }
 
 func AddCheckupTx(tx *vbolt.Tx, req AddCheckupRequest, familyId int) ([]GrowthData, error) {
-	date, err := resolveGrowthDate(tx, req.PersonId, familyId, req.InputType, req.MeasurementDate, req.AgeYears, req.AgeMonths)
+	date, err := resolveGrowthDate(tx, req.PersonId, familyId, req.RecordTime)
 	if err != nil {
 		return nil, err
 	}
@@ -247,12 +238,12 @@ func AddCheckupTx(tx *vbolt.Tx, req AddCheckupRequest, familyId int) ([]GrowthDa
 	return records, nil
 }
 
-func resolveGrowthDate(tx *vbolt.Tx, personId int, familyId int, inputType string, date *string, ageYears *int, ageMonths *int) (time.Time, error) {
+func resolveGrowthDate(tx *vbolt.Tx, personId int, familyId int, rt *RecordTime) (time.Time, error) {
 	person := GetPersonById(tx, personId)
 	if person.Id == 0 || !CanFamilyAccess(tx, familyId, person.FamilyId, AccessContribute) {
 		return time.Time{}, errors.New("Person not found or not in your family")
 	}
-	return resolveEntryDate("Measurement", inputType, date, ageYears, ageMonths, person.Birthday)
+	return recordDay(tx, familyId, rt, person)
 }
 
 func addGrowthRecord(tx *vbolt.Tx, personId int, familyId int, userId int, measurementType MeasurementType, value CheckupValue, date time.Time) GrowthData {
@@ -288,7 +279,7 @@ func AddGrowthData(ctx *vbeam.Context, req AddGrowthDataRequest) (resp AddGrowth
 		err = errors.New("Person ID is required")
 		return
 	}
-	if err = validateMeasurementFields(req.MeasurementType, req.Value, req.Unit, req.InputType); err != nil {
+	if err = validateMeasurementFields(req.MeasurementType, req.Value, req.Unit); err != nil {
 		return
 	}
 
@@ -326,12 +317,12 @@ func AddCheckup(ctx *vbeam.Context, req AddCheckupRequest) (resp AddCheckupRespo
 		return
 	}
 	if req.Height != nil {
-		if err = validateMeasurementFields("height", req.Height.Value, req.Height.Unit, req.InputType); err != nil {
+		if err = validateMeasurementFields("height", req.Height.Value, req.Height.Unit); err != nil {
 			return
 		}
 	}
 	if req.Weight != nil {
-		if err = validateMeasurementFields("weight", req.Weight.Value, req.Weight.Unit, req.InputType); err != nil {
+		if err = validateMeasurementFields("weight", req.Weight.Value, req.Weight.Unit); err != nil {
 			return
 		}
 	}
@@ -385,7 +376,7 @@ func UpdateGrowthData(ctx *vbeam.Context, req UpdateGrowthDataRequest) (resp Upd
 		err = errors.New("Growth data ID is required")
 		return
 	}
-	if err = validateMeasurementFields(req.MeasurementType, req.Value, req.Unit, req.InputType); err != nil {
+	if err = validateMeasurementFields(req.MeasurementType, req.Value, req.Unit); err != nil {
 		return
 	}
 
@@ -437,7 +428,7 @@ func DeleteGrowthData(ctx *vbeam.Context, req DeleteGrowthDataRequest) (resp Del
 
 var measurementTypes = map[string]MeasurementType{"height": Height, "weight": Weight}
 
-func validateMeasurementFields(measurementType string, value float64, unit string, inputType string) error {
+func validateMeasurementFields(measurementType string, value float64, unit string) error {
 	if _, ok := measurementTypes[measurementType]; !ok {
 		return errors.New("Measurement type must be 'height' or 'weight'")
 	}
@@ -446,9 +437,6 @@ func validateMeasurementFields(measurementType string, value float64, unit strin
 	}
 	if unit == "" {
 		return errors.New("Unit is required")
-	}
-	if err := validateEntryInputType(inputType); err != nil {
-		return err
 	}
 	if measurementType == "height" && unit != "cm" && unit != "in" {
 		return errors.New("Height unit must be 'cm' or 'in'")

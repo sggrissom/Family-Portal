@@ -90,7 +90,7 @@ func TestDeletePersonRemovesEverythingThatNamesThem(t *testing.T) {
 		milestoneId = milestone.Id
 		growth, err := AddGrowthDataTx(tx, AddGrowthDataRequest{
 			PersonId: fx.alice.Id, MeasurementType: "height", Value: 80, Unit: "cm",
-			InputType: "date", MeasurementDate: stringPtr("2015-03-02"),
+			RecordTime: onDay("2015-03-02"),
 		}, fx.familyId)
 		if err != nil {
 			t.Fatalf("AddGrowthDataTx() error = %v", err)

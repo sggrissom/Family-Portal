@@ -19,7 +19,7 @@ func TestRecordsRememberWhoAddedThem(t *testing.T) {
 	}
 	date := "2015-01-10"
 	checkup, err := callAs(t, fx, AddCheckup, AddCheckupRequest{
-		PersonId: fx.alice.Id, InputType: "date", MeasurementDate: &date,
+		PersonId: fx.alice.Id, RecordTime: onDay(date),
 		Height: &CheckupValue{Value: 30, Unit: "in"}, Weight: &CheckupValue{Value: 22, Unit: "lbs"},
 	})
 	if err != nil {
@@ -67,7 +67,7 @@ func TestRecorderSurvivesExportAndImportByName(t *testing.T) {
 	}
 	date := "2015-01-10"
 	if _, err := callAs(t, fx, AddCheckup, AddCheckupRequest{
-		PersonId: fx.alice.Id, InputType: "date", MeasurementDate: &date,
+		PersonId: fx.alice.Id, RecordTime: onDay(date),
 		Height: &CheckupValue{Value: 30, Unit: "in"},
 	}); err != nil {
 		t.Fatal(err)

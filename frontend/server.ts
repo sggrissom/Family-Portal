@@ -441,10 +441,7 @@ export interface AddGrowthDataRequest {
     measurementType: string
     value: number
     unit: string
-    inputType: string
-    measurementDate: string | null
-    ageYears: number | null
-    ageMonths: number | null
+    recordTime: RecordTime | null
 }
 
 export interface AddGrowthDataResponse {
@@ -453,10 +450,7 @@ export interface AddGrowthDataResponse {
 
 export interface AddCheckupRequest {
     personId: number
-    inputType: string
-    measurementDate: string | null
-    ageYears: number | null
-    ageMonths: number | null
+    recordTime: RecordTime | null
     height: CheckupValue | null
     weight: CheckupValue | null
 }
@@ -478,10 +472,7 @@ export interface UpdateGrowthDataRequest {
     measurementType: string
     value: number
     unit: string
-    inputType: string
-    measurementDate: string | null
-    ageYears: number | null
-    ageMonths: number | null
+    recordTime: RecordTime | null
 }
 
 export interface UpdateGrowthDataResponse {
@@ -2405,10 +2396,7 @@ export interface ImportProposal {
 }
 
 export interface HistoricalInterview {
-    inputType: string
-    date: string
-    ageYears: number
-    ageMonths: number
+    recordTime: RecordTime | null
     title: string
     notes: string
     answers: ImportAnswer[]

@@ -10,6 +10,18 @@ A private place for a family to record their children's growth, moments, photos,
 Something that happened to a person on a day, told in words and optionally photos. Code, routes and stored data call it a milestone.
 _Avoid_: Milestone (in anything people read), event, entry
 
+**Measurement**:
+A person's height or weight on a day.
+_Avoid_: Growth record, growth data, checkup
+
+**Record time**:
+When the family says something happened: a day, month, year, range of years, a person's age, or unknown, optionally marked as a guess. It is what the family said, not the range of days it resolves to.
+_Avoid_: Date (when it may be approximate), timestamp
+
+**Anchor**:
+The person whose age a record time is given in.
+_Avoid_: Age person, reference person
+
 ### Archive
 
 **Family archive**:

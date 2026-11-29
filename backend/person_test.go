@@ -265,8 +265,7 @@ func TestGetPersonWithMilestones(t *testing.T) {
 			MeasurementType: "height",
 			Value:           85.0,
 			Unit:            "cm",
-			InputType:       "date",
-			MeasurementDate: stringPtr("2021-06-15"),
+			RecordTime:      onDay("2021-06-15"),
 		}
 		_, err = AddGrowthDataTx(tx, growthReq, testUser.FamilyId)
 		if err != nil {
@@ -381,8 +380,7 @@ func TestMergePeople(t *testing.T) {
 			MeasurementType: "height",
 			Value:           85.0,
 			Unit:            "cm",
-			InputType:       "date",
-			MeasurementDate: stringPtr("2021-01-15"),
+			RecordTime:      onDay("2021-01-15"),
 		}
 		_, err = AddGrowthDataTx(tx, growthReq1, testUser.FamilyId)
 		if err != nil {
@@ -394,8 +392,7 @@ func TestMergePeople(t *testing.T) {
 			MeasurementType: "weight",
 			Value:           12.0,
 			Unit:            "kg",
-			InputType:       "date",
-			MeasurementDate: stringPtr("2021-01-20"),
+			RecordTime:      onDay("2021-01-20"),
 		}
 		_, err = AddGrowthDataTx(tx, growthReq2, testUser.FamilyId)
 		if err != nil {
