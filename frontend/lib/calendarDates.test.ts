@@ -10,7 +10,12 @@ import {
 import { ageInMonths } from "./growthPercentiles";
 import { timeAgo } from "./checkup";
 import { monthsOld } from "./sameAge";
-import { exactWhenRequest, newRecordWhen } from "./recordWhen";
+import { newWhenField, whenSubmit } from "./whenField";
+
+const sentDay = (mode: "today" | "yesterday", now: Date) => {
+  const result = whenSubmit(newWhenField("measurement", [], mode), now);
+  return "recordTime" in result ? result.recordTime.from : result.problem;
+};
 
 const zones = ["UTC", "America/Chicago", "America/Los_Angeles", "Asia/Tokyo", "Pacific/Kiritimati"];
 
@@ -45,7 +50,7 @@ describe.each(zones)("calendar dates in %s", zone => {
       expect(localDateString(now)).toBe("2024-04-01");
       expect(ageInMonths("2024-03-01", now)).toBe(1);
       expect(monthsOld("2024-03-01", localDateString(now))).toBe(1);
-      expect(exactWhenRequest(newRecordWhen(), now).date).toBe("2024-04-01");
+      expect(sentDay("today", now)).toBe("2024-04-01");
       expect(timeAgo("2024-04-01T00:00:00Z", now)).toBe("today");
       expect(timeAgo("2024-03-31T00:00:00Z", now)).toBe("yesterday");
     }
@@ -59,7 +64,7 @@ describe.each(zones)("calendar dates in %s", zone => {
     ] as const) {
       const now = new Date(2024, month, day, 0, 30);
       expect(timeAgo(previous + "T00:00:00Z", now)).toBe("yesterday");
-      expect(exactWhenRequest({ ...newRecordWhen(), mode: "yesterday" }, now).date).toBe(previous);
+      expect(sentDay("yesterday", now)).toBe(previous);
     }
   });
 });
