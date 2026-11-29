@@ -640,6 +640,29 @@ func placeArchiveImport(db *vbolt.DB, id int) {
 	discardArchiveUpload(db, id)
 }
 
+// archiveMediaAwaitingFiles is the media of committed imports whose files are
+// not all in place yet, either still being placed or waiting for the family
+// to retry a placement that failed.
+func archiveMediaAwaitingFiles(tx *vbolt.Tx) map[int]bool {
+	awaiting := map[int]bool{}
+	vbolt.IterateAll(tx, ArchiveImportBkt, func(_ int, job ArchiveImport) bool {
+		if !job.Imported || job.FollowUp == "" {
+			return true
+		}
+		var done archiveImported
+		if json.Unmarshal([]byte(job.FollowUp), &done) == nil {
+			for _, photo := range done.Photos {
+				awaiting[photo.ImageId] = true
+			}
+			for _, video := range done.Videos {
+				awaiting[video.ImageId] = true
+			}
+		}
+		return true
+	})
+	return awaiting
+}
+
 func failArchivePlacement(db *vbolt.DB, id int, err error) {
 	setArchiveImportState(db, id, ArchiveImportFailed, func(job *ArchiveImport) {
 		job.Error = "The records were imported, but some media could not be stored. Click Import Data again to retry placing the files."

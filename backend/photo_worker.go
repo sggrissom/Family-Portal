@@ -60,8 +60,9 @@ func newPhotoWorker(db *vbolt.DB) *PhotoWorker {
 
 func photosNeedingProcessing(db *vbolt.DB) (ids []int) {
 	vbolt.WithReadTx(db, func(tx *vbolt.Tx) {
+		awaiting := archiveMediaAwaitingFiles(tx)
 		vbolt.IterateAll(tx, ImagesBkt, func(_ int, image Image) bool {
-			if !image.IsVideo() && image.Status == PhotoProcessing {
+			if !image.IsVideo() && image.Status == PhotoProcessing && !awaiting[image.Id] {
 				ids = append(ids, image.Id)
 			}
 			return true
@@ -148,7 +149,7 @@ func (pw *PhotoWorker) processPhoto(imageId int) {
 
 	var image Image
 	vbolt.WithReadTx(pw.db, func(tx *vbolt.Tx) { image = GetImageById(tx, imageId) })
-	if image.Id == 0 || image.IsVideo() {
+	if image.Id == 0 || image.IsVideo() || (!reprocess && image.Status != PhotoProcessing) {
 		return
 	}
 

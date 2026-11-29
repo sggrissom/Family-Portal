@@ -115,8 +115,9 @@ func StopVideoWorker(ctx context.Context) bool {
 
 func videosNeedingProcessing(db *vbolt.DB) (ids []int) {
 	vbolt.WithReadTx(db, func(tx *vbolt.Tx) {
+		awaiting := archiveMediaAwaitingFiles(tx)
 		vbolt.IterateAll(tx, ImagesBkt, func(_ int, image Image) bool {
-			if image.IsVideo() && image.Status == PhotoProcessing {
+			if image.IsVideo() && image.Status == PhotoProcessing && !awaiting[image.Id] {
 				ids = append(ids, image.Id)
 			}
 			return true

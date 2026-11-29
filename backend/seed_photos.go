@@ -105,15 +105,28 @@ func ProcessSeedPhotos(db *vbolt.DB, jobs []SeedPhoto) {
 	if len(jobs) == 0 {
 		return
 	}
-	ids := make([]int, 0, len(jobs))
+	var ids, unwritten []int
 	for _, job := range jobs {
-		ids = append(ids, job.ImageId)
 		if err := writePhotoOriginal(job.FilePath, job.Data); err != nil {
 			LogErrorSimple(LogCategoryWorker, "Failed to write a seeded photo's original", map[string]interface{}{
 				"photoId": job.ImageId,
 				"error":   err.Error(),
 			})
+			unwritten = append(unwritten, job.ImageId)
+			continue
 		}
+		ids = append(ids, job.ImageId)
+	}
+	if len(unwritten) > 0 {
+		vbolt.WithWriteTx(db, func(tx *vbolt.Tx) {
+			for _, id := range unwritten {
+				if image := GetImageById(tx, id); image.Id != 0 {
+					image.Status = PhotoFailed
+					saveImage(tx, &image)
+				}
+			}
+			vbolt.TxCommit(tx)
+		})
 	}
 	if activePhotoWorker() != nil {
 		QueuePhotoProcessing(ids...)

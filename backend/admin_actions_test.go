@@ -156,11 +156,8 @@ func TestPhotoWorkerRecordsAttempts(t *testing.T) {
 		vbolt.TxCommit(tx)
 	})
 
-	startPhotoWorkerWithoutSweep(db)
-	defer func() {
-		globalPhotoWorker.stopImmediately()
-		globalPhotoWorker = nil
-	}()
+	globalPhotoWorker = newPhotoWorker(db)
+	defer func() { globalPhotoWorker = nil }()
 
 	globalPhotoWorker.reprocess[1] = true
 	globalPhotoWorker.processPhoto(1)
