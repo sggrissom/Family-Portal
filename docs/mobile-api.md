@@ -629,7 +629,7 @@ To play, call **`GetVideoPlayback`** `{id}` →
 
 ### Saving every original
 
-The Everything archive (`/api/export-bundle?mode=everything`) carries every
+The Everything archive (`/api/archive?kind=everything`) carries every
 video original under `videos/<file_name>`, next to the photos and
 `data.json`. For a single video, use `downloadUrl` from `GetVideoPlayback`.
 Exporting and importing archives is described in `docs/family-archive.md`.

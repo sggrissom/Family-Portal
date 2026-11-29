@@ -660,17 +660,9 @@ func TestOwnPeopleExcludesSharedIn(t *testing.T) {
 			vbolt.TxCommit(tx)
 		})
 	}
-	var exported ExportDataResponse
 	var imported ImportDataResponse
 	var err error
-	asB(func(ctx *vbeam.Context) { exported, err = ExportData(ctx, ExportDataRequest{}) })
-	if err != nil {
-		t.Fatal(err)
-	}
-	var data archiveRecords
-	if err := json.Unmarshal([]byte(exported.JsonData), &data); err != nil {
-		t.Fatal(err)
-	}
+	data := downloadRecords(t, fx.db, fx.userB)
 	for _, person := range data.People {
 		if person.Id == fx.alice.Id {
 			t.Error("a shared person was written into the host family's export")

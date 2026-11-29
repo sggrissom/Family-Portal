@@ -19,13 +19,7 @@ import (
 
 func (fx *archiveFixture) exportRecords(t *testing.T, user User) string {
 	t.Helper()
-	var resp ExportDataResponse
-	var err error
-	fx.call(t, user, func(ctx *vbeam.Context) { resp, err = ExportData(ctx, ExportDataRequest{}) })
-	if err != nil {
-		t.Fatal(err)
-	}
-	return resp.JsonData
+	return string(fx.downloadArchive(t, user, "records"))
 }
 
 func (fx *archiveFixture) importRecords(t *testing.T, user User, req ImportDataRequest) (resp ImportDataResponse, err error) {
@@ -59,14 +53,14 @@ var perImportFields = []archiveMask{
 func TestRecordsAndZipImportsGiveTheSameFamily(t *testing.T) {
 	fx := setupArchiveFixture(t)
 	records := fx.exportRecords(t, fx.owner)
-	bundle := fx.exportBundle(t, fx.owner, "records")
+	bundle := fx.downloadArchive(t, fx.owner, "records")
 
 	fromRecords := fx.newUser(t, "records")
 	if _, err := fx.importRecords(t, fromRecords, ImportDataRequest{JsonData: records, ImportMilestones: true, ImportActivities: true}); err != nil {
 		t.Fatal(err)
 	}
 	fromZip := fx.newUser(t, "zip")
-	fx.importBundle(t, fromZip, bundle, importEverything)
+	fx.importArchive(t, fromZip, bundle, importEverything)
 
 	a := readArchiveContents(t, fx.db, fromRecords.FamilyId).without(perImportFields)
 	b := readArchiveContents(t, fx.db, fromZip.FamilyId).without(perImportFields)
@@ -80,7 +74,7 @@ func TestRecordsAndZipImportsGiveTheSameFamily(t *testing.T) {
 
 func TestZipImportHonoursTheImportOptions(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	var records archiveRecords
 	if err := json.Unmarshal(bundleRecords(t, bundle), &records); err != nil {
 		t.Fatal(err)
@@ -88,7 +82,7 @@ func TestZipImportHonoursTheImportOptions(t *testing.T) {
 	chosen := records.People[0]
 
 	restorer := fx.newUser(t, "restorer")
-	resp := fx.importBundle(t, restorer, bundle, ImportDataRequest{FilterPersonIds: []int{chosen.Id}})
+	resp := fx.importArchive(t, restorer, bundle, ImportDataRequest{FilterPersonIds: []int{chosen.Id}})
 	if resp.section("people").Imported != 1 || resp.section("milestones").Imported != 0 || resp.section("activities").Imported != 0 {
 		t.Errorf("imported %+v; want only %s, without moments or activities", resp, chosen.Name)
 	}
@@ -110,20 +104,20 @@ func TestZipImportHonoursTheImportOptions(t *testing.T) {
 
 func TestZipImportPreviewAndDryRunWriteNothing(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	restorer := fx.newUser(t, "restorer")
 	before := readArchiveContents(t, fx.db, restorer.FamilyId)
 	photoDir := filepath.Dir(photoOriginalPath("photos/x.jpg"))
 	filesBefore, _ := os.ReadDir(photoDir)
 
-	preview := fx.importBundle(t, restorer, bundle, ImportDataRequest{PreviewOnly: true})
+	preview := fx.importArchive(t, restorer, bundle, ImportDataRequest{PreviewOnly: true})
 	if len(preview.MatchedPeople) == 0 || len(preview.AvailablePeople) != len(preview.MatchedPeople) {
 		t.Errorf("preview listed %d people with %d matches", len(preview.AvailablePeople), len(preview.MatchedPeople))
 	}
 
 	dry := importEverything
 	dry.DryRun = true
-	dryResp := fx.importBundle(t, restorer, bundle, dry)
+	dryResp := fx.importArchive(t, restorer, bundle, dry)
 	for _, d := range diffArchiveContents(before, readArchiveContents(t, fx.db, restorer.FamilyId)) {
 		t.Errorf("a preview or dry run changed the family: %s", d)
 	}
@@ -131,7 +125,7 @@ func TestZipImportPreviewAndDryRunWriteNothing(t *testing.T) {
 		t.Errorf("a dry run wrote %d photo files", len(filesAfter)-len(filesBefore))
 	}
 
-	real := fx.importBundle(t, restorer, bundle, importEverything)
+	real := fx.importArchive(t, restorer, bundle, importEverything)
 	dryResp.PersonIdMapping, real.PersonIdMapping = nil, nil
 	dryJSON, _ := json.Marshal(dryResp)
 	realJSON, _ := json.Marshal(real)
@@ -142,7 +136,7 @@ func TestZipImportPreviewAndDryRunWriteNothing(t *testing.T) {
 
 func TestRecordsImportReportsTheMediaItLeftOut(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	data := bundleRecords(t, fx.exportBundle(t, fx.owner, "everything"))
+	data := bundleRecords(t, fx.downloadArchive(t, fx.owner, "everything"))
 	var records archiveRecords
 	if err := json.Unmarshal(data, &records); err != nil {
 		t.Fatal(err)
@@ -259,11 +253,11 @@ func TestImportRejectsRecordsThatDontHoldTogether(t *testing.T) {
 
 func TestZipImportCannotReachAnotherFamily(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "records")
+	bundle := fx.downloadArchive(t, fx.owner, "records")
 	outsider := fx.newUser(t, "outsider")
 	before := readArchiveContents(t, fx.db, fx.familyId)
 
-	rec := postImportBundle(t, outsider, bundle, ImportDataRequest{FamilyId: fx.familyId, ImportMilestones: true})
+	rec := postImportArchive(t, outsider, bundle, ImportDataRequest{FamilyId: fx.familyId, ImportMilestones: true})
 	if rec.Code == http.StatusOK {
 		t.Fatalf("an outsider imported into another family: %s", rec.Body.String())
 	}
@@ -313,7 +307,7 @@ func TestBooksFindMomentsAndInterviewsAlreadyInTheFamily(t *testing.T) {
 
 func TestFilteredOutMediaIsNotReportedAsSkipped(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	data := bundleRecords(t, bundle)
 	var records archiveRecords
 	if err := json.Unmarshal(data, &records); err != nil {
@@ -336,7 +330,7 @@ func TestFilteredOutMediaIsNotReportedAsSkipped(t *testing.T) {
 	}
 	req := ImportDataRequest{FilterPersonIds: []int{chosen.Id}}
 
-	fromZip := fx.importBundle(t, fx.newUser(t, "zip"), bundle, req)
+	fromZip := fx.importArchive(t, fx.newUser(t, "zip"), bundle, req)
 	if fromZip.section("photos").Skipped != 0 || fromZip.section("videos").Skipped != 0 || fromZip.section("videos").Imported != wantVideos {
 		t.Errorf("zip skipped %d photos and %d videos and imported %d videos; want 0, 0 and %d",
 			fromZip.section("photos").Skipped, fromZip.section("videos").Skipped, fromZip.section("videos").Imported, wantVideos)

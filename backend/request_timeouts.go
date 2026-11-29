@@ -28,7 +28,7 @@ func requestDeadlines(r *http.Request) (read, write time.Duration) {
 	switch r.URL.Path {
 	case "/api/upload-photo":
 		return uploadReadTimeout, defaultWriteTimeout
-	case "/api/export-bundle", SnapshotPath:
+	case "/api/archive", SnapshotPath:
 		return defaultReadTimeout, downloadWriteTimeout
 	}
 

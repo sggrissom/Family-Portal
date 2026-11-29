@@ -37,12 +37,14 @@ type JoinFamilyForm = {
 };
 
 type ExportForm = {
-  loading: boolean;
-  error: string;
-  success: boolean;
   familyId: number;
   sizes: server.GetArchiveExportSizesResponse | null;
 };
+
+function archiveUrl(kind: "records" | "everything", familyId: number): string {
+  const family = familyId ? `&familyId=${familyId}` : "";
+  return `${window.location.origin}/api/archive?kind=${kind}${family}`;
+}
 
 type MergeForm = {
   sourcePersonId: number;
@@ -73,9 +75,6 @@ const useJoinFamilyForm = vlens.declareHook(
 
 const useExportForm = vlens.declareHook(
   (): ExportForm => ({
-    loading: false,
-    error: "",
-    success: false,
     familyId: 0,
     sizes: null,
   })
@@ -417,42 +416,6 @@ async function onExportFamilyChanged(exportForm: ExportForm, familyId: number) {
   const [sizes] = await server.GetArchiveExportSizes({ familyId });
   if (exportForm.familyId === familyId) {
     exportForm.sizes = sizes || null;
-    vlens.scheduleRedraw();
-  }
-}
-
-async function onDownloadRecordsClicked(exportForm: ExportForm) {
-  exportForm.loading = true;
-  exportForm.error = "";
-  exportForm.success = false;
-  vlens.scheduleRedraw();
-  try {
-    const [resp, err] = await server.ExportData({ familyId: exportForm.familyId });
-    if (!resp || !resp.jsonData) {
-      throw new Error(err || "Failed to export data");
-    }
-    const timestamp = new Date().toISOString().split("T")[0];
-    const blob = new Blob([resp.jsonData], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `family-records-${timestamp}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-
-    exportForm.success = true;
-    vlens.scheduleRedraw();
-    setTimeout(() => {
-      exportForm.success = false;
-      vlens.scheduleRedraw();
-    }, 3000);
-  } catch (e: any) {
-    exportForm.error = e?.message ?? "Export failed";
-    logError("ui", "Export failed", e);
-  } finally {
-    exportForm.loading = false;
     vlens.scheduleRedraw();
   }
 }
@@ -867,21 +830,12 @@ const SettingsPage = ({ data }: SettingsPageProps) => {
                   <h4>Export Data</h4>
                   <p>Download a family archive: your own copy of everything you have entered.</p>
 
-                  {exportForm.success && <div className="success-message">Records downloaded.</div>}
-
-                  {exportForm.error && (
-                    <div className="error-message" role="alert">
-                      {exportForm.error}
-                    </div>
-                  )}
-
                   <FamilySelect
                     id="exportFamilyId"
                     label="Family to export"
                     minRole={auth.ROLE_VIEW}
                     value={exportForm.familyId}
                     onChange={familyId => onExportFamilyChanged(exportForm, familyId)}
-                    disabled={exportForm.loading}
                   />
 
                   <div className="archive-downloads">
@@ -898,15 +852,13 @@ const SettingsPage = ({ data }: SettingsPageProps) => {
                           </span>
                         )}
                       </div>
-                      <button
-                        type="button"
+                      <a
                         className="btn btn-secondary"
-                        onClick={vlens.cachePartial(onDownloadRecordsClicked, exportForm)}
-                        disabled={exportForm.loading}
+                        href={archiveUrl("records", exportForm.familyId)}
+                        download
                       >
-                        <Icon symbol={Download} />{" "}
-                        {exportForm.loading ? "Preparing..." : "Download Records"}
-                      </button>
+                        <Icon symbol={Download} /> Download Records
+                      </a>
                     </div>
                     <div className="archive-download">
                       <div className="archive-download-text">
@@ -925,9 +877,7 @@ const SettingsPage = ({ data }: SettingsPageProps) => {
                       </div>
                       <a
                         className="btn btn-primary"
-                        href={`${window.location.origin}/api/export-bundle?mode=everything${
-                          exportForm.familyId ? `&familyId=${exportForm.familyId}` : ""
-                        }`}
+                        href={archiveUrl("everything", exportForm.familyId)}
                         download
                       >
                         <Icon symbol={Download} /> Download Everything archive

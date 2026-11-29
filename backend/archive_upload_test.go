@@ -34,7 +34,7 @@ func (fx *archiveFixture) uploadArchive(t *testing.T, user User, bundle []byte) 
 
 func TestEverythingArchiveImportsInTheBackground(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	restorer := fx.newUser(t, "restorer")
 	importId := fx.uploadArchive(t, restorer, bundle)
 
@@ -63,7 +63,7 @@ func TestEverythingArchiveImportsInTheBackground(t *testing.T) {
 func TestArchiveImportCompletesOnlyAfterTheUploadArrives(t *testing.T) {
 	fx := setupArchiveFixture(t)
 	useArchiveUploadStore(t)
-	bundle := fx.exportBundle(t, fx.owner, "records")
+	bundle := fx.downloadArchive(t, fx.owner, "records")
 	restorer := fx.newUser(t, "restorer")
 	begun, err := callProc(t, restorer, BeginArchiveImport, BeginArchiveImportRequest{Filename: "family.zip", Size: len(bundle)})
 	if err != nil {
@@ -82,7 +82,7 @@ func TestArchiveImportCompletesOnlyAfterTheUploadArrives(t *testing.T) {
 
 func TestArchiveImportPreviewAndDryRunWriteNothing(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	restorer := fx.newUser(t, "restorer")
 	importId := fx.uploadArchive(t, restorer, bundle)
 	before := readArchiveContents(t, fx.db, restorer.FamilyId)
@@ -177,7 +177,7 @@ func (fx *archiveFixture) uploadStored(t *testing.T, importId int) bool {
 
 func TestArchiveImportDeletesItsUploadWhenItEnds(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	restorer := fx.newUser(t, "restorer")
 	importId := fx.uploadArchive(t, restorer, bundle)
 
@@ -199,7 +199,7 @@ func TestArchiveImportDeletesItsUploadWhenItEnds(t *testing.T) {
 
 func TestArchiveImportThatFailsCanBeRetriedFromTheSameUpload(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	restorer := fx.newUser(t, "restorer")
 	importId := fx.uploadArchive(t, restorer, bundle)
 	paused, release, _ := pauseArchiveStaging(t, errors.New("The server ran out of room while unpacking."))
@@ -273,7 +273,7 @@ func stagedFiles(t *testing.T, dir string) (n int) {
 
 func TestOtherWritesGoThroughWhileAnImportStagesMedia(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	restorer := fx.newUser(t, "restorer")
 	importId := fx.uploadArchive(t, restorer, bundle)
 	paused, release, _ := pauseArchiveStaging(t, nil)
@@ -338,7 +338,7 @@ func TestOtherWritesGoThroughWhileAnImportStagesMedia(t *testing.T) {
 
 func TestArchiveImportThatFailsWhileStagingLeavesNothingBehind(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	restorer := fx.newUser(t, "restorer")
 	importId := fx.uploadArchive(t, restorer, bundle)
 	before := readArchiveContents(t, fx.db, restorer.FamilyId)
@@ -374,7 +374,7 @@ func TestArchiveImportThatFailsWhileStagingLeavesNothingBehind(t *testing.T) {
 
 func TestMediaJanitorExpiresAbandonedArchiveUploads(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "records")
+	bundle := fx.downloadArchive(t, fx.owner, "records")
 	restorer := fx.newUser(t, "restorer")
 	previewed := fx.uploadArchive(t, restorer, bundle)
 	if _, err := runArchiveImport(t, restorer, previewed, ImportDataRequest{PreviewOnly: true}); err != nil {
@@ -408,7 +408,7 @@ func TestMediaJanitorExpiresAbandonedArchiveUploads(t *testing.T) {
 
 func TestAKeptArchiveUploadCountsTowardTheFamilyQuota(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	restorer := fx.newUser(t, "restorer")
 	usage := func() (used int64) {
 		vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) { used = FamilyStorageUsage(tx, restorer.FamilyId) })
@@ -447,7 +447,7 @@ func useStagingRoot(t *testing.T) string {
 
 func TestArchiveImportStoppedAfterItCommitsPlacesItsMediaOnRestart(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	restorer := fx.newUser(t, "restorer")
 	importId := fx.uploadArchive(t, restorer, bundle)
 	stagingDir := useStagingRoot(t)
@@ -507,7 +507,7 @@ func TestArchiveImportStoppedAfterItCommitsPlacesItsMediaOnRestart(t *testing.T)
 
 func TestArchiveRetriesFailedMediaPlacementWithoutMergingAgain(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	bundle := fx.exportBundle(t, fx.owner, "everything")
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
 	restorer := fx.newUser(t, "restorer")
 	importId := fx.uploadArchive(t, restorer, bundle)
 	stagingDir := useStagingRoot(t)
