@@ -56,7 +56,7 @@ func exportBundleHandler(w http.ResponseWriter, r *http.Request) {
 		requestedFamilyId = parsed
 	}
 
-	var exportData ExportDataStructure
+	var exportData archiveRecords
 	var buildErr error
 	videoKeys := map[int]string{}
 	vbolt.WithReadTx(appDb, func(tx *vbolt.Tx) {
@@ -70,9 +70,7 @@ func exportBundleHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if mode == "with_photos" {
-			photos := buildPhotoExportMetadata(tx, familyId)
-			exportData.Photos = photos
-			exportData.TotalPhotos = len(photos)
+			exportData.Photos = buildPhotoExportMetadata(tx, familyId)
 			for _, video := range exportData.Videos {
 				videoKeys[video.Id] = GetImageById(tx, video.Id).OriginalKey
 			}
@@ -185,47 +183,6 @@ func exportBundleHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-type ExportDataStructure struct {
-	FormatVersion int `json:"formatVersion"`
-
-	People     []ImportPerson    `json:"people"`
-	Relations  []ExportRelation  `json:"relations"`
-	Heights    []ImportHeight    `json:"heights"`
-	Weights    []ImportWeight    `json:"weights"`
-	Milestones []ExportMilestone `json:"milestones"`
-	Tags       []ExportTag       `json:"tags"`
-	Photos     []ExportPhoto     `json:"photos,omitempty"`
-	Places     []ExportPlace     `json:"places,omitempty"`
-	Videos     []ExportVideo     `json:"videos,omitempty"`
-	Family     *ExportFamily     `json:"family,omitempty"`
-	Activities []ExportActivity  `json:"activities,omitempty"`
-	Books      []ExportBook      `json:"books,omitempty"`
-
-	InterviewQuestions []ExportInterviewQuestion `json:"interviewQuestions,omitempty"`
-	Interviews         []ExportInterview         `json:"interviews,omitempty"`
-	InterviewCadence   *InterviewCadence         `json:"interviewCadence,omitempty"`
-	InterviewDismissed []string                  `json:"interviewDismissedKeys,omitempty"`
-
-	ExportDate      time.Time `json:"export_date"`
-	TotalHeights    int       `json:"total_heights"`
-	TotalWeights    int       `json:"total_weights"`
-	TotalPeople     int       `json:"total_people"`
-	TotalRelations  int       `json:"total_relations"`
-	TotalMilestones int       `json:"total_milestones"`
-	TotalTags       int       `json:"total_tags"`
-	TotalPhotos     int       `json:"total_photos,omitempty"`
-	TotalVideos     int       `json:"total_videos,omitempty"`
-
-	TotalActivities  int `json:"total_activities,omitempty"`
-	TotalSeasons     int `json:"total_seasons,omitempty"`
-	TotalEvents      int `json:"total_events,omitempty"`
-	TotalEntries     int `json:"total_entries,omitempty"`
-	TotalAppearances int `json:"total_appearances,omitempty"`
-	TotalResults     int `json:"total_results,omitempty"`
-	TotalBooks       int `json:"total_books,omitempty"`
-	TotalInterviews  int `json:"total_interviews,omitempty"`
-}
-
 type ExportDataRequest struct {
 	FamilyId int `json:"familyId,omitempty"`
 }
@@ -294,7 +251,7 @@ func GetArchiveExportSizes(ctx *vbeam.Context, req GetArchiveExportSizesRequest)
 	resp.RecordsBytes = records.n
 
 	photos := buildPhotoExportMetadata(ctx.Tx, familyId)
-	exportData.Photos, exportData.TotalPhotos = photos, len(photos)
+	exportData.Photos = photos
 	var compressed countingWriter
 	fw, _ := flate.NewWriter(&compressed, flate.DefaultCompression)
 	if err = encodeExportJSON(fw, exportData); err != nil {
@@ -322,7 +279,7 @@ func GetArchiveExportSizes(ctx *vbeam.Context, req GetArchiveExportSizesRequest)
 
 // encodeExportJSON writes what json.MarshalIndent would, without holding it
 // all in memory.
-func encodeExportJSON(w io.Writer, exportData ExportDataStructure) error {
+func encodeExportJSON(w io.Writer, exportData archiveRecords) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(exportData)
@@ -337,8 +294,8 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func buildExportData(tx *vbolt.Tx, familyId int) (ExportDataStructure, error) {
-	exportData := ExportDataStructure{FormatVersion: archiveFormatVersion}
+func buildExportData(tx *vbolt.Tx, familyId int) (archiveRecords, error) {
+	exportData := archiveRecords{FormatVersion: archiveFormatVersion}
 
 	tags := getTagsByFamily(tx, familyId)
 	tagIdToName := make(map[int]string, len(tags))
@@ -362,18 +319,13 @@ func buildExportData(tx *vbolt.Tx, familyId int) (ExportDataStructure, error) {
 	exportData.Relations = buildRelationExport(tx, people, personNames)
 
 	exportData.Videos = buildVideoExport(tx, familyId)
-	exportData.TotalVideos = len(exportData.Videos)
 	exportData.Family = exportFamilySettings(tx, familyId)
 
 	exportData.Activities = buildActivityExport(tx, familyId, personNames)
-	seasonCount, eventCount, entryCount, appearanceCount, resultCount :=
-		countExportedActivities(exportData.Activities)
 
 	exportData.Books = buildBookExport(tx, familyId)
-	exportData.TotalBooks = len(exportData.Books)
 
 	exportData.InterviewQuestions, exportData.Interviews = buildInterviewExport(tx, familyId)
-	exportData.TotalInterviews = len(exportData.Interviews)
 	exportData.InterviewCadence = exportInterviewCadence(tx, familyId)
 	exportData.Places = buildPlaceExport(tx, familyId)
 	exportData.InterviewDismissed = familyQuestionList(tx, familyId).DismissedKeys
@@ -383,18 +335,6 @@ func buildExportData(tx *vbolt.Tx, familyId int) (ExportDataStructure, error) {
 	exportData.Milestones = exportMilestones
 	exportData.Tags = exportTags
 	exportData.ExportDate = time.Now()
-	exportData.TotalHeights = len(heights)
-	exportData.TotalWeights = len(weights)
-	exportData.TotalPeople = len(people)
-	exportData.TotalRelations = len(exportData.Relations)
-	exportData.TotalMilestones = len(exportMilestones)
-	exportData.TotalTags = len(tags)
-	exportData.TotalActivities = len(exportData.Activities)
-	exportData.TotalSeasons = seasonCount
-	exportData.TotalEvents = eventCount
-	exportData.TotalEntries = entryCount
-	exportData.TotalAppearances = appearanceCount
-	exportData.TotalResults = resultCount
 
 	return exportData, nil
 }

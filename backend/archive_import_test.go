@@ -81,7 +81,7 @@ func TestRecordsAndZipImportsGiveTheSameFamily(t *testing.T) {
 func TestZipImportHonoursTheImportOptions(t *testing.T) {
 	fx := setupArchiveFixture(t)
 	bundle := fx.exportBundle(t, fx.owner, "everything")
-	var records ImportDataStructure
+	var records archiveRecords
 	if err := json.Unmarshal(bundleRecords(t, bundle), &records); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestZipImportPreviewAndDryRunWriteNothing(t *testing.T) {
 func TestRecordsImportReportsTheMediaItLeftOut(t *testing.T) {
 	fx := setupArchiveFixture(t)
 	data := bundleRecords(t, fx.exportBundle(t, fx.owner, "everything"))
-	var records ImportDataStructure
+	var records archiveRecords
 	if err := json.Unmarshal(data, &records); err != nil {
 		t.Fatal(err)
 	}
@@ -220,19 +220,19 @@ func TestImportRejectsRecordsThatDontHoldTogether(t *testing.T) {
 	nora := ImportPerson{Id: 2, Name: "Nora", Birthday: born}
 	cases := []struct {
 		name    string
-		records ImportDataStructure
+		records archiveRecords
 		want    string
 	}{
-		{"no people", ImportDataStructure{}, "No people found"},
-		{"a person with no name", ImportDataStructure{People: []ImportPerson{{Id: 1, Birthday: born}}}, "has no name"},
-		{"a person with no birthday", ImportDataStructure{People: []ImportPerson{{Id: 1, Name: "Nora"}}}, "invalid birthday"},
-		{"a relation to someone not in the file", ImportDataStructure{
+		{"no people", archiveRecords{}, "No people found"},
+		{"a person with no name", archiveRecords{People: []ImportPerson{{Id: 1, Birthday: born}}}, "has no name"},
+		{"a person with no birthday", archiveRecords{People: []ImportPerson{{Id: 1, Name: "Nora"}}}, "invalid birthday"},
+		{"a relation to someone not in the file", archiveRecords{
 			People: []ImportPerson{ruth, nora}, Relations: []ExportRelation{{FromId: 1, ToId: 99, Kind: "parent"}},
 		}, "unknown person"},
-		{"a person related to themselves", ImportDataStructure{
+		{"a person related to themselves", archiveRecords{
 			People: []ImportPerson{ruth, nora}, Relations: []ExportRelation{{FromId: 1, ToId: 1, Kind: "sibling"}},
 		}, "themselves"},
-		{"a relation of unknown kind", ImportDataStructure{
+		{"a relation of unknown kind", archiveRecords{
 			People: []ImportPerson{ruth, nora}, Relations: []ExportRelation{{FromId: 1, ToId: 2, Kind: "godparent"}},
 		}, "unknown kind"},
 	}
@@ -249,7 +249,7 @@ func TestImportRejectsRecordsThatDontHoldTogether(t *testing.T) {
 		t.Errorf("rejected files left %d people", n)
 	}
 
-	valid, _ := json.Marshal(ImportDataStructure{
+	valid, _ := json.Marshal(archiveRecords{
 		People: []ImportPerson{ruth, nora}, Relations: []ExportRelation{{FromId: 1, ToId: 2, Kind: "parent"}},
 	})
 	if resp, err := fx.importRecords(t, restorer, ImportDataRequest{JsonData: string(valid)}); err != nil || resp.ImportedRelations != 1 {
@@ -315,7 +315,7 @@ func TestFilteredOutMediaIsNotReportedAsSkipped(t *testing.T) {
 	fx := setupArchiveFixture(t)
 	bundle := fx.exportBundle(t, fx.owner, "everything")
 	data := bundleRecords(t, bundle)
-	var records ImportDataStructure
+	var records archiveRecords
 	if err := json.Unmarshal(data, &records); err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +355,7 @@ func TestFilteredOutMediaIsNotReportedAsSkipped(t *testing.T) {
 
 func TestReimportMatchesPeopleWhoseBirthdayIsNotAtMidnight(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	var records ImportDataStructure
+	var records archiveRecords
 	if err := json.Unmarshal([]byte(fx.exportRecords(t, fx.owner)), &records); err != nil {
 		t.Fatal(err)
 	}
@@ -468,7 +468,7 @@ func TestFutureBirthdayOnSomeoneNotExpectedIsRejected(t *testing.T) {
 
 func TestArchiveTimestampsFallBackWhenTheFileLacksThem(t *testing.T) {
 	fx := setupArchiveFixture(t)
-	var records ImportDataStructure
+	var records archiveRecords
 	if err := json.Unmarshal([]byte(fx.exportRecords(t, fx.owner)), &records); err != nil {
 		t.Fatal(err)
 	}

@@ -667,7 +667,7 @@ func TestOwnPeopleExcludesSharedIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var data ExportDataStructure
+	var data archiveRecords
 	if err := json.Unmarshal([]byte(exported.JsonData), &data); err != nil {
 		t.Fatal(err)
 	}
@@ -677,7 +677,7 @@ func TestOwnPeopleExcludesSharedIn(t *testing.T) {
 		}
 	}
 
-	records, _ := json.Marshal(ImportDataStructure{People: []ImportPerson{{
+	records, _ := json.Marshal(archiveRecords{People: []ImportPerson{{
 		Id: 1, Name: fx.alice.Name, Birthday: fx.alice.Birthday, Gender: int(fx.alice.Gender),
 	}}})
 	asB(func(ctx *vbeam.Context) {

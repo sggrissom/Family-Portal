@@ -74,7 +74,7 @@ func TestImportRelationsSkipsUnmappedAndCollapsedPeople(t *testing.T) {
 
 	// 102 is filtered out; 101 and 103 both match the same person, as when two
 	// rows of one file merge onto one existing record.
-	records, err := json.Marshal(ImportDataStructure{
+	records, err := json.Marshal(archiveRecords{
 		People: []ImportPerson{
 			{Id: 101, Name: kept.Name, Birthday: kept.Birthday, Gender: int(kept.Gender)},
 			{Id: 102, Name: "Elsewhere", Birthday: kept.Birthday},

@@ -36,6 +36,10 @@ _Avoid_: Data only, metadata, JSON export
 A family archive that holds the records plus every photo and video file.
 _Avoid_: Bundle, full backup, with-photos export
 
+**Section**:
+One kind of record in the Records file, such as people, moments or books. An import counts and reports what it did section by section.
+_Avoid_: Table, entity type
+
 **Media**:
 The photo and video files themselves, as opposed to the records that describe them.
 _Avoid_: Assets, attachments

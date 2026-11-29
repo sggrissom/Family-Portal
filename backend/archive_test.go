@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -33,6 +34,43 @@ func TestEveryBucketIsClassifiedForTheArchive(t *testing.T) {
 	for name := range archiveBuckets {
 		if !registered[name] {
 			t.Errorf("archiveBuckets classifies %q, which is not a registered bucket", name)
+		}
+	}
+}
+
+func TestArchiveFieldPolicyNamesRealFields(t *testing.T) {
+	fx := setupArchiveFixture(t)
+	rowTypes := map[string]reflect.Type{}
+	vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+		for bucket, read := range archiveReaders {
+			if rows := read(tx, fx.familyId); len(rows) > 0 {
+				rowTypes[bucket] = reflect.TypeOf(rows[0])
+			}
+		}
+	})
+	check := func(list string, fields map[string]string) {
+		for key, reason := range fields {
+			bucket, field, _ := strings.Cut(key, ".")
+			typ, ok := rowTypes[bucket]
+			switch {
+			case archiveBuckets[bucket].Class != BucketArchived:
+				t.Errorf("%s names %q, but %q is not an archived bucket", list, key, bucket)
+			case !ok:
+				t.Errorf("%s names %q, but the archive seed has no %s row to check it on", list, key, bucket)
+			case reason == "":
+				t.Errorf("%s gives no reason for %q", list, key)
+			default:
+				if _, found := typ.FieldByName(field); !found {
+					t.Errorf("%s names %q, but %s has no field %s", list, key, typ.Name(), field)
+				}
+			}
+		}
+	}
+	check("archiveExcludedFields", archiveExcludedFields)
+	check("archiveDerivedFields", archiveDerivedFields)
+	for key := range archiveDerivedFields {
+		if _, both := archiveExcludedFields[key]; both {
+			t.Errorf("%q is both excluded and derived", key)
 		}
 	}
 }
@@ -95,7 +133,7 @@ func TestFormatV1ArchiveImports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var legacy ImportDataStructure
+	var legacy archiveRecords
 	if err := json.Unmarshal(data, &legacy); err != nil {
 		t.Fatal(err)
 	}
