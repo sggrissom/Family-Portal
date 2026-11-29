@@ -51,14 +51,19 @@ describe("whenSubmit", () => {
     expect(sent(whenSubmit(field, now))).toMatchObject({ anchorPersonId: 2 });
   });
 
-  it("dates an edited moment by its own person when its stored anchor is someone else", () => {
+  it("keeps an edited record's stored anchor even when that person isn't allowed now", () => {
     const stored = {
       ...(sent(
         whenSubmit(Object.assign(newWhenField("moment", [bob]), atAge("1")), now)
       ) as server.RecordTime),
     };
     const field = whenFieldFrom("moment", stored, "", [alice]);
-    expect(sent(whenSubmit(field, now))).toMatchObject({ anchorPersonId: 1, ageYears: 1 });
+    expect(sent(whenSubmit(field, now))).toMatchObject({ anchorPersonId: 2, ageYears: 1 });
+    expect(sent(whenSubmit(whenFieldFrom("photo", stored, "", []), now))).toMatchObject({
+      anchorPersonId: 2,
+    });
+    setWhenAnchors(field, [bob, alice]);
+    expect(sent(whenSubmit(field, now))).toMatchObject({ anchorPersonId: 2 });
   });
 
   it("asks whose age a photo of two people is, and keeps the choice while they're tagged", () => {
