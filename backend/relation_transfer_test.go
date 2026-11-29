@@ -89,7 +89,7 @@ func TestImportRelationsSkipsUnmappedAndCollapsedPeople(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp := importRecordsInto(t, db, user, ImportDataRequest{JsonData: string(records), FilterPersonIds: []int{101, 103}})
-	imported, skipped, errs := resp.ImportedRelations, resp.SkippedRelations, resp.Errors
+	imported, skipped, errs := resp.section("relations").Imported, resp.section("relations").Skipped, resp.Errors
 
 	if imported != 0 {
 		t.Errorf("Expected no relations imported, got %d", imported)

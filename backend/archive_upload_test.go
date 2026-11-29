@@ -47,7 +47,7 @@ func TestEverythingArchiveImportsInTheBackground(t *testing.T) {
 		t.Fatalf("job finished as %+v", status)
 	}
 	restored := readArchiveContents(t, fx.db, restorer.FamilyId)
-	if status.Result.ImportedPeople != len(restored["people"]) || status.Result.ImportedPhotos == 0 {
+	if status.Result.section("people").Imported != len(restored["people"]) || status.Result.section("photos").Imported == 0 {
 		t.Errorf("result %+v for %d people", status.Result, len(restored["people"]))
 	}
 	if status.Records == 0 || status.Media == 0 {
@@ -117,9 +117,9 @@ func TestArchiveImportPreviewAndDryRunWriteNothing(t *testing.T) {
 		t.Fatalf("dry run %+v, import %+v", dryRun, real)
 	}
 	d, r := dryRun.Result, real.Result
-	if d.ImportedPeople != r.ImportedPeople || d.ImportedMeasurements != r.ImportedMeasurements ||
-		d.ImportedMilestones != r.ImportedMilestones || d.ImportedPhotos != r.ImportedPhotos ||
-		d.ImportedBooks != r.ImportedBooks || d.ImportedInterviews != r.ImportedInterviews {
+	if d.section("people").Imported != r.section("people").Imported || d.section("measurements").Imported != r.section("measurements").Imported ||
+		d.section("milestones").Imported != r.section("milestones").Imported || d.section("photos").Imported != r.section("photos").Imported ||
+		d.section("books").Imported != r.section("books").Imported || d.section("interviews").Imported != r.section("interviews").Imported {
 		t.Errorf("dry run counted %+v, the import %+v", d, r)
 	}
 
@@ -219,7 +219,7 @@ func TestArchiveImportThatFailsCanBeRetriedFromTheSameUpload(t *testing.T) {
 		t.Fatal(err)
 	}
 	drainPhotoJobs()
-	if status.State != "done" || status.Result == nil || status.Result.ImportedPhotos == 0 {
+	if status.State != "done" || status.Result == nil || status.Result.section("photos").Imported == 0 {
 		t.Fatalf("the retry finished as %+v", status)
 	}
 	if fx.uploadStored(t, importId) {
@@ -310,14 +310,14 @@ func TestOtherWritesGoThroughWhileAnImportStagesMedia(t *testing.T) {
 	waitForArchiveImports()
 	jobs := drainPhotoJobs()
 	status, _ = callProc(t, restorer, GetArchiveImportStatus, GetArchiveImportStatusRequest{ImportId: importId})
-	if status.State != "done" || status.Result == nil || status.Result.ImportedPhotos == 0 {
+	if status.State != "done" || status.Result == nil || status.Result.section("photos").Imported == 0 {
 		t.Fatalf("import finished as %+v", status)
 	}
-	if r := status.Result; r.ImportedVideos == 0 || status.StagedMedia != r.ImportedPhotos+r.ImportedVideos {
-		t.Errorf("staged %d files for %d photos and %d videos", status.StagedMedia, r.ImportedPhotos, r.ImportedVideos)
+	if r := status.Result; r.section("videos").Imported == 0 || status.StagedMedia != r.section("photos").Imported+r.section("videos").Imported {
+		t.Errorf("staged %d files for %d photos and %d videos", status.StagedMedia, r.section("photos").Imported, r.section("videos").Imported)
 	}
-	if len(jobs) != status.Result.ImportedPhotos {
-		t.Errorf("%d photos queued for processing, %d imported", len(jobs), status.Result.ImportedPhotos)
+	if len(jobs) != status.Result.section("photos").Imported {
+		t.Errorf("%d photos queued for processing, %d imported", len(jobs), status.Result.section("photos").Imported)
 	}
 	for _, job := range jobs {
 		if _, err := os.Stat(photoOriginalPath(job.FilePath)); err != nil {
@@ -481,11 +481,11 @@ func TestArchiveImportStoppedAfterItCommitsPlacesItsMediaOnRestart(t *testing.T)
 		t.Cleanup(func() { deletePhotoFiles(Image{FilePath: job.FilePath}) })
 	}
 	status, _ = callProc(t, restorer, GetArchiveImportStatus, GetArchiveImportStatusRequest{ImportId: importId})
-	if status.State != "done" || status.Result == nil || status.Result.ImportedPhotos == 0 {
+	if status.State != "done" || status.Result == nil || status.Result.section("photos").Imported == 0 {
 		t.Fatalf("after the restart the job finished as %+v", status)
 	}
-	if len(jobs) != status.Result.ImportedPhotos {
-		t.Errorf("%d photos queued after the restart; %d imported", len(jobs), status.Result.ImportedPhotos)
+	if len(jobs) != status.Result.section("photos").Imported {
+		t.Errorf("%d photos queued after the restart; %d imported", len(jobs), status.Result.section("photos").Imported)
 	}
 	for _, job := range jobs {
 		if _, err := os.Stat(photoOriginalPath(job.FilePath)); err != nil {
@@ -554,7 +554,7 @@ func TestArchiveRetriesFailedMediaPlacementWithoutMergingAgain(t *testing.T) {
 
 	// A retry must finish the committed import even if the filters change.
 	status, err = runArchiveImport(t, restorer, importId, ImportDataRequest{FilterPersonIds: []int{-1}})
-	if err != nil || status.State != "done" || status.Result == nil || status.Result.ImportedPhotos == 0 {
+	if err != nil || status.State != "done" || status.Result == nil || status.Result.section("photos").Imported == 0 {
 		t.Fatalf("placement retry finished as %+v, %v", status, err)
 	}
 	for _, job := range drainPhotoJobs() {
@@ -669,7 +669,7 @@ func TestARecordsFileTooBigForARequestImportsThroughTheUpload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status.State != "done" || status.Result == nil || status.Result.ImportedPeople != len(records.People) {
+	if status.State != "done" || status.Result == nil || status.Result.section("people").Imported != len(records.People) {
 		t.Fatalf("the import finished as %+v", status)
 	}
 	var books []Book

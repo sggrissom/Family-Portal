@@ -113,11 +113,7 @@ func existingMilestoneId(tx *vbolt.Tx, personId int, date time.Time, description
 	return 0
 }
 
-func importMilestones(tx *vbolt.Tx, importMilestones []ExportMilestone, familyId int, l *archiveLedger) (int, int, []string, []int) {
-	var ids []int
-	var errors []string
-	importedCount := 0
-	skippedCount := 0
+func importMilestones(tx *vbolt.Tx, importMilestones []ExportMilestone, familyId int, l *archiveLedger) (counts ImportSection, errors []string, ids []int) {
 	recorderOf := importRecorders(tx, familyId)
 
 	for _, milestone := range importMilestones {
@@ -145,7 +141,7 @@ func importMilestones(tx *vbolt.Tx, importMilestones []ExportMilestone, familyId
 
 		if id := existingMilestoneId(tx, newPersonId, milestone.MilestoneDate, milestone.Description); id != 0 {
 			l.moments[milestone.Id] = id
-			skippedCount++
+			counts.Merged++
 			continue
 		}
 
@@ -172,10 +168,10 @@ func importMilestones(tx *vbolt.Tx, importMilestones []ExportMilestone, familyId
 		}
 
 		ids = append(ids, newMilestone.Id)
-		importedCount++
+		counts.Imported++
 	}
 
-	return importedCount, skippedCount, errors, ids
+	return counts, errors, ids
 }
 
 // archiveCreatedAt keeps when a record was added, or stamps it now when the
@@ -288,8 +284,7 @@ type interviewImport struct {
 }
 
 type interviewImportResult struct {
-	imported  int
-	skipped   int
+	counts    ImportSection
 	answers   int
 	warnings  []string
 	answerIds []int
@@ -474,12 +469,14 @@ func (in interviewImport) run(tx *vbolt.Tx, questions []ExportInterviewQuestion,
 
 		if isNew && (added > 0 || len(interview.QuestionIds) > 0) {
 			writeInterview(tx, interview)
-			result.imported++
-		} else if !isNew && added > 0 {
-			writeInterview(tx, interview)
-			result.imported++
+			result.counts.Imported++
+		} else if !isNew {
+			if added > 0 {
+				writeInterview(tx, interview)
+			}
+			result.counts.Merged++
 		} else {
-			result.skipped++
+			result.counts.Skipped++
 		}
 		if interview.Id > 0 && (!isNew || added > 0 || len(interview.QuestionIds) > 0) {
 			in.ledger.interviews[ei.Id] = interview.Id
@@ -667,12 +664,12 @@ func (in bookImport) fillBookMedia(book *Book, source ExportBook) bool {
 	return changed
 }
 
-func importBooks(tx *vbolt.Tx, books []ExportBook, in bookImport) (imported, skipped int, warnings []string) {
+func importBooks(tx *vbolt.Tx, books []ExportBook, in bookImport) (counts ImportSection, warnings []string) {
 	now := time.Now()
 	for _, source := range books {
 		personIds := in.mapPeople(source)
 		if len(personIds) == 0 {
-			skipped++
+			counts.Skipped++
 			continue
 		}
 		preset := source.Preset
@@ -684,7 +681,7 @@ func importBooks(tx *vbolt.Tx, books []ExportBook, in bookImport) (imported, ski
 				existing.Revision++
 				writeBookTx(tx, existing)
 			}
-			skipped++
+			counts.Merged++
 			continue
 		}
 
@@ -744,7 +741,7 @@ func importBooks(tx *vbolt.Tx, books []ExportBook, in bookImport) (imported, ski
 		}
 
 		writeBookTx(tx, book)
-		imported++
+		counts.Imported++
 		if unmatched > 0 {
 			warnings = append(warnings, fmt.Sprintf(
 				"Book %q: %d of its photos or records were not in this import and were left out", book.Title, unmatched))

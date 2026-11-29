@@ -232,40 +232,42 @@ func importFamilyArchive(tx *vbolt.Tx, user User, familyId int, archive familyAr
 
 	l := newArchiveLedger()
 	importFamilySettings(tx, familyId, archive.Family)
-	var peopleWarnings []string
-	resp.ImportedPeople, resp.MergedPeople, peopleWarnings = importPeople(tx, people, familyId, l)
+	importedPeople, mergedPeople, peopleWarnings := importPeople(tx, people, familyId, l)
 	resp.Warnings = append(resp.Warnings, peopleWarnings...)
-	resp.SkippedPeople = len(people) - resp.ImportedPeople - resp.MergedPeople
+	resp.report("people", ImportSection{
+		Imported: importedPeople, Merged: mergedPeople, Skipped: len(people) - importedPeople - mergedPeople,
+	})
 	resp.PersonIdMapping = l.people
-	resp.ImportedTags, resp.SkippedTags = importTags(tx, archive.Tags, familyId, l)
+	resp.report("tags", importTags(tx, archive.Tags, familyId, l))
 
 	heights, weights := filterMeasurements(archive.Heights, archive.Weights, l.people)
-	var errs []string
-	resp.ImportedMeasurements, resp.SkippedMeasurements, errs = importMeasurements(tx, heights, weights, l.people, familyId)
+	counts, errs := importMeasurements(tx, heights, weights, l.people, familyId)
 	resp.Errors = append(resp.Errors, errs...)
-	resp.ImportedRelations, resp.SkippedRelations, errs = importRelations(tx, archive.Relations, l.people)
+	resp.report("measurements", counts)
+	counts, errs = importRelations(tx, archive.Relations, l.people)
 	resp.Errors = append(resp.Errors, errs...)
+	resp.report("relations", counts)
 
 	if req.ImportMilestones {
-		resp.ImportedMilestones, resp.SkippedMilestones, errs, done.MilestoneIds =
-			importMilestones(tx, filterMilestones(archive.Milestones, l.people), familyId, l)
+		counts, errs, done.MilestoneIds = importMilestones(tx, filterMilestones(archive.Milestones, l.people), familyId, l)
 		resp.Errors = append(resp.Errors, errs...)
+		resp.report("milestones", counts)
 	} else {
 		mapExistingMoments(tx, archive.Milestones, l)
 	}
 
 	if archive.media != nil {
 		var warnings []string
-		resp.ImportedPhotos, resp.SkippedPhotos, done.Photos, warnings =
-			importPhotos(tx, familyId, user.Id, archive.Photos, l, archive.staged)
+		counts, done.Photos, warnings = importPhotos(tx, familyId, user.Id, archive.Photos, l, archive.staged)
 		resp.Warnings = append(resp.Warnings, warnings...)
+		resp.report("photos", counts)
 		setImportedProfilePhotos(tx, archive.People, l)
-		resp.ImportedVideos, resp.SkippedVideos, done.Videos, warnings =
-			importVideos(tx, familyId, user.Id, archive.Videos, l, archive.staged, req.DryRun)
+		counts, done.Videos, warnings = importVideos(tx, familyId, user.Id, archive.Videos, l, archive.staged, req.DryRun)
 		resp.Warnings = append(resp.Warnings, warnings...)
+		resp.report("videos", counts)
 	} else {
-		resp.SkippedPhotos = missingPhotoFiles(archive, l)
-		resp.SkippedVideos = missingVideoFiles(archive, l)
+		resp.report("photos", ImportSection{Skipped: missingPhotoFiles(archive, l)})
+		resp.report("videos", ImportSection{Skipped: missingVideoFiles(archive, l)})
 	}
 	if photos, videos := missingPhotoFiles(archive, l), missingVideoFiles(archive, l); photos+videos > 0 {
 		resp.Warnings = append(resp.Warnings, fmt.Sprintf(
@@ -276,8 +278,7 @@ func importFamilyArchive(tx *vbolt.Tx, user User, familyId int, archive familyAr
 	importInterviewListSettings(tx, familyId, archive.InterviewCadence, archive.InterviewDismissed)
 	if req.ImportMilestones {
 		interviews := interviewImport{familyId: familyId, ledger: l}.run(tx, archive.InterviewQuestions, archive.Interviews, archive.Milestones)
-		resp.ImportedInterviews = interviews.imported
-		resp.SkippedInterviews = interviews.skipped
+		resp.report("interviews", interviews.counts)
 		resp.Warnings = append(resp.Warnings, interviews.warnings...)
 		done.MilestoneIds = append(done.MilestoneIds, interviews.answerIds...)
 		linkMomentPhotos(tx, archive.Milestones, familyId, l)
@@ -287,16 +288,16 @@ func importFamilyArchive(tx *vbolt.Tx, user User, familyId int, archive familyAr
 	importPlaces(tx, archive.Places, familyId)
 
 	if req.ImportActivities && len(archive.Activities) > 0 {
-		var warnings []string
-		resp.ImportedActivities, warnings = importActivities(tx, archive.Activities, familyId, l)
+		counts, warnings := importActivities(tx, archive.Activities, familyId, l)
 		resp.Warnings = append(resp.Warnings, warnings...)
+		resp.Sections = append(resp.Sections, counts.sections()...)
 	}
 
-	var warnings []string
-	resp.ImportedBooks, resp.SkippedBooks, warnings = importBooks(tx, archive.Books, bookImport{
+	books, warnings := importBooks(tx, archive.Books, bookImport{
 		familyId: familyId, userId: user.Id, ledger: l,
 	})
 	resp.Warnings = append(resp.Warnings, warnings...)
+	resp.report("books", books)
 	return
 }
 
@@ -403,32 +404,28 @@ type ImportDataRequest struct {
 }
 
 type ImportDataResponse struct {
-	ImportedPeople       int                  `json:"importedPeople"`
-	MergedPeople         int                  `json:"mergedPeople"`
-	SkippedPeople        int                  `json:"skippedPeople"`
-	ImportedMeasurements int                  `json:"importedMeasurements"`
-	SkippedMeasurements  int                  `json:"skippedMeasurements"`
-	ImportedRelations    int                  `json:"importedRelations"`
-	SkippedRelations     int                  `json:"skippedRelations"`
-	ImportedMilestones   int                  `json:"importedMilestones"`
-	SkippedMilestones    int                  `json:"skippedMilestones"`
-	ImportedTags         int                  `json:"importedTags"`
-	SkippedTags          int                  `json:"skippedTags"`
-	ImportedPhotos       int                  `json:"importedPhotos"`
-	SkippedPhotos        int                  `json:"skippedPhotos"`
-	ImportedVideos       int                  `json:"importedVideos"`
-	SkippedVideos        int                  `json:"skippedVideos"`
-	ImportedActivities   ActivityImportCounts `json:"importedActivities"`
-	ImportedBooks        int                  `json:"importedBooks"`
-	SkippedBooks         int                  `json:"skippedBooks"`
-	ImportedInterviews   int                  `json:"importedInterviews"`
-	SkippedInterviews    int                  `json:"skippedInterviews"`
-	Errors               []string             `json:"errors,omitempty"`
-	Warnings             []string             `json:"warnings,omitempty"`
-	PersonIdMapping      map[int]int          `json:"personIdMapping,omitempty"`
-	AvailableFamilyIds   []int                `json:"availableFamilyIds,omitempty"`
-	AvailablePeople      []ImportPerson       `json:"availablePeople,omitempty"`
-	MatchedPeople        []PersonMatch        `json:"matchedPeople,omitempty"`
+	Sections           []ImportSection `json:"sections"`
+	Errors             []string        `json:"errors,omitempty"`
+	Warnings           []string        `json:"warnings,omitempty"`
+	PersonIdMapping    map[int]int     `json:"personIdMapping,omitempty"`
+	AvailableFamilyIds []int           `json:"availableFamilyIds,omitempty"`
+	AvailablePeople    []ImportPerson  `json:"availablePeople,omitempty"`
+	MatchedPeople      []PersonMatch   `json:"matchedPeople,omitempty"`
+}
+
+// ImportSection is what an import did with one section of the archive:
+// rows it added, rows it matched to ones the family already has, and rows
+// it could not use.
+type ImportSection struct {
+	Section  string `json:"section"`
+	Imported int    `json:"imported"`
+	Merged   int    `json:"merged"`
+	Skipped  int    `json:"skipped"`
+}
+
+func (r *ImportDataResponse) report(section string, counts ImportSection) {
+	counts.Section = section
+	r.Sections = append(r.Sections, counts)
 }
 
 func validateImportData(data archiveRecords) error {

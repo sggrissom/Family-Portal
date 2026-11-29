@@ -60,7 +60,7 @@ func TestMilestoneImportsQueueCommittedRecords(t *testing.T) {
 				return
 			}
 			id, ok := globalMilestoneWorker.pop()
-			if !ok || response.ImportedMilestones != 1 {
+			if !ok || response.section("milestones").Imported != 1 {
 				t.Fatalf("import not queued: %+v", response)
 			}
 			vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {

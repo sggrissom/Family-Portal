@@ -686,8 +686,8 @@ func TestOwnPeopleExcludesSharedIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if imported.MergedPeople != 0 || imported.ImportedPeople != 1 {
+	if imported.section("people").Merged != 0 || imported.section("people").Imported != 1 {
 		t.Errorf("an import into B merged %d and added %d; want a new person, not a match with one A owns",
-			imported.MergedPeople, imported.ImportedPeople)
+			imported.section("people").Merged, imported.section("people").Imported)
 	}
 }
