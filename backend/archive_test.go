@@ -80,8 +80,12 @@ func TestRecordsThenEverythingRestoresMediaLinks(t *testing.T) {
 	if books := restored["books"]; len(books) != 1 || books[0]["Revision"] != "2" {
 		t.Fatalf("filling the restored book should increment its revision once: %v", books)
 	}
-	// The first restore created the book and the second changed its media.
+	if appearances := restored["appearances"]; len(appearances) != 1 || appearances[0]["Revision"] != "2" {
+		t.Fatalf("linking the restored performance's photos should increment its revision once: %v", appearances)
+	}
+	// The first restore created the book and performance; the second changed their media.
 	restored["books"][0]["Revision"] = source["books"][0]["Revision"]
+	restored["appearances"][0]["Revision"] = source["appearances"][0]["Revision"]
 	assertArchiveMatches(t, source, restored)
 }
 

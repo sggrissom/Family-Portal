@@ -445,14 +445,9 @@ func findOrCreateEntry(
 		Id:        vbolt.NextIntId(tx, EntryBkt),
 		SeasonId:  seasonId,
 		FamilyId:  familyId,
-		Name:      name,
-		Format:    trimField(source.Format, maxLabelLength),
-		Style:     trimField(source.Style, maxLabelLength),
-		Division:  trimField(source.Division, maxLabelLength),
-		Level:     trimField(source.Level, maxLabelLength),
-		Notes:     trimField(source.Notes, maxNotesLength),
 		CreatedAt: archiveCreatedAt(source.CreatedAt),
 	}
+	applyEntryFields(&entry, name, source.Format, source.Style, source.Division, source.Level, source.Notes)
 	writeEntryTx(tx, &entry)
 	return entry, false
 }
@@ -568,28 +563,29 @@ func importEvent(tx *vbolt.Tx, args importEventArgs, counts *ActivityImportCount
 				"%q: dropped a performance's outcome or score: %v", name, err))
 		}
 
-		existingId := matchingAppearanceId(tx, appearance)
-		if existingId != 0 {
-			appearance.Id = existingId
+		appearance.Id = matchingAppearanceId(tx, appearance)
+		reused := appearance.Id != 0
+		if reused {
 			counts.Reused++
 		} else {
 			appearance.Id = vbolt.NextIntId(tx, AppearanceBkt)
-			writeAppearanceTx(tx, &appearance)
 			counts.Appearances++
 			importResults(tx, appearance, sourceAppearance.Results,
 				args.ledger.people, args.entryRosters[entryId], counts, warnings)
 		}
 
+		var joins []AppearancePhoto
 		attachPhotos(args.ledger.photos, sourceAppearance.PhotoIds, GetAppearancePhotoIds(tx, appearance.Id), func(oldPhotoId, photoId int) {
-			join := AppearancePhoto{
-				Id:           vbolt.NextIntId(tx, AppearancePhotoBkt),
-				AppearanceId: appearance.Id,
-				PhotoId:      photoId,
-				FamilyId:     args.familyId,
-				CreatedAt:    archiveCreatedAt(sourceAppearance.PhotosAddedAt[oldPhotoId]),
-			}
-			writeAppearancePhotoTx(tx, &join)
+			joins = append(joins, AppearancePhoto{
+				PhotoId:   photoId,
+				FamilyId:  args.familyId,
+				CreatedAt: archiveCreatedAt(sourceAppearance.PhotosAddedAt[oldPhotoId]),
+			})
 		})
+		addAppearancePhotosTx(tx, appearance.Id, joins)
+		if !reused {
+			writeAppearanceTx(tx, &appearance)
+		}
 	}
 }
 

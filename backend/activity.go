@@ -86,7 +86,9 @@ type Appearance struct {
 	// its results, and its photo associations — so an offline edit can say which
 	// version it was made against (SyncSaveAppearance). writeAppearanceTx is the
 	// only place it advances; a write that touches only results or photos goes
-	// through touchAppearanceTx. Records from before revisions read as 0.
+	// through an operation that touches the performance for it
+	// (setAppearanceResultsTx, setAppearancePhotosTx, addAppearancePhotosTx,
+	// touchAppearanceTx). Records from before revisions read as 0.
 	Revision int `json:"revision"`
 }
 
@@ -547,6 +549,21 @@ func writeResultTx(tx *vbolt.Tx, result *Result) {
 		personTerm = *result.PersonId
 	}
 	vbolt.SetTargetSingleTerm(tx, ResultByPersonIndex, result.Id, personTerm)
+}
+
+// addAppearancePhotosTx links more photos to a performance and counts the
+// change once, however many it links. A performance not yet written is counted
+// when it is.
+func addAppearancePhotosTx(tx *vbolt.Tx, appearanceId int, joins []AppearancePhoto) {
+	if len(joins) == 0 {
+		return
+	}
+	for i := range joins {
+		joins[i].Id = vbolt.NextIntId(tx, AppearancePhotoBkt)
+		joins[i].AppearanceId = appearanceId
+		writeAppearancePhotoTx(tx, &joins[i])
+	}
+	touchAppearanceTx(tx, appearanceId)
 }
 
 func writeAppearancePhotoTx(tx *vbolt.Tx, join *AppearancePhoto) {
