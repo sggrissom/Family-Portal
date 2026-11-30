@@ -188,6 +188,17 @@ test("a new family signs up, adds a person, and records a measurement", async ({
     await expect(page).toHaveURL(/\/history$/);
     await expect(page.locator(".day-checkup").first()).toContainText(measurement.shown);
   });
+
+  await test.step("the entire footer clears the mobile navigation at the end of the page", async () => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    const bottomNav = page.getByRole("navigation", { name: "Quick navigation" });
+    const footer = page.getByRole("contentinfo");
+    await expect(bottomNav).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const footerBounds = (await footer.boundingBox())!;
+    const navBounds = (await bottomNav.boundingBox())!;
+    expect(footerBounds.y + footerBounds.height).toBeLessThanOrEqual(navBounds.y + 1);
+  });
 });
 
 test("an infant's weight is entered and shown in pounds and ounces", async ({ page }) => {

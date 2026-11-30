@@ -12,8 +12,11 @@ block(`
     --bottom-bar-space: calc(64px + env(safe-area-inset-bottom, 0px));
   }
 
-  body:has(.app-bottombar) {
-    padding-bottom: var(--bottom-bar-space);
+  /* Keep the space after the content even when it overflows the viewport-height body. */
+  body:has(.app-bottombar)::after {
+    content: "";
+    display: block;
+    height: var(--bottom-bar-space);
   }
 }
 `);
