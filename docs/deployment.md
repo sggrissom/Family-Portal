@@ -447,7 +447,7 @@ enforced in `backend/storage_quota.go`.
 
 | constant | default | what it stops |
 | --- | --- | --- |
-| `FamilyStorageQuotaBytes` | 10 GiB | one account costing an unbounded amount. Signup is open and accounts are free, so without it the only limit is the upload rate rule. |
+| `FamilyStorageQuotaBytes` | 15 GiB | one account costing an unbounded amount. Signup is open and accounts are free, so without it the only limit is the upload rate rule. |
 | `MinFreeDiskBytes` | 1 GiB | the machine running out. Per-family quotas multiply by the number of families, so they cannot promise this on their own. |
 
 Video counts more than its original: an upload reserves twice its size plus a
