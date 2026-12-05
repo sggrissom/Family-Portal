@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"family/cfg"
+
 	"go.hasen.dev/vbeam"
 	"go.hasen.dev/vbolt"
 )
@@ -168,24 +170,24 @@ func TestBeginVideoUploadRefusals(t *testing.T) {
 
 func TestConcurrentVideoUploadsCannotShareQuota(t *testing.T) {
 	fx := setupVideoFixture(t)
-	admitted := 0
-	for range 6 {
-		if _, err := fx.begin(t, maxVideoBytes); err == nil {
-			admitted++
+	reservation := int64(videoReservationBytes(maxVideoBytes))
+	wantAdmitted := int64(cfg.FamilyStorageQuotaBytes) / reservation
+
+	for i := range wantAdmitted {
+		if _, err := fx.begin(t, maxVideoBytes); err != nil {
+			t.Fatalf("upload %d should fit within the family quota: %v", i+1, err)
 		}
 	}
-	if admitted != 4 {
-		t.Fatalf("admitted %d one-gigabyte uploads against a 10 GB quota, want 4", admitted)
+	if _, err := fx.begin(t, maxVideoBytes); err == nil {
+		t.Fatal("accepted a video upload beyond the family quota")
 	}
 
-	writeSizedImage(t, fx.db, fx.familyId, 100)
-	if err := func() *AppError {
-		var quotaErr *AppError
-		vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) { quotaErr = CheckStorageAccepts(tx, fx.familyId, 2<<30) })
-		return quotaErr
-	}(); err == nil {
-		t.Fatal("a photo upload ignored outstanding video reservations")
-	}
+	vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+		err := CheckStorageAccepts(tx, fx.familyId, reservation)
+		if err == nil || err.Code != ErrCodeTooLarge {
+			t.Fatalf("expected outstanding video reservations to block the photo upload, got %v", err)
+		}
+	})
 }
 
 func TestVideoUploadOwnershipAndCancel(t *testing.T) {
