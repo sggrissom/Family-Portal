@@ -499,8 +499,9 @@ body with a two-hour read deadline on `/api/media/upload/*`.
 Backups do **not** include `shared/media/` until `backup.conf` says so. Add
 `include=media/videos/*/original.*` **after the first video has finished
 processing**: `backupctl` treats a glob that matches nothing as a failed backup,
-and rejects include paths that aren't relative to `shared/`. Production has it
-(since 2026-10-23); run `sudo backupctl doctor` after editing. The playback files and posters are derived and need not be
+and rejects include paths that aren't relative to `shared/`. Run
+`sudo backupctl doctor` after editing. Production has been on a bucket since
+2026-12-04 and no longer has the include; staging is still on local disk. The playback files and posters are derived and need not be
 backed up; posters regenerate on reprocessing.
 
 ### Phase 2: a bucket
