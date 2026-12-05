@@ -565,9 +565,10 @@ minutes of free reuse, then revalidate. Nothing else authenticated is cacheable:
 ### Video upload
 
 A video is an `Image` with `mediaKind: 1` (`MediaVideo`). It is not sent to
-`/api/upload-photo`; the bytes go to a URL the server hands out, which today is
-on the app and later will be a storage bucket. The client contract is the same
-for both, so follow it literally:
+`/api/upload-photo`; the bytes go to a URL the server hands out, which is on
+the app or on a storage bucket depending on the server (production uses a
+bucket, staging the app). The client contract is the same for both, so follow
+it literally:
 
 1. **`GetVideoSupport`** `{familyId?}` → `{enabled, reason, maxBytes,
    maxDurationSeconds, contentTypes}`. Video is off per family until an admin

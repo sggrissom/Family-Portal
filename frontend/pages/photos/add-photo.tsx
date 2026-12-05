@@ -370,7 +370,7 @@ function statusLabel(item: UploadItem): string {
     case "done":
       return item.isVideo ? copy.photos.videoProcessing : copy.photos.uploaded;
     case "failed":
-      return item.error || copy.photos.failed;
+      return copy.photos.failed;
   }
 }
 
@@ -386,6 +386,9 @@ const AddPhotoPage = ({ form, people, tags, video }: AddPhotoPageProps) => {
   const uploaded = form.items.filter(item => item.image).map(item => item.image!.photoDate);
   const taken = takenLabel(uploaded);
   const busy = form.items.some(item => item.state === "queued" || item.state === "uploading");
+  const uploadErrors = new Set(
+    form.items.filter(item => item.state === "failed").map(item => item.error || copy.photos.failed)
+  );
 
   return (
     <div className="entry-card">
@@ -422,7 +425,9 @@ const AddPhotoPage = ({ form, people, tags, video }: AddPhotoPageProps) => {
                 ) : (
                   <img src={item.previewUrl} alt="" />
                 )}
-                <span className="upload-tile-status">{statusLabel(item)}</span>
+                <span className="upload-tile-status" title={item.error || undefined}>
+                  {statusLabel(item)}
+                </span>
                 {item.state === "failed" && (
                   <span className="upload-tile-actions">
                     <button
@@ -452,6 +457,14 @@ const AddPhotoPage = ({ form, people, tags, video }: AddPhotoPageProps) => {
           </div>
         )}
       </div>
+
+      {uploadErrors.size > 0 && (
+        <div className="error-message" role="alert">
+          {Array.from(uploadErrors, error => (
+            <div key={error}>{error}</div>
+          ))}
+        </div>
+      )}
 
       <form className="entry-form" onSubmit={vlens.cachePartial(onDone, form)} noValidate>
         <div className="entry-field">

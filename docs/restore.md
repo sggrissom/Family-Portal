@@ -4,6 +4,9 @@ Follow this top to bottom. It assumes nothing except a shell on a box and access
 to the restic repository password.
 
 **What a backup contains:** the database and the photo originals. Nothing else.
+Production videos live in a Backblaze B2 bucket, outside restic: a restore
+reconnects to them through the `MEDIA_S3_*` settings in §3 rather than copying
+them back.
 Derived photo variants (thumbnails, WebP/AVIF) are deliberately not backed up —
 [§5](#5-photo-variants-come-back-missing-and-that-is-fine) covers what that means
 in practice. The app's `shared/.env` is **not** in the archive either; see
@@ -79,6 +82,7 @@ without it. On a fresh box you must recreate it, mode 600, owned by `apps`:
 | `BACKUP_TOKEN` | **release builds refuse to start** (`backend/backup.go`), ≥32 chars |
 | `SITE_ROOT`, `MAIL_FROM` | links in outbound mail point at the wrong place |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_IOS_CLIENT_ID` | Google sign-in unavailable; re-issue from Google Cloud console |
+| `MEDIA_S3_ENDPOINT` / `_REGION` / `_BUCKET` / `_ACCESS_KEY_ID` / `_SECRET_ACCESS_KEY` | video storage unavailable (no upload or playback); the bucket keeps the files, so re-issue a B2 application key scoped to it |
 
 None of these are stored in the database, so restoring the database does not
 bring any of them back.
