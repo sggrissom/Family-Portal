@@ -16,7 +16,7 @@ test.afterEach(() => {
   expect(pageErrors, "the page threw while the test ran").toEqual([]);
 });
 
-test("a recap link opens signed out with its photos, keeps its snapshot, and stops once turned off", async ({
+test("a recap link opens signed out with its event and performance photos, keeps its snapshot, and stops once turned off", async ({
   page,
   browser,
 }) => {
@@ -75,8 +75,18 @@ test("a recap link opens signed out with its photos, keeps its snapshot, and sto
     ).toBeVisible();
   });
 
+  await test.step("add a team photo to the event itself", async () => {
+    await page.getByRole("button", { name: "Add photos" }).click();
+    await page
+      .locator(".perf-media-actions input[type=file]")
+      .setInputFiles(["backend/seedphotos/ballet-studio.jpg"]);
+    await expect(page.locator(".draft-media-item")).toHaveCount(1);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Edit photos" })).toBeVisible();
+  });
+
   let recapPath = "";
-  await test.step("publish a recap link with one of the two photos", async () => {
+  await test.step("publish a recap link with the event photo and one of the two performance photos", async () => {
     await page.getByRole("button", { name: "Share" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "Recap link" })).toBeVisible();
@@ -86,10 +96,12 @@ test("a recap link opens signed out with its photos, keeps its snapshot, and sto
     await expect(photos.nth(0)).toBeChecked();
     await expect(photos.nth(1)).toBeChecked();
     await photos.nth(1).uncheck();
+    const eventPhoto = dialog.getByRole("checkbox", { name: "Photo 1, Recap Classic" });
+    await expect(eventPhoto).toBeChecked();
     await dialog.getByLabel("Link works for").selectOption({ label: "7 days" });
     await dialog.getByRole("button", { name: "Create recap link" }).click();
     await expect(
-      dialog.getByText("Publish 1 routine and 1 photo without names, working for 7 days?")
+      dialog.getByText("Publish 1 routine and 2 photos without names, working for 7 days?")
     ).toBeVisible();
     await dialog.getByRole("button", { name: "Publish link" }).click();
 
@@ -107,6 +119,7 @@ test("a recap link opens signed out with its photos, keeps its snapshot, and sto
   });
   const phone = await outsider.newPage();
   let photoUrl = "";
+  let eventPhotoUrl = "";
 
   await test.step("someone without an account opens it on a phone", async () => {
     const response = await phone.goto(recapPath);
@@ -128,7 +141,7 @@ test("a recap link opens signed out with its photos, keeps its snapshot, and sto
     }).toPass();
     const thumb = row.locator("img");
     photoUrl = (await thumb.getAttribute("src")) ?? "";
-    expect(photoUrl).toBe(`${recapPath}/media/0`);
+    expect(photoUrl).toBe(`${recapPath}/media/1`);
     await expect
       .poll(() => thumb.evaluate(img => (img as HTMLImageElement).naturalWidth))
       .toBeGreaterThan(0);
@@ -144,7 +157,30 @@ test("a recap link opens signed out with its photos, keeps its snapshot, and sto
     expect(asset.headers()["content-type"]).toMatch(/^image\//);
     expect(asset.headers()["cache-control"]).toBe("no-store");
     expect(asset.headers()["x-robots-tag"]).toContain("noindex");
-    expect((await phone.request.get(`${recapPath}/media/1`)).status()).toBe(404);
+    expect((await phone.request.get(`${recapPath}/media/2`)).status()).toBe(404);
+  });
+
+  await test.step("the event photo sits above the routines and opens full-screen", async () => {
+    const row = phone.locator(".recap-event-photos");
+    await expect(async () => {
+      await phone.reload();
+      await expect(row.getByRole("button", { name: /^Open photo/ })).toHaveCount(1, {
+        timeout: 2000,
+      });
+    }).toPass();
+    const thumb = row.locator("img");
+    eventPhotoUrl = (await thumb.getAttribute("src")) ?? "";
+    expect(eventPhotoUrl).toBe(`${recapPath}/media/0`);
+    const rowBox = await row.boundingBox();
+    const routineBox = await phone.getByRole("heading", { name: "Crew Battle" }).boundingBox();
+    expect(rowBox!.y).toBeLessThan(routineBox!.y);
+
+    await row.getByRole("button", { name: "Open photo 1" }).click();
+    const viewer = phone.getByRole("dialog", { name: "Photo" });
+    await expect(viewer.locator("img")).toHaveAttribute("src", eventPhotoUrl);
+    await viewer.getByRole("button", { name: "Close" }).click();
+    await expect(viewer).toHaveCount(0);
+    expect((await phone.request.get(eventPhotoUrl)).status()).toBe(200);
   });
 
   await test.step("a path below a live token cannot show the recap", async () => {
@@ -179,6 +215,7 @@ test("a recap link opens signed out with its photos, keeps its snapshot, and sto
     await expect(phone.getByRole("heading", { name: "This link isn't available" })).toBeVisible();
     await expect(phone.getByRole("heading", { name: "Crew Battle" })).toHaveCount(0);
     expect((await phone.request.get(photoUrl)).status()).toBe(404);
+    expect((await phone.request.get(eventPhotoUrl)).status()).toBe(404);
   });
 
   await outsider.close();

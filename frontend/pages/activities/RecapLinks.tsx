@@ -158,6 +158,7 @@ export const RecapLinks = ({
   const photos = recap.routines
     .flatMap(routine => routine.performances)
     .flatMap(performance => performance.media)
+    .concat(recap.media)
     .filter(item => item.included).length;
   const routines = `${count} ${(count === 1 ? labels.entry : labels.entryPlural).toLowerCase()}`;
   const included = photos ? `${routines} and ${text.photoCount(photos)}` : routines;
@@ -270,14 +271,16 @@ const RecapMediaPicker = ({
   state: RecapLinksState;
   recap: CompetitionShare;
 }) => {
-  const groups = recap.routines.flatMap(routine =>
-    routine.performances
-      .filter(performance => performance.media.length > 0)
-      .map(performance => ({
-        where: [routine.name, performance.when, performance.matchup].filter(Boolean).join(" · "),
-        media: performance.media,
-      }))
-  );
+  const groups = [{ where: recap.eventName, media: recap.media }]
+    .concat(
+      recap.routines.flatMap(routine =>
+        routine.performances.map(performance => ({
+          where: [routine.name, performance.when, performance.matchup].filter(Boolean).join(" · "),
+          media: performance.media,
+        }))
+      )
+    )
+    .filter(group => group.media.length > 0);
   if (groups.length === 0) return null;
   return (
     <div className="recap-link-media">
