@@ -17,7 +17,7 @@ test.afterEach(() => {
   expect(pageErrors, "the page threw while the test ran").toEqual([]);
 });
 
-test("a recap link opens signed out with its event and performance photos and video, keeps its snapshot, and stops once turned off", async ({
+test("a recap link opens signed out with its preview card, event and performance photos and video, keeps its snapshot, and stops once turned off", async ({
   page,
   browser,
   request,
@@ -109,6 +109,8 @@ test("a recap link opens signed out with its event and performance photos and vi
     await photos.nth(1).uncheck();
     const eventPhoto = dialog.getByRole("checkbox", { name: "Photo 1, Recap Classic" });
     await expect(eventPhoto).toBeChecked();
+    await expect(dialog.getByRole("radio", { name: "Photo 1, Recap Classic" })).toBeChecked();
+    await expect(dialog.getByRole("radio", { name: "No image" })).not.toBeChecked();
     await dialog.getByLabel("Link works for").selectOption({ label: "7 days" });
     await dialog.getByRole("button", { name: "Create recap link" }).click();
     await expect(
@@ -140,7 +142,24 @@ test("a recap link opens signed out with its event and performance photos and vi
     await expect(phone.getByRole("heading", { name: "Recap Classic", level: 1 })).toBeVisible();
     await expect(phone.getByRole("heading", { name: "Crew Battle" })).toBeVisible();
     await expect(phone.getByText("Final · vs Crew Z · Won")).toBeVisible();
-    expect(await phone.title()).not.toContain("Recap Classic");
+    await expect(phone).toHaveTitle("Recap Classic");
+  });
+
+  let previewUrl = "";
+  await test.step("a link preview shows the event name and the event photo", async () => {
+    await expect(async () => {
+      const shell = await phone.request.get(recapPath);
+      expect(shell.headers()["cache-control"]).toBe("no-store");
+      expect(shell.headers()["x-robots-tag"]).toContain("noindex");
+      const html = await shell.text();
+      expect(html).toContain('<meta property="og:title" content="Recap Classic" />');
+      previewUrl = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1] ?? "";
+      expect(previewUrl).toMatch(new RegExp(`^https?://[^/]+${recapPath}/preview$`));
+    }).toPass();
+    const preview = await phone.request.get(new URL(previewUrl).pathname);
+    expect(preview.status()).toBe(200);
+    expect(preview.headers()["content-type"]).toMatch(/^image\//);
+    expect(preview.headers()["cache-control"]).toBe("no-store");
   });
 
   await test.step("they see the results, then the video, then the picked photo", async () => {
@@ -263,6 +282,10 @@ test("a recap link opens signed out with its event and performance photos and vi
     expect(playback.ok()).toBe(false);
     expect(await playback.text()).toContain("This link isn't available");
     expect((await phone.request.get(eventPhotoUrl)).status()).toBe(404);
+    expect((await phone.request.get(new URL(previewUrl).pathname)).status()).toBe(404);
+    const shell = await (await phone.request.get(recapPath)).text();
+    expect(shell).not.toContain("Recap Classic");
+    expect(shell).not.toContain("/preview");
   });
 
   await outsider.close();

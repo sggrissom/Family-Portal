@@ -1054,6 +1054,17 @@ reach it.
 - The recap itself may send `mediaIds` for the event's own photos and videos
   (team photo, venue), ticked by default like a performance's. Each must be
   attached to this event; anything else gets the same refusal.
+- The recap may send `previewMediaId`, the picture shown when the link is
+  posted on social media, or 0 for "No image". Default it to the first ticked
+  photo (event media first, then performances in order; a photo still
+  processing counts), else the first ticked video that is ready; with neither,
+  0. It must be one of the ticked items, and a video must be ready (it has no
+  poster before then); anything else is refused with "Choose a preview picture
+  from the photos and videos in the link". The `/recap/<token>` page is served
+  with the event name and, unless it's 0, an `og:image` at
+  `/recap/<token>/preview`: a resized copy of the photo or the video's poster,
+  served only while the link is live and the item is ready. If that item
+  later drops out, the link shows no picture rather than another one.
 - The response's `url` holds the only copy of the token. The server stores a
   hash, so neither `ListRecapLinks` nor anything else can return the URL again.
 - `GetRecap { token }` answers without signing in. It is what the `/recap/`

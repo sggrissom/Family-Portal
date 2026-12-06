@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"io/fs"
 	"net/http"
 	"sort"
 	"strings"
@@ -17,6 +18,8 @@ func RegisterRecapLinkMethods(app *vbeam.Application) {
 	vbeam.RegisterProc(app, GetRecap)
 	vbeam.RegisterProc(app, GetRecapVideoPlayback)
 	app.HandleFunc(recapMediaPattern, serveRecapMedia)
+	app.HandleFunc(recapPreviewPattern, serveRecapPreview)
+	app.HandleFunc(recapPagePattern, serveRecapPage(func() fs.FS { return app.Frontend }))
 }
 
 var recapResultKinds = map[string]bool{
@@ -165,6 +168,9 @@ func CreateRecapLink(ctx *vbeam.Context, req CreateRecapLinkRequest) (resp Creat
 	if err != nil {
 		return
 	}
+	if err = checkRecapPreview(ctx.Tx, picks, req.Recap.PreviewMediaId); err != nil {
+		return
+	}
 
 	token, err := generateToken(recapTokenBytes)
 	if err != nil {
@@ -180,6 +186,8 @@ func CreateRecapLink(ctx *vbeam.Context, req CreateRecapLinkRequest) (resp Creat
 		CreatedAt: now,
 		Recap:     recap,
 		Media:     picks,
+
+		PreviewImageId: req.Recap.PreviewMediaId,
 	}
 	if req.ExpiresInDays > 0 {
 		link.ExpiresAt = now.AddDate(0, 0, req.ExpiresInDays)
@@ -290,8 +298,7 @@ func redactRecapPath(path string) string {
 	return RecapPathPrefix + "[redacted]/" + rest
 }
 
-// addRecapPageHeaders covers the app shell served at /recap/<token>. The shell
-// holds no recap; GetRecap checks the link on every load.
+// addRecapPageHeaders covers everything under /recap/, the app shell included.
 func addRecapPageHeaders(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, RecapPathPrefix) {
 		setRecapHeaders(w)
