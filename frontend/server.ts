@@ -2460,6 +2460,12 @@ export interface SeasonSummary {
     endDate: string
 }
 
+export interface MediaRef {
+    id: number
+    mediaKind: MediaKind
+    status: number
+}
+
 export interface AppearanceDetail {
     appearance: Appearance
     results: Result[]
@@ -3221,12 +3227,6 @@ export interface Result {
     createdAt: string
 }
 
-export interface MediaRef {
-    id: number
-    mediaKind: MediaKind
-    status: number
-}
-
 export interface EventSummary {
     id: number
     name: string
@@ -3256,6 +3256,13 @@ export interface PublishedRoutine {
     roster: string
     summary: string
     performances: PublishedPerformance[]
+}
+
+export interface RecapMedia {
+    kind: string
+    url: string
+    index: number
+    status: string
 }
 
 export interface FamilyPageMemberSettings {
@@ -3440,12 +3447,6 @@ export interface PublishedResult {
     kind: string
     text: string
     detail: string
-}
-
-export interface RecapMedia {
-    kind: string
-    url: string
-    status: string
 }
 
 export interface ResponseTimingStats {
