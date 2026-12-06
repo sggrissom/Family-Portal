@@ -168,6 +168,7 @@ block(`
 block(`
 .recap-link-media-item input {
   position: absolute;
+  z-index: 1;
   top: 4px;
   left: 4px;
   margin: 0;
