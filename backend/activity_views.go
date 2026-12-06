@@ -174,6 +174,7 @@ type GetEventDetailResponse struct {
 	Event       Event              `json:"event"`
 	Season      SeasonSummary      `json:"season"`
 	PhotoIds    []int              `json:"photoIds"`
+	Media       []MediaRef         `json:"media"`
 	Appearances []AppearanceDetail `json:"appearances"`
 }
 
@@ -192,6 +193,7 @@ func GetEventDetail(ctx *vbeam.Context, req GetEventDetailRequest) (resp GetEven
 	resp.Event = event
 	resp.Season = seasonSummary(ctx.Tx, GetSeasonById(ctx.Tx, event.SeasonId))
 	resp.PhotoIds = visiblePhotoIds(ctx.Tx, user, GetEventPhotoIds(ctx.Tx, event.Id))
+	resp.Media = mediaRefs(ctx.Tx, resp.PhotoIds)
 
 	summary := eventSummary(event)
 	entries := entryCache{}

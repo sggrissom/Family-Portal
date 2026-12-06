@@ -952,6 +952,7 @@ export interface GetEventDetailResponse {
     event: Event
     season: SeasonSummary
     photoIds: number[]
+    media: MediaRef[]
     appearances: AppearanceDetail[]
 }
 
@@ -1017,6 +1018,7 @@ export interface SetEventPhotosRequest {
 export interface SetEventPhotosResponse {
     eventId: number
     photoIds: number[]
+    media: MediaRef[]
 }
 
 export interface CreateRecapLinkRequest {
@@ -2467,6 +2469,7 @@ export interface RecapInput {
     place: string
     snapshotLabel: string
     routines: RecapRoutineInput[]
+    mediaIds: number[]
 }
 
 export interface RecapLinkView {
@@ -2486,6 +2489,7 @@ export interface PublishedRecap {
     place: string
     snapshotLabel: string
     routines: PublishedRoutine[]
+    media: RecapMedia[]
 }
 
 export interface FamilyPageSettings {
