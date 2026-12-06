@@ -118,6 +118,12 @@ block(`
 `);
 
 block(`
+.recap-event-photos {
+  margin: 0 0 16px;
+}
+`);
+
+block(`
 .recap-photo {
   flex: 0 0 auto;
   width: 96px;
