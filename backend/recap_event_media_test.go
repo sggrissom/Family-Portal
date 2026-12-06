@@ -51,7 +51,7 @@ func TestRecapLinkServesThePickedEventPhotosSignedOut(t *testing.T) {
 
 	media := fx.eventMedia(t, token)
 	body, _ := json.Marshal(media)
-	want := `[{"kind":"photo","url":"/recap/` + token + `/media/0"}]`
+	want := `[{"kind":"photo","url":"/recap/` + token + `/media/0","index":0}]`
 	if string(body) != want {
 		t.Fatalf("event media = %s, want %s", body, want)
 	}
@@ -68,7 +68,7 @@ func TestRecapLinkServesThePickedEventPhotosSignedOut(t *testing.T) {
 	}
 }
 
-func TestCreateRecapLinkRefusesPhotosNotOnTheEvent(t *testing.T) {
+func TestCreateRecapLinkSkipsPicksNoLongerOnTheEvent(t *testing.T) {
 	fx, appearance := setupRecapFixture(t)
 	own := fx.addFamilyPhoto(t, fx.familyId, nil)
 	fx.attachEventPhotos(t, fx.event.Id, own.Id)
@@ -80,26 +80,19 @@ func TestCreateRecapLinkRefusesPhotosNotOnTheEvent(t *testing.T) {
 	onOtherEvent := fx.addFamilyPhoto(t, fx.familyId, nil)
 	fx.attachEventPhotos(t, otherEvent.Id, onOtherEvent.Id)
 
+	input := fx.recapWithEventMedia(t, appearance, onPerformance.Id, onOtherEvent.Id, own.Id, own.Id, 999999)
+	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}).URL)
+	if media := fx.eventMedia(t, token); len(media) != 1 || media[0].URL != recapMediaURL(token, 0) {
+		t.Errorf("event media = %+v, want only its own photo at index 0", media)
+	}
+
 	foreign := fx.addFamilyPhoto(t, fx.outsiderUser(t).FamilyId, nil)
-
-	for name, mediaIds := range map[string][]int{
-		"a performance's photo":  {onPerformance.Id},
-		"another event's photo":  {onOtherEvent.Id},
-		"another family's photo": {foreign.Id},
-		"the same photo twice":   {own.Id, own.Id},
-	} {
-		fx.as(t, func(ctx *vbeam.Context) {
-			req := CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithEventMedia(t, appearance, mediaIds...)}
-			if _, err := CreateRecapLink(ctx, req); err != ErrRecapMediaNotHere {
-				t.Errorf("%s: CreateRecapLink() error = %v, want %v", name, err, ErrRecapMediaNotHere)
-			}
-		})
-	}
-
-	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithEventMedia(t, appearance, own.Id)})
-	if media := fx.eventMedia(t, recapTokenFromURL(t, resp.URL)); len(media) != 1 {
-		t.Errorf("own event photo: %d media, want 1", len(media))
-	}
+	fx.as(t, func(ctx *vbeam.Context) {
+		req := CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithEventMedia(t, appearance, foreign.Id)}
+		if _, err := CreateRecapLink(ctx, req); err != ErrRecapMediaNotHere {
+			t.Errorf("another family's photo: CreateRecapLink() error = %v, want %v", err, ErrRecapMediaNotHere)
+		}
+	})
 }
 
 func TestRecapEventPhotosFollowTheRecordsAndStopWithTheLink(t *testing.T) {

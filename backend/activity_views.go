@@ -192,8 +192,7 @@ func GetEventDetail(ctx *vbeam.Context, req GetEventDetailRequest) (resp GetEven
 
 	resp.Event = event
 	resp.Season = seasonSummary(ctx.Tx, GetSeasonById(ctx.Tx, event.SeasonId))
-	resp.PhotoIds = visiblePhotoIds(ctx.Tx, user, GetEventPhotoIds(ctx.Tx, event.Id))
-	resp.Media = mediaRefs(ctx.Tx, resp.PhotoIds)
+	resp.PhotoIds, resp.Media = visibleMedia(ctx.Tx, user, GetEventPhotoIds(ctx.Tx, event.Id))
 
 	summary := eventSummary(event)
 	entries := entryCache{}
