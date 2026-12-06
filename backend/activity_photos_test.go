@@ -154,6 +154,31 @@ func TestPerformanceViewsTellPhotosFromVideos(t *testing.T) {
 	}
 }
 
+func TestEventDetailTellsEventPhotosFromVideos(t *testing.T) {
+	fx := setupResultsFixture(t)
+	photo := fx.addPhoto(t, fx.familyId, "team.jpg")
+	video := fx.addVideoAt(t, "warmup.mov", time.Now())
+	saved, err := callAs(t, fx, SetEventPhotos, SetEventPhotosRequest{EventId: fx.event.Id, PhotoIds: []int{photo.Id, video.Id}})
+	if err != nil {
+		t.Fatalf("SetEventPhotos() error = %v", err)
+	}
+	want := []MediaRef{
+		{Id: photo.Id, MediaKind: MediaPhoto, Status: PhotoReady},
+		{Id: video.Id, MediaKind: MediaVideo, Status: video.Status},
+	}
+	if !reflect.DeepEqual(saved.Media, want) {
+		t.Errorf("saved media = %+v, want %+v", saved.Media, want)
+	}
+
+	detail, err := callAs(t, fx, GetEventDetail, GetEventDetailRequest{EventId: fx.event.Id})
+	if err != nil {
+		t.Fatalf("GetEventDetail() error = %v", err)
+	}
+	if !reflect.DeepEqual(detail.Media, want) {
+		t.Errorf("event media = %+v, want %+v", detail.Media, want)
+	}
+}
+
 func TestSetPhotosRefusesAnotherFamilysPhoto(t *testing.T) {
 	fx := setupResultsFixture(t)
 	appearance := fx.newAppearance(t)

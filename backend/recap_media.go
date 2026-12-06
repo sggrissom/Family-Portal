@@ -26,22 +26,25 @@ func recapMediaHandler() http.Handler {
 	return mux
 }
 
-// pickRecapMedia checks the sender's choice for one performance: each item
-// must be attached to it, in its family.
-func pickRecapMedia(tx *vbolt.Tx, appearance Appearance, mediaIds []int) ([]RecapMediaPick, error) {
+// recapEventMedia is the Routine of a pick from the event's own photos.
+const recapEventMedia = -1
+
+// pickRecapMedia checks the sender's choice for one performance or the event:
+// each item must be attached there, in its family. at says where.
+func pickRecapMedia(tx *vbolt.Tx, familyId int, attached []int, at RecapMediaPick, mediaIds []int) ([]RecapMediaPick, error) {
 	if len(mediaIds) == 0 {
 		return nil, nil
 	}
-	attached := GetAppearancePhotoIds(tx, appearance.Id)
 	picks := make([]RecapMediaPick, 0, len(mediaIds))
 	seen := make(map[int]bool)
 	for _, id := range mediaIds {
 		image := GetImageById(tx, id)
-		if seen[id] || !slices.Contains(attached, id) || image.Id == 0 || image.FamilyId != appearance.FamilyId || image.Status == PhotoFailed {
+		if seen[id] || !slices.Contains(attached, id) || image.Id == 0 || image.FamilyId != familyId || image.Status == PhotoFailed {
 			return nil, ErrRecapMediaNotHere
 		}
 		seen[id] = true
-		picks = append(picks, RecapMediaPick{AppearanceId: appearance.Id, ImageId: id})
+		at.ImageId = id
+		picks = append(picks, at)
 	}
 	return picks, nil
 }
@@ -57,11 +60,17 @@ func liveRecapMedia(tx *vbolt.Tx, link RecapLink, pick RecapMediaPick) (Image, b
 	if image.Status != PhotoReady && !(image.IsVideo() && image.Status == PhotoProcessing) {
 		return Image{}, false
 	}
-	appearance := GetAppearanceById(tx, pick.AppearanceId)
-	if appearance.Id == 0 || appearance.EventId != link.EventId {
-		return Image{}, false
+	var attached []int
+	if pick.Routine == recapEventMedia {
+		attached = GetEventPhotoIds(tx, link.EventId)
+	} else {
+		appearance := GetAppearanceById(tx, pick.AppearanceId)
+		if appearance.Id == 0 || appearance.EventId != link.EventId {
+			return Image{}, false
+		}
+		attached = GetAppearancePhotoIds(tx, appearance.Id)
 	}
-	if !slices.Contains(GetAppearancePhotoIds(tx, appearance.Id), image.Id) {
+	if !slices.Contains(attached, image.Id) {
 		return Image{}, false
 	}
 	return image, true
@@ -69,6 +78,12 @@ func liveRecapMedia(tx *vbolt.Tx, link RecapLink, pick RecapMediaPick) (Image, b
 
 func addLiveRecapMedia(tx *vbolt.Tx, link RecapLink, token string, recap *PublishedRecap) {
 	for i, pick := range link.Media {
+		if pick.Routine == recapEventMedia {
+			if image, ok := liveRecapMedia(tx, link, pick); ok {
+				recap.Media = append(recap.Media, recapMediaView(image, token, i))
+			}
+			continue
+		}
 		if pick.Routine < 0 || pick.Routine >= len(recap.Routines) {
 			continue
 		}

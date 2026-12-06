@@ -436,6 +436,31 @@ func TestRecapVideosStopWithTheirLinkAndTheirRecords(t *testing.T) {
 	}
 }
 
+func TestRecapLinksCarryEventVideosToo(t *testing.T) {
+	fx, appearance := setupRecapFixture(t)
+	processing := fx.addVideo(t, PhotoProcessing)
+	failed := fx.addVideo(t, PhotoFailed)
+	fx.attachEventPhotos(t, fx.event.Id, processing.Id, failed.Id)
+
+	fx.as(t, func(ctx *vbeam.Context) {
+		req := CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithEventMedia(t, appearance, failed.Id)}
+		if _, err := CreateRecapLink(ctx, req); err != ErrRecapMediaNotHere {
+			t.Errorf("failed event video: CreateRecapLink() error = %v, want %v", err, ErrRecapMediaNotHere)
+		}
+	})
+
+	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithEventMedia(t, appearance, processing.Id)})
+	token := recapTokenFromURL(t, resp.URL)
+	body, _ := json.Marshal(fx.eventMedia(t, token))
+	want := `[{"kind":"video","url":"/recap/` + token + `/media/0","status":"processing"}]`
+	if string(body) != want {
+		t.Errorf("event media = %s, want %s", body, want)
+	}
+	if playback, err := readRecapVideo(token, 0); err != nil || playback.Status != RecapVideoProcessing {
+		t.Errorf("event video playback = %+v, %v", playback, err)
+	}
+}
+
 func TestRecapVideoPlaybackIsRateLimitedWithRecapReads(t *testing.T) {
 	if rule, ok := ruleForPath("/rpc/GetRecapVideoPlayback"); !ok || rule.Name != rateRuleRecapRead.Name {
 		t.Errorf("ruleForPath(playback) = %+v, %v; want the recap-read rule", rule, ok)

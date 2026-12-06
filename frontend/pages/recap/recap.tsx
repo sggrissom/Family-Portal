@@ -100,6 +100,8 @@ const Recap = ({ recap, viewer }: { recap: server.PublishedRecap; viewer: Viewer
       ))}
       {recap.snapshotLabel && <p className="recap-snapshot">{recap.snapshotLabel}</p>}
     </header>
+    <VideoList media={recap.media ?? []} />
+    <PhotoRow media={recap.media ?? []} viewer={viewer} className="recap-event-photos" />
     {recap.routines.map((routine, i) => (
       <section key={i} className="recap-routine">
         <h2>{routine.name}</h2>
@@ -294,11 +296,19 @@ const RecapVideo = ({ video, label }: { video: server.RecapMedia; label: string 
   );
 };
 
-const PhotoRow = ({ media, viewer }: { media: server.RecapMedia[]; viewer: Viewer }) => {
+const PhotoRow = ({
+  media,
+  viewer,
+  className = "",
+}: {
+  media: server.RecapMedia[];
+  viewer: Viewer;
+  className?: string;
+}) => {
   const photos = media.filter(item => item.kind === "photo");
   if (photos.length === 0) return null;
   return (
-    <div className="recap-photos">
+    <div className={`recap-photos ${className}`.trim()}>
       {photos.map((photo, n) => (
         <button
           key={photo.url}

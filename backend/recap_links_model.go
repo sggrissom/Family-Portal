@@ -29,7 +29,8 @@ type RecapLink struct {
 
 // A RecapMediaPick is one photo or video the sender chose, kept server-side
 // only. Its position in RecapLink.Media is its public address, and it is
-// served only while still attached where it was picked (ADR 0003).
+// served only while still attached where it was picked (ADR 0003). An event
+// pick has Routine recapEventMedia and no AppearanceId.
 type RecapMediaPick struct {
 	Routine      int
 	Performance  int
@@ -43,6 +44,8 @@ type PublishedRecap struct {
 	Place         string             `json:"place"`
 	SnapshotLabel string             `json:"snapshotLabel"`
 	Routines      []PublishedRoutine `json:"routines"`
+	// Media is the event's own picks, filled on each read and never stored.
+	Media []RecapMedia `json:"media"`
 }
 
 type PublishedRoutine struct {
@@ -231,6 +234,7 @@ type RecapInput struct {
 	Place         string              `json:"place"`
 	SnapshotLabel string              `json:"snapshotLabel"`
 	Routines      []RecapRoutineInput `json:"routines"`
+	MediaIds      []int               `json:"mediaIds"`
 }
 
 type RecapRoutineInput struct {

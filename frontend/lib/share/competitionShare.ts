@@ -96,6 +96,8 @@ export interface CompetitionShare {
   place: string | null;
   snapshotLabel: string | null;
   routines: RecapRoutine[];
+  /** The event's own photos, shown above the routines. */
+  media: RecapMediaChoice[];
 }
 
 export interface CompetitionShareOptions {
@@ -111,6 +113,7 @@ export interface CompetitionShareInput {
   seasonName: string;
   entries: server.EntryView[];
   appearances: server.AppearanceDetail[];
+  eventMedia: server.MediaRef[];
   people: server.Person[];
 }
 
@@ -137,10 +140,10 @@ export function looksUnfinished(
 }
 
 function recapMediaChoices(
-  detail: server.AppearanceDetail,
+  media: server.MediaRef[] | null,
   unpicked: Set<number>
 ): RecapMediaChoice[] {
-  return (detail.media ?? [])
+  return (media ?? [])
     .filter(item => item.status !== Status.Failed)
     .map(item => ({
       id: item.id,
@@ -186,7 +189,7 @@ export function buildCompetitionShare(
               const detailText = [result.category, who].filter(Boolean).join(" · ");
               return { kind: result.kind, text: resultText(result), detail: detailText || null };
             }),
-            media: recapMediaChoices(detail, options.unpicked),
+            media: recapMediaChoices(detail.media, options.unpicked),
           };
         }),
       };
@@ -203,6 +206,7 @@ export function buildCompetitionShare(
     place: place || null,
     snapshotLabel: options.isSnapshot ? copy.share.asOf(sharedOn) : null,
     routines,
+    media: recapMediaChoices(input.eventMedia, options.unpicked),
   };
 }
 
@@ -258,8 +262,13 @@ export function recapLinkInput(
           text: result.text,
           detail: result.detail ?? "",
         })),
-        mediaIds: performance.media.filter(item => item.included).map(item => item.id),
+        mediaIds: includedIds(performance.media),
       })),
     })),
+    mediaIds: includedIds(share.media),
   };
+}
+
+function includedIds(media: RecapMediaChoice[]): number[] {
+  return media.filter(item => item.included).map(item => item.id);
 }
