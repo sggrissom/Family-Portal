@@ -321,33 +321,41 @@ describe("competition share", () => {
       media(32, server.MediaVideo),
       media(33, server.MediaPhoto, 1),
       media(34, server.MediaPhoto, 2),
+      media(35, server.MediaVideo, 1),
+      media(36, server.MediaVideo, 2),
     ];
-    details[0].photoIds = [31, 32, 33, 34];
+    details[0].photoIds = [31, 32, 33, 34, 35, 36];
     return details;
   };
 
-  it("ticks every photo on each included performance by default", () => {
+  it("ticks every photo and video on each included performance by default, leaving failed ones out", () => {
     const share = buildCompetitionShare(input(withMedia()), options, "Nov 21, 2026");
     expect(share.routines[0].performances[0].media).toEqual([
       { id: 31, kind: "photo", included: true },
+      { id: 32, kind: "video", included: true },
       { id: 33, kind: "photo", included: true },
+      { id: 35, kind: "video", included: true },
     ]);
     expect(share.routines[1].performances[0].media).toEqual([]);
     const sent = recapLinkInput(share, withMedia());
-    expect(sent.routines.map(r => r.performances[0].mediaIds)).toEqual([[31, 33], []]);
+    expect(sent.routines.map(r => r.performances[0].mediaIds)).toEqual([[31, 32, 33, 35], []]);
   });
 
-  it("keeps an unticked photo listed but leaves it out of the link", () => {
+  it("keeps unticked media listed but leaves it out of the link", () => {
     const share = buildCompetitionShare(
       input(withMedia()),
-      { ...options, unpicked: new Set([31]) },
+      { ...options, unpicked: new Set([31, 35]) },
       "Nov 21, 2026"
     );
     expect(share.routines[0].performances[0].media).toEqual([
       { id: 31, kind: "photo", included: false },
+      { id: 32, kind: "video", included: true },
       { id: 33, kind: "photo", included: true },
+      { id: 35, kind: "video", included: false },
     ]);
-    expect(recapLinkInput(share, withMedia()).routines[0].performances[0].mediaIds).toEqual([33]);
+    expect(recapLinkInput(share, withMedia()).routines[0].performances[0].mediaIds).toEqual([
+      32, 33,
+    ]);
   });
 });
 

@@ -4,6 +4,8 @@ import * as rpc from "vlens/rpc";
 import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { copy } from "../../lib/copy";
+import { classifyPlaybackError } from "../../lib/videoPlayback";
+import { uploadUrl } from "../../lib/videoUpload";
 import "./recap-styles";
 
 type Data = { recap: server.PublishedRecap | null };
@@ -136,7 +138,158 @@ const Performance = ({
           </li>
         ))}
       </ul>
+      <VideoList media={performance.media ?? []} />
       <PhotoRow media={performance.media ?? []} viewer={viewer} />
+    </div>
+  );
+};
+
+const VideoList = ({ media }: { media: server.RecapMedia[] }) => {
+  const videos = media.filter(item => item.kind === "video");
+  if (videos.length === 0) return null;
+  return (
+    <div className="recap-videos">
+      {videos.map((video, n) => (
+        <RecapVideo key={video.url} video={video} label={copy.share.recapPage.video(n + 1)} />
+      ))}
+    </div>
+  );
+};
+
+type VideoState = {
+  playback: server.GetRecapVideoPlaybackResponse | null;
+  requested: boolean;
+  failed: boolean;
+  renewals: number;
+  playing: boolean;
+  resumeAt: number;
+  resumePlaying: boolean;
+};
+
+const MAX_RENEWALS = 3;
+
+const useVideoState = vlens.declareHook(
+  (url: string): VideoState => ({
+    playback: null,
+    requested: false,
+    failed: false,
+    renewals: 0,
+    playing: false,
+    resumeAt: 0,
+    resumePlaying: false,
+  })
+);
+
+/** The token and index a recap media address names: /recap/<token>/media/<index>. */
+export function recapMediaAddress(url: string): { token: string; index: number } | null {
+  const match = /^\/recap\/([0-9a-f]{32})\/media\/(\d+)$/.exec(url);
+  return match ? { token: match[1], index: Number(match[2]) } : null;
+}
+
+async function loadPlayback(state: VideoState, url: string) {
+  state.requested = true;
+  const address = recapMediaAddress(url);
+  const [resp] = address ? await server.GetRecapVideoPlayback(address) : [null];
+  state.playback = resp ?? null;
+  state.failed = !resp;
+  vlens.scheduleRedraw();
+}
+
+function renew(state: VideoState, url: string, video: HTMLVideoElement | null) {
+  state.renewals++;
+  state.resumeAt = video?.currentTime ?? 0;
+  state.resumePlaying = state.playing;
+  state.playback = null;
+  loadPlayback(state, url);
+}
+
+function onVideoError(state: VideoState, url: string, event: Event) {
+  const video = event.currentTarget as HTMLVideoElement;
+  const playback = state.playback;
+  if (!playback || !playback.playbackUrl) return;
+  const problem = classifyPlaybackError(
+    video.error?.code ?? 0,
+    null,
+    Date.now(),
+    new Date(playback.expiresAt).getTime()
+  );
+  if (problem === "expired" && state.renewals < MAX_RENEWALS) {
+    renew(state, url, video);
+    return;
+  }
+  state.failed = true;
+  vlens.scheduleRedraw();
+}
+
+function onTryAgain(state: VideoState, url: string) {
+  state.renewals = 0;
+  state.failed = false;
+  renew(state, url, null);
+}
+
+function onLoadedMetadata(state: VideoState, event: Event) {
+  const video = event.currentTarget as HTMLVideoElement;
+  if (state.resumeAt > 0) video.currentTime = state.resumeAt;
+  state.resumeAt = 0;
+  if (state.resumePlaying) video.play().catch(() => {});
+  state.resumePlaying = false;
+}
+
+function onPlayState(state: VideoState, event: Event) {
+  state.playing = !(event.currentTarget as HTMLVideoElement).paused;
+}
+
+const RecapVideo = ({ video, label }: { video: server.RecapMedia; label: string }) => {
+  const text = copy.share.recapPage;
+  const state = useVideoState(video.url);
+  const processing =
+    video.status === "processing" || (state.playback !== null && !state.playback.playbackUrl);
+  if (processing) {
+    return (
+      <div className="recap-video recap-video-soon" role="status" aria-label={label}>
+        <strong>{text.videoComingSoon}</strong>
+        <span>{text.videoComingSoonNote}</span>
+      </div>
+    );
+  }
+  if (!state.requested) loadPlayback(state, video.url);
+  if (state.failed) {
+    return (
+      <div className="recap-video recap-video-soon" role="alert" aria-label={label}>
+        <span>{text.videoUnavailable}</span>
+        <button
+          type="button"
+          className="link-button"
+          onClick={vlens.cachePartial(onTryAgain, state, video.url)}
+        >
+          {text.tryAgain}
+        </button>
+      </div>
+    );
+  }
+  const playback = state.playback;
+  if (!playback) {
+    return (
+      <div className="recap-video">
+        <img src={video.url} alt={label} />
+      </div>
+    );
+  }
+  return (
+    <div className="recap-video">
+      <video
+        key={playback.playbackUrl}
+        src={uploadUrl(playback.playbackUrl)}
+        poster={video.url}
+        aria-label={label}
+        controls
+        playsInline
+        preload="none"
+        onError={vlens.cachePartial(onVideoError, state, video.url)}
+        onLoadedMetadata={vlens.cachePartial(onLoadedMetadata, state)}
+        onPlay={vlens.cachePartial(onPlayState, state)}
+        onPause={vlens.cachePartial(onPlayState, state)}
+      />
     </div>
   );
 };

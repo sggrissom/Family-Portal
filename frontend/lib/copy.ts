@@ -692,10 +692,13 @@ export const copy = {
       remove: "Remove",
       loadFailed: "Couldn't load this event's recap links.",
       mediaTitle: "Photos in the link",
+      mediaTitleWithVideos: "Photos and videos in the link",
       mediaNote:
-        "Ticked photos go out with the link. Anything you later delete or take off its performance drops out of it.",
+        "Ticked photos and videos go out with the link. Anything you later delete or take off its performance drops out of it.",
       photoLabel: (n: number, where: string) => `Photo ${n}, ${where}`,
+      videoLabel: (n: number, where: string) => `Video ${n}, ${where}`,
       photoCount: (n: number) => (n === 1 ? "1 photo" : `${n} photos`),
+      videoCount: (n: number) => (n === 1 ? "1 video" : `${n} videos`),
     },
     recapPage: {
       unavailableTitle: "This link isn't available",
@@ -705,6 +708,11 @@ export const copy = {
       openPhoto: (n: number) => `Open photo ${n}`,
       photo: "Photo",
       close: "Close",
+      video: (n: number) => `Video ${n}`,
+      videoComingSoon: "Video coming soon",
+      videoComingSoonNote: "It's still being prepared. Check back in a little while.",
+      videoUnavailable: "This video couldn't be loaded.",
+      tryAgain: "Try again",
     },
   },
   familyPage: {

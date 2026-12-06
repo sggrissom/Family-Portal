@@ -108,6 +108,44 @@ block(`
 `);
 
 block(`
+.recap-videos {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+`);
+
+block(`
+.recap-video {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+}
+`);
+
+block(`
+.recap-video video,
+.recap-video img {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+}
+`);
+
+block(`
+.recap-video-soon {
+  display: grid;
+  gap: 4px;
+  padding: 24px 16px;
+  background: var(--surface);
+  color: var(--muted);
+  text-align: center;
+}
+`);
+
+block(`
 .recap-photos {
   display: flex;
   gap: 8px;
