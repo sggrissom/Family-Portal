@@ -699,6 +699,9 @@ export const copy = {
       videoLabel: (n: number, where: string) => `Video ${n}, ${where}`,
       photoCount: (n: number) => (n === 1 ? "1 photo" : `${n} photos`),
       videoCount: (n: number) => (n === 1 ? "1 video" : `${n} videos`),
+      previewTitle: "Preview picture",
+      previewNote: "Shown with the event name when the link is posted on social media.",
+      noImage: "No image",
     },
     recapPage: {
       unavailableTitle: "This link isn't available",

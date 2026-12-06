@@ -7,6 +7,7 @@ import { copy } from "../../lib/copy";
 import {
   CompetitionShare,
   RecapMediaChoice,
+  RecapPreviewChoice,
   recapLinkInput,
 } from "../../lib/share/competitionShare";
 import { ActivityLabels } from "./labels";
@@ -27,6 +28,7 @@ export type RecapLinksState = {
   busyId: number;
   /** Media ids the sender unticked for the next link. */
   unpicked: Set<number>;
+  preview: RecapPreviewChoice;
 };
 
 export function newRecapLinks(): RecapLinksState {
@@ -42,6 +44,7 @@ export function newRecapLinks(): RecapLinksState {
     error: "",
     busyId: 0,
     unpicked: new Set(),
+    preview: "default",
   };
 }
 
@@ -55,6 +58,7 @@ export async function openRecapLinks(state: RecapLinksState, eventId: number) {
   state.error = "";
   state.loadError = "";
   state.unpicked = new Set();
+  state.preview = "default";
   const [resp, err] = await server.ListRecapLinks({ eventId });
   if (state.eventId !== eventId) return;
   if (err || !resp) state.loadError = text.loadFailed;
@@ -131,6 +135,11 @@ async function onRevoke(state: RecapLinksState, id: number) {
 function onToggleMedia(state: RecapLinksState, id: number) {
   if (state.unpicked.has(id)) state.unpicked.delete(id);
   else state.unpicked.add(id);
+  vlens.scheduleRedraw();
+}
+
+function onPreviewChange(state: RecapLinksState, preview: RecapPreviewChoice) {
+  state.preview = preview;
   vlens.scheduleRedraw();
 }
 
@@ -299,6 +308,11 @@ const RecapMediaPicker = ({
     .filter(group => group.media.length > 0);
   if (groups.length === 0) return null;
   const hasVideos = groups.some(group => group.media.some(item => item.kind === "video"));
+  const labelOf = new Map(
+    groups.flatMap(group =>
+      group.media.map(item => [item.id, mediaLabel(group.media, item, group.where)] as const)
+    )
+  );
   return (
     <div className="recap-link-media">
       <h4>{hasVideos ? text.mediaTitleWithVideos : text.mediaTitle}</h4>
@@ -324,6 +338,38 @@ const RecapMediaPicker = ({
           </div>
         </fieldset>
       ))}
+      {recap.previewChoices.length > 0 && (
+        <fieldset className="recap-link-media-group recap-link-preview">
+          <legend>{text.previewTitle}</legend>
+          <p className="share-dialog-note">{text.previewNote}</p>
+          <div className="recap-link-media-row">
+            <label className="recap-link-preview-none">
+              <input
+                type="radio"
+                name="recap-preview"
+                checked={recap.preview === null}
+                onChange={vlens.cachePartial(onPreviewChange, state, "none")}
+              />
+              <span>{text.noImage}</span>
+            </label>
+            {recap.previewChoices.map(item => (
+              <label
+                key={item.id}
+                className={`recap-link-media-item${item.kind === "video" ? " is-video" : ""}`}
+              >
+                <input
+                  type="radio"
+                  name="recap-preview"
+                  checked={recap.preview === item.id}
+                  aria-label={labelOf.get(item.id)}
+                  onChange={vlens.cachePartial(onPreviewChange, state, item.id)}
+                />
+                <img src={`/api/photo/${item.id}/thumb`} alt="" loading="lazy" />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
     </div>
   );
 };

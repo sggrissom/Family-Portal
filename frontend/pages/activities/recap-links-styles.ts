@@ -192,3 +192,28 @@ block(`
   pointer-events: none;
 }
 `);
+
+block(`
+.recap-link-preview .share-dialog-note {
+  margin-bottom: 6px;
+}
+`);
+
+block(`
+.recap-link-preview-none {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 72px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+`);
+
+block(`
+.recap-link-preview-none input {
+  margin: 0;
+}
+`);

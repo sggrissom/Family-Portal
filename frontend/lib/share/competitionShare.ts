@@ -98,7 +98,14 @@ export interface CompetitionShare {
   routines: RecapRoutine[];
   /** The event's own photos, shown above the routines. */
   media: RecapMediaChoice[];
+  /** Included photos and ready videos, which can be the preview picture, in link order. */
+  previewChoices: RecapMediaChoice[];
+  /** The media id shown when the link is posted, or null for no image. */
+  preview: number | null;
 }
+
+/** The sender's preview picture: the default, no image, or a media id. */
+export type RecapPreviewChoice = "default" | "none" | number;
 
 export interface CompetitionShareOptions {
   omitted: Set<number>;
@@ -106,6 +113,7 @@ export interface CompetitionShareOptions {
   isSnapshot: boolean;
   /** Media ids the sender unticked; everything else is included. */
   unpicked: Set<number>;
+  preview?: RecapPreviewChoice;
 }
 
 export interface CompetitionShareInput {
@@ -150,6 +158,14 @@ function recapMediaChoices(
       kind: item.mediaKind === server.MediaVideo ? "video" : "photo",
       included: !unpicked.has(item.id),
     }));
+}
+
+/** A chosen picture that is no longer a choice goes back to the default: the first photo, else the first video. */
+function resolvePreview(choices: RecapMediaChoice[], choice: RecapPreviewChoice): number | null {
+  if (choice === "none") return null;
+  if (typeof choice === "number" && choices.some(item => item.id === choice)) return choice;
+  const first = choices.find(item => item.kind === "photo") ?? choices[0];
+  return first?.id ?? null;
 }
 
 export function buildCompetitionShare(
@@ -200,13 +216,27 @@ export function buildCompetitionShare(
     .join(" · ");
   const place = [event.location, event.host].filter(Boolean).join(" · ");
 
+  const readyVideos = new Set(
+    [input.eventMedia, ...input.appearances.map(detail => detail.media)]
+      .flatMap(media => media ?? [])
+      .filter(item => item.mediaKind === server.MediaVideo && item.status === Status.Ready)
+      .map(item => item.id)
+  );
+  const media = recapMediaChoices(input.eventMedia, options.unpicked);
+  const previewChoices = [
+    ...media,
+    ...routines.flatMap(routine => routine.performances.flatMap(p => p.media)),
+  ].filter(item => item.included && (item.kind === "photo" || readyVideos.has(item.id)));
+
   return {
     eventName: event.name,
     subtitle: subtitle || null,
     place: place || null,
     snapshotLabel: options.isSnapshot ? copy.share.asOf(sharedOn) : null,
     routines,
-    media: recapMediaChoices(input.eventMedia, options.unpicked),
+    media,
+    previewChoices,
+    preview: resolvePreview(previewChoices, options.preview ?? "default"),
   };
 }
 
@@ -266,6 +296,7 @@ export function recapLinkInput(
       })),
     })),
     mediaIds: includedIds(share.media),
+    previewMediaId: share.preview ?? 0,
   };
 }
 

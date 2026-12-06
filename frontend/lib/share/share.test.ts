@@ -8,6 +8,7 @@ import {
 } from "./measurementShare";
 import {
   buildCompetitionShare,
+  CompetitionShareOptions,
   competitionShareText,
   looksUnfinished,
   recapCards,
@@ -388,6 +389,60 @@ describe("competition share", () => {
       { id: 44, kind: "photo", included: true },
     ]);
     expect(recapLinkInput(share, appearances()).mediaIds).toEqual([44]);
+  });
+
+  const previewOf = (
+    eventItems: server.MediaRef[],
+    details: server.AppearanceDetail[],
+    overrides: Partial<CompetitionShareOptions> = {}
+  ) => {
+    const share = buildCompetitionShare(
+      { ...input(details), eventMedia: eventItems },
+      { ...options, ...overrides },
+      "Nov 21, 2026"
+    );
+    return recapLinkInput(share, details).previewMediaId;
+  };
+
+  it("previews the first included photo, the event's before the performances'", () => {
+    expect(previewOf([], withMedia())).toBe(31);
+    expect(previewOf(eventMedia, withMedia())).toBe(41);
+    expect(previewOf(eventMedia, withMedia(), { unpicked: new Set([41, 44]) })).toBe(31);
+    expect(previewOf([], withMedia(), { unpicked: new Set([31]) })).toBe(33);
+  });
+
+  it("falls back to the first included ready video when no photo is included", () => {
+    const details = appearances();
+    details[0].media = [media(35, server.MediaVideo, 1), media(32, server.MediaVideo)];
+    expect(previewOf([media(42, server.MediaVideo, 1)], details)).toBe(32);
+    expect(previewOf([], withMedia(), { unpicked: new Set([31, 33]) })).toBe(32);
+  });
+
+  it("has no preview picture when nothing included could be one", () => {
+    const details = appearances();
+    details[0].media = [media(35, server.MediaVideo, 1), media(34, server.MediaPhoto, 2)];
+    expect(previewOf([], details)).toBe(0);
+    expect(previewOf([], appearances())).toBe(0);
+    expect(previewOf([], withMedia(), { unpicked: new Set([31, 32, 33]) })).toBe(0);
+  });
+
+  it("previews the chosen picture, or none when the sender picks No image", () => {
+    expect(previewOf(eventMedia, withMedia(), { preview: 32 })).toBe(32);
+    expect(previewOf(eventMedia, withMedia(), { preview: "none" })).toBe(0);
+  });
+
+  it("goes back to the default when the chosen picture can't be the preview", () => {
+    expect(previewOf(eventMedia, withMedia(), { preview: 32, unpicked: new Set([32]) })).toBe(41);
+    expect(previewOf(eventMedia, withMedia(), { preview: 35 })).toBe(41);
+  });
+
+  it("offers every included photo and ready video as a preview picture, in link order", () => {
+    const share = buildCompetitionShare(
+      { ...input(withMedia()), eventMedia },
+      { ...options, unpicked: new Set([44]) },
+      "Nov 21, 2026"
+    );
+    expect(share.previewChoices.map(item => item.id)).toEqual([41, 42, 31, 32, 33]);
   });
 });
 
