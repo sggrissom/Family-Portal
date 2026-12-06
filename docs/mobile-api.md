@@ -1047,20 +1047,22 @@ reach it.
   `expiresInDays` is 0 (until turned off) to 365; 20 links per event.
 - Each performance may also send `mediaIds`, the photos and videos the sender
   left ticked (all of the performance's media by default; leave out failed
-  ones). Each must be attached to that performance, in this family, once;
-  anything else, and a failed video, is refused with "That recap includes a
-  photo or video that isn't on its performance". A video still processing is
-  accepted. An empty or missing list sends the performance text-only.
+  ones). An id that is no longer attached to that performance, failed, deleted
+  or repeated is skipped, since the sender's screen may be out of date; another
+  family's media is refused with "That recap includes a photo or video that
+  isn't in this event". A video still processing is accepted. An empty or
+  missing list sends the performance text-only.
 - The recap itself may send `mediaIds` for the event's own photos and videos
   (team photo, venue), ticked by default like a performance's. Each must be
-  attached to this event; anything else gets the same refusal.
+  attached to this event; it is skipped or refused the same way.
 - The recap may send `previewMediaId`, the picture shown when the link is
   posted on social media, or 0 for "No image". Default it to the first ticked
   photo (event media first, then performances in order; a photo still
   processing counts), else the first ticked video that is ready; with neither,
   0. It must be one of the ticked items, and a video must be ready (it has no
   poster before then); anything else is refused with "Choose a preview picture
-  from the photos and videos in the link". The `/recap/<token>` page is served
+  from the photos and videos in the link". A preview whose item was skipped
+  becomes 0. The `/recap/<token>` page is served
   with the event name and, unless it's 0, an `og:image` at
   `/recap/<token>/preview`: a resized copy of the photo or the video's poster,
   served only while the link is live and the item is ready. If that item
@@ -1070,19 +1072,22 @@ reach it.
 - `GetRecap { token }` answers without signing in. It is what the `/recap/`
   web page calls, and the app has no use for it. Unknown, expired and revoked
   tokens all get the same "This link isn't available". Each performance comes
-  back with `media`, a list of `{kind, url, status}` for picked media still on
+  back with `media`, a list of `{kind, url, index, status}` for picked media still on
   their performance: ready photos (`kind: "photo"`, no `status`) and videos
   (`kind: "video"`, `status` "ready" or "processing"). Anything deleted or taken
   off its performance drops out. `url` is `/recap/<token>/media/<n>`: a
   resized copy of the photo or of the video's poster (404 while processing),
   served only while the link is live, and never carrying a family media id.
+  It is the xlarge copy; add `?size=medium` for a thumbnail. `index` is the
+  item's `<n>`, which `GetRecapVideoPlayback` takes.
   The recap's own `media` holds the event's picked photos and videos, shown
   above the routines; they drop out the same way when deleted or taken off the
   event.
 - `GetRecapVideoPlayback { token, index }` answers without signing in, for the
   video at `/recap/<token>/media/<index>`. It returns `{status, playbackUrl,
   mimeType, expiresAt}`: a signed address to the playback copy only (no
-  download, no original) that lasts an hour, or an empty `playbackUrl` while
+  download, no original) that lasts 15 minutes (never past the link's own
+  expiry), or an empty `playbackUrl` while
   processing. Ask again once `expiresAt` passes. The family's video setting
   doesn't apply. A dead link, or an index that isn't a live video, gets "This
   link isn't available".
@@ -1166,6 +1171,7 @@ header; there is no faster path.
 | websocket | 30 | 5 min | `/ws/chat` connects |
 | photo-read | 600 | 5 min | `/api/photo/*`, `/api/media/object/*` |
 | recap-read | 60 | 5 min | `/recap/*` pages, `GetRecap` and `GetRecapVideoPlayback` |
+| recap-media | 600 | 5 min | `/recap/*/media/*` and `/recap/*/preview` |
 | **default** | **300** | **1 min** | everything else under `/api/` and `/rpc/` |
 
 Buckets are per client and in-process; a restart resets them.

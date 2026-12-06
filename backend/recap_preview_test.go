@@ -192,6 +192,26 @@ func TestCreateRecapLinkRefusesAPreviewPictureNotInTheLink(t *testing.T) {
 	}
 }
 
+func TestRecapPreviewSkippedWithItsPickBecomesNoImage(t *testing.T) {
+	fx, appearance := setupRecapFixture(t)
+	kept := fx.addFamilyPhoto(t, fx.familyId, nil)
+	detached := fx.addFamilyPhoto(t, fx.familyId, nil)
+	fx.attachPhotos(t, appearance.Id, kept.Id)
+	input := fx.recapWithMedia(t, appearance, kept.Id, detached.Id)
+	input.PreviewMediaId = detached.Id
+
+	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input})
+	token := recapTokenFromURL(t, resp.URL)
+	if body := fx.getRecapSite(RecapPathPrefix + token).Body.String(); strings.Contains(body, "og:image") {
+		t.Error("shell names a preview picture that was skipped")
+	}
+	vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+		if link := GetRecapLinkById(tx, resp.Link.Id); link.PreviewImageId != 0 {
+			t.Errorf("PreviewImageId = %d, want 0", link.PreviewImageId)
+		}
+	})
+}
+
 func TestRecapPreviewOfAPhotoStillProcessingShowsOnceReady(t *testing.T) {
 	fx, appearance := setupRecapFixture(t)
 	photo := fx.addFamilyPhoto(t, fx.familyId, func(image *Image) { image.Status = PhotoProcessing })
@@ -274,7 +294,12 @@ func TestRecapPreviewPathsAreRedactedAndRateLimited(t *testing.T) {
 	if got := redactRecapPath(path); got != "/recap/[redacted]/preview" {
 		t.Errorf("redactRecapPath(preview) = %q", got)
 	}
-	if rule, ok := ruleForPath(path); !ok || rule.Name != rateRuleRecapRead.Name {
-		t.Errorf("ruleForPath(preview) = %+v, %v; want the recap-read rule", rule, ok)
+	if rule, ok := ruleForPath(path); !ok || rule.Name != rateRuleRecapMedia.Name {
+		t.Errorf("ruleForPath(preview) = %+v, %v; want the recap-media rule", rule, ok)
+	}
+	for _, page := range []string{"/recap/0123456789abcdef0123456789abcdef", "/recap/media", "/recap/preview", "/rpc/GetRecap"} {
+		if rule, ok := ruleForPath(page); !ok || rule.Name != rateRuleRecapRead.Name {
+			t.Errorf("ruleForPath(%s) = %+v, %v; want the recap-read rule", page, rule, ok)
+		}
 	}
 }

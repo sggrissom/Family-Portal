@@ -168,7 +168,8 @@ func CreateRecapLink(ctx *vbeam.Context, req CreateRecapLinkRequest) (resp Creat
 	if err != nil {
 		return
 	}
-	if err = checkRecapPreview(ctx.Tx, picks, req.Recap.PreviewMediaId); err != nil {
+	previewId, err := recapPreview(ctx.Tx, req.Recap, picks)
+	if err != nil {
 		return
 	}
 
@@ -187,7 +188,7 @@ func CreateRecapLink(ctx *vbeam.Context, req CreateRecapLinkRequest) (resp Creat
 		Recap:     recap,
 		Media:     picks,
 
-		PreviewImageId: req.Recap.PreviewMediaId,
+		PreviewImageId: previewId,
 	}
 	if req.ExpiresInDays > 0 {
 		link.ExpiresAt = now.AddDate(0, 0, req.ExpiresInDays)
@@ -296,6 +297,15 @@ func redactRecapPath(path string) string {
 		return RecapPathPrefix + "[redacted]"
 	}
 	return RecapPathPrefix + "[redacted]/" + rest
+}
+
+// isRecapMediaPath matches /recap/<token>/media/... and /recap/<token>/preview.
+func isRecapMediaPath(path string) bool {
+	if !strings.HasPrefix(path, RecapPathPrefix) {
+		return false
+	}
+	_, rest, found := strings.Cut(strings.TrimPrefix(path, RecapPathPrefix), "/")
+	return found && (strings.HasPrefix(rest, "media/") || rest == "preview")
 }
 
 // addRecapPageHeaders covers everything under /recap/, the app shell included.

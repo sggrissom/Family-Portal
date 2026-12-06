@@ -22,18 +22,30 @@ func recapPreviewURL(token string) string {
 	return siteRoot() + RecapPathPrefix + token + "/preview"
 }
 
-// checkRecapPreview accepts a picked photo, or a picked video once it has
-// its poster.
-func checkRecapPreview(tx *vbolt.Tx, picks []RecapMediaPick, imageId int) error {
+// recapPreview accepts a picked photo, or a picked video once it has its
+// poster. One the sender sent that was skipped as no longer there becomes no
+// image.
+func recapPreview(tx *vbolt.Tx, in RecapInput, picks []RecapMediaPick) (int, error) {
+	imageId := in.PreviewMediaId
 	if imageId == 0 {
-		return nil
+		return 0, nil
 	}
 	picked := slices.ContainsFunc(picks, func(pick RecapMediaPick) bool { return pick.ImageId == imageId })
-	image := GetImageById(tx, imageId)
-	if !picked || (image.IsVideo() && image.Status != PhotoReady) {
-		return ErrRecapPreviewNotHere
+	if !picked {
+		sent := slices.Contains(in.MediaIds, imageId) || slices.ContainsFunc(in.Routines, func(routine RecapRoutineInput) bool {
+			return slices.ContainsFunc(routine.Performances, func(performance RecapPerformanceInput) bool {
+				return slices.Contains(performance.MediaIds, imageId)
+			})
+		})
+		if sent {
+			return 0, nil
+		}
+		return 0, ErrRecapPreviewNotHere
 	}
-	return nil
+	if image := GetImageById(tx, imageId); image.IsVideo() && image.Status != PhotoReady {
+		return 0, ErrRecapPreviewNotHere
+	}
+	return imageId, nil
 }
 
 // recapPreviewImage is the link's preview picture while the link is live and

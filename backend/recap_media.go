@@ -12,7 +12,7 @@ import (
 	"go.hasen.dev/vbolt"
 )
 
-const recapPlaybackTTL = time.Hour
+const recapPlaybackTTL = 15 * time.Minute
 
 const recapMediaPattern = "GET " + RecapPathPrefix + "{token}/media/{index}"
 
@@ -29,18 +29,19 @@ func recapMediaHandler() http.Handler {
 // recapEventMedia is the Routine of a pick from the event's own photos.
 const recapEventMedia = -1
 
-// pickRecapMedia checks the sender's choice for one performance or the event:
-// each item must be attached there, in its family. at says where.
+// pickRecapMedia keeps the sender's choice for one performance or the event.
+// at says where. Items no longer attached there, failed or gone are skipped,
+// since the sender's page may be out of date; another family's is refused.
 func pickRecapMedia(tx *vbolt.Tx, familyId int, attached []int, at RecapMediaPick, mediaIds []int) ([]RecapMediaPick, error) {
-	if len(mediaIds) == 0 {
-		return nil, nil
-	}
-	picks := make([]RecapMediaPick, 0, len(mediaIds))
+	var picks []RecapMediaPick
 	seen := make(map[int]bool)
 	for _, id := range mediaIds {
 		image := GetImageById(tx, id)
-		if seen[id] || !slices.Contains(attached, id) || image.Id == 0 || image.FamilyId != familyId || image.Status == PhotoFailed {
+		if image.Id != 0 && image.FamilyId != familyId {
 			return nil, ErrRecapMediaNotHere
+		}
+		if seen[id] || image.Id == 0 || !slices.Contains(attached, id) || image.Status == PhotoFailed {
+			continue
 		}
 		seen[id] = true
 		at.ImageId = id
@@ -101,7 +102,7 @@ func addLiveRecapMedia(tx *vbolt.Tx, link RecapLink, token string, recap *Publis
 }
 
 func recapMediaView(image Image, token string, index int) RecapMedia {
-	media := RecapMedia{Kind: RecapMediaPhoto, URL: recapMediaURL(token, index)}
+	media := RecapMedia{Kind: RecapMediaPhoto, URL: recapMediaURL(token, index), Index: index}
 	if image.IsVideo() {
 		media.Kind = RecapMediaVideo
 		media.Status = RecapVideoReady
@@ -117,22 +118,32 @@ func recapMediaAt(tx *vbolt.Tx, token, indexText string) (Image, bool) {
 	if err != nil || strconv.Itoa(index) != indexText {
 		return Image{}, false
 	}
-	return recapMediaAtIndex(tx, token, index)
+	_, image, ok := recapLinkMediaAt(tx, token, index)
+	return image, ok
 }
 
-func recapMediaAtIndex(tx *vbolt.Tx, token string, index int) (Image, bool) {
+func recapLinkMediaAt(tx *vbolt.Tx, token string, index int) (RecapLink, Image, bool) {
 	link, found := findRecapLinkByToken(tx, token)
 	if !found || !link.liveAt(time.Now()) || index < 0 || index >= len(link.Media) {
-		return Image{}, false
+		return RecapLink{}, Image{}, false
 	}
-	return liveRecapMedia(tx, link, link.Media[index])
+	image, ok := liveRecapMedia(tx, link, link.Media[index])
+	return link, image, ok
+}
+
+// recapPlaybackTTLFor signs no further than the link lasts.
+func recapPlaybackTTLFor(link RecapLink, now time.Time) time.Duration {
+	if !link.ExpiresAt.IsZero() && link.ExpiresAt.Sub(now) < recapPlaybackTTL {
+		return link.ExpiresAt.Sub(now)
+	}
+	return recapPlaybackTTL
 }
 
 // GetRecapVideoPlayback is the public playback behind a recap's video, checked
 // against the link on every call. The family's video setting doesn't apply.
 func GetRecapVideoPlayback(ctx *vbeam.Context, req GetRecapVideoPlaybackRequest) (resp GetRecapVideoPlaybackResponse, err error) {
 	token := strings.TrimSpace(req.Token)
-	image, ok := recapMediaAtIndex(ctx.Tx, token, req.Index)
+	link, image, ok := recapLinkMediaAt(ctx.Tx, token, req.Index)
 	if token == "" || !ok || !image.IsVideo() {
 		err = ErrRecapUnavailable
 		return
@@ -147,28 +158,41 @@ func GetRecapVideoPlayback(ctx *vbeam.Context, req GetRecapVideoPlaybackRequest)
 		err = ErrRecapUnavailable
 		return
 	}
-	resp.PlaybackUrl, resp.ExpiresAt, err = store.PlaybackURL(image.PlaybackKey, MediaURLOptions{
-		ContentType: playbackContentType, TTL: recapPlaybackTTL,
+	url, expiresAt, signErr := store.PlaybackURL(image.PlaybackKey, MediaURLOptions{
+		ContentType: playbackContentType, TTL: recapPlaybackTTLFor(link, time.Now()),
 	})
-	if err != nil {
+	if signErr != nil {
+		LogErrorSimple(LogCategoryPhoto, "Recap video playback failed", map[string]interface{}{
+			"imageId": image.Id,
+			"error":   signErr.Error(),
+		})
+		err = ErrRecapUnavailable
 		return
 	}
+	resp.PlaybackUrl, resp.ExpiresAt = url, expiresAt
 	resp.Status = RecapVideoReady
 	return
 }
+
+// recapMediaSizes are the copies a recap serves: xlarge by default, and a
+// medium one for the page's thumbnails.
+var recapMediaSizes = map[string]ImageSize{"": XLargeSize, MediumSize.Name: MediumSize}
 
 // serveRecapMedia serves a photo, or a video's poster. An unknown, expired or
 // revoked token, and media no longer in the recap, get the same 404.
 func serveRecapMedia(w http.ResponseWriter, r *http.Request) {
 	setRecapHeaders(w)
+	size, sized := recapMediaSizes[r.URL.Query().Get("size")]
 	var image Image
 	var ok bool
-	vbolt.WithReadTx(appDb, func(tx *vbolt.Tx) {
-		image, ok = recapMediaAt(tx, r.PathValue("token"), r.PathValue("index"))
-	})
+	if sized {
+		vbolt.WithReadTx(appDb, func(tx *vbolt.Tx) {
+			image, ok = recapMediaAt(tx, r.PathValue("token"), r.PathValue("index"))
+		})
+	}
 	if !ok || image.Status != PhotoReady {
 		http.NotFound(w, r)
 		return
 	}
-	servePhotoVariant(w, r, image, XLargeSize)
+	servePhotoVariant(w, r, image, size)
 }

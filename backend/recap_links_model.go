@@ -76,10 +76,12 @@ const (
 )
 
 // RecapMedia is what a recipient sees of a picked photo or video: never its id.
-// A video's URL is its poster; Status is set only for videos.
+// A video's URL is its poster; Status is set only for videos. Index is the
+// item's place in the link, which GetRecapVideoPlayback takes.
 type RecapMedia struct {
 	Kind   string `json:"kind"`
 	URL    string `json:"url"`
+	Index  int    `json:"index"`
 	Status string `json:"status,omitempty"`
 }
 
@@ -171,7 +173,7 @@ var (
 	ErrRecapOutOfDate      = errors.New("These results changed since you opened them. Reload the page and try again.")
 	ErrRecapExpiry         = errors.New("A recap link can last at most a year")
 	ErrRecapLinkLimit      = errors.New("This event already has as many recap links as it can hold. Turn one off first.")
-	ErrRecapMediaNotHere   = errors.New("That recap includes a photo or video that isn't on its performance")
+	ErrRecapMediaNotHere   = errors.New("That recap includes a photo or video that isn't in this event")
 	ErrRecapPreviewNotHere = errors.New("Choose a preview picture from the photos and videos in the link")
 	ErrRecapLinkNotFound   = errors.New("Recap link not found")
 	ErrRecapLinkNotAllowed = errors.New("Only the person who created this link or a family admin can turn it off")

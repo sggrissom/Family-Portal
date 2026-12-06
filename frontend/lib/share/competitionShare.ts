@@ -68,6 +68,8 @@ export type RecapMediaKind = "photo" | "video";
 
 /** A photo or video a recap link can carry; the sender can untick it. */
 export interface RecapMediaChoice {
+  /** Where the item is and which it is, since one picture can be on the event and a performance. */
+  key: string;
   id: number;
   kind: RecapMediaKind;
   included: boolean;
@@ -102,17 +104,19 @@ export interface CompetitionShare {
   previewChoices: RecapMediaChoice[];
   /** The media id shown when the link is posted, or null for no image. */
   preview: number | null;
+  /** The key of the preview choice that is chosen, or null for no image. */
+  previewKey: string | null;
 }
 
-/** The sender's preview picture: the default, no image, or a media id. */
-export type RecapPreviewChoice = "default" | "none" | number;
+/** The sender's preview picture: the default, no image, or a choice's key. */
+export type RecapPreviewChoice = "default" | "none" | string;
 
 export interface CompetitionShareOptions {
   omitted: Set<number>;
   showsNames: boolean;
   isSnapshot: boolean;
-  /** Media ids the sender unticked; everything else is included. */
-  unpicked: Set<number>;
+  /** Keys of the media the sender unticked; everything else is included. */
+  unpicked: Set<string>;
   preview?: RecapPreviewChoice;
 }
 
@@ -147,25 +151,33 @@ export function looksUnfinished(
   );
 }
 
+/** "event" for the event's own media, else the performance's appearance id. */
 function recapMediaChoices(
   media: server.MediaRef[] | null,
-  unpicked: Set<number>
+  unpicked: Set<string>,
+  where: "event" | number
 ): RecapMediaChoice[] {
   return (media ?? [])
     .filter(item => item.status !== Status.Failed)
-    .map(item => ({
-      id: item.id,
-      kind: item.mediaKind === server.MediaVideo ? "video" : "photo",
-      included: !unpicked.has(item.id),
-    }));
+    .map(item => {
+      const key = `${where}:${item.id}`;
+      return {
+        key,
+        id: item.id,
+        kind: item.mediaKind === server.MediaVideo ? "video" : "photo",
+        included: !unpicked.has(key),
+      };
+    });
 }
 
 /** A chosen picture that is no longer a choice goes back to the default: the first photo, else the first video. */
-function resolvePreview(choices: RecapMediaChoice[], choice: RecapPreviewChoice): number | null {
+function resolvePreview(
+  choices: RecapMediaChoice[],
+  choice: RecapPreviewChoice
+): RecapMediaChoice | null {
   if (choice === "none") return null;
-  if (typeof choice === "number" && choices.some(item => item.id === choice)) return choice;
-  const first = choices.find(item => item.kind === "photo") ?? choices[0];
-  return first?.id ?? null;
+  const chosen = choices.find(item => item.key === choice);
+  return chosen ?? choices.find(item => item.kind === "photo") ?? choices[0] ?? null;
 }
 
 export function buildCompetitionShare(
@@ -205,7 +217,7 @@ export function buildCompetitionShare(
               const detailText = [result.category, who].filter(Boolean).join(" · ");
               return { kind: result.kind, text: resultText(result), detail: detailText || null };
             }),
-            media: recapMediaChoices(detail.media, options.unpicked),
+            media: recapMediaChoices(detail.media, options.unpicked, detail.appearance.id),
           };
         }),
       };
@@ -222,11 +234,13 @@ export function buildCompetitionShare(
       .filter(item => item.mediaKind === server.MediaVideo && item.status === Status.Ready)
       .map(item => item.id)
   );
-  const media = recapMediaChoices(input.eventMedia, options.unpicked);
+  const media = recapMediaChoices(input.eventMedia, options.unpicked, "event");
   const previewChoices = [
     ...media,
     ...routines.flatMap(routine => routine.performances.flatMap(p => p.media)),
   ].filter(item => item.included && (item.kind === "photo" || readyVideos.has(item.id)));
+
+  const preview = resolvePreview(previewChoices, options.preview ?? "default");
 
   return {
     eventName: event.name,
@@ -236,7 +250,8 @@ export function buildCompetitionShare(
     routines,
     media,
     previewChoices,
-    preview: resolvePreview(previewChoices, options.preview ?? "default"),
+    preview: preview?.id ?? null,
+    previewKey: preview?.key ?? null,
   };
 }
 
