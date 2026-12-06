@@ -1050,6 +1050,18 @@ export interface GetRecapResponse {
     recap: PublishedRecap
 }
 
+export interface GetRecapVideoPlaybackRequest {
+    token: string
+    index: number
+}
+
+export interface GetRecapVideoPlaybackResponse {
+    status: string
+    playbackUrl: string
+    mimeType: string
+    expiresAt: string
+}
+
 export interface GetFamilyPageSettingsRequest {
     familyId: number
 }
@@ -3428,6 +3440,7 @@ export interface PublishedResult {
 export interface RecapMedia {
     kind: string
     url: string
+    status: string
 }
 
 export interface ResponseTimingStats {
@@ -3826,6 +3839,10 @@ export async function RevokeRecapLink(data: RevokeRecapLinkRequest): Promise<rpc
 
 export async function GetRecap(data: GetRecapRequest): Promise<rpc.Response<GetRecapResponse>> {
     return await rpc.call<GetRecapResponse>('GetRecap', JSON.stringify(data));
+}
+
+export async function GetRecapVideoPlayback(data: GetRecapVideoPlaybackRequest): Promise<rpc.Response<GetRecapVideoPlaybackResponse>> {
+    return await rpc.call<GetRecapVideoPlaybackResponse>('GetRecapVideoPlayback', JSON.stringify(data));
 }
 
 export async function GetFamilyPageSettings(data: GetFamilyPageSettingsRequest): Promise<rpc.Response<FamilyPageSettingsResponse>> {

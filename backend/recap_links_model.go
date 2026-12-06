@@ -61,12 +61,20 @@ type PublishedPerformance struct {
 	Media []RecapMedia `json:"media"`
 }
 
-const RecapMediaPhoto = "photo"
+const (
+	RecapMediaPhoto = "photo"
+	RecapMediaVideo = "video"
+
+	RecapVideoReady      = "ready"
+	RecapVideoProcessing = "processing"
+)
 
 // RecapMedia is what a recipient sees of a picked photo or video: never its id.
+// A video's URL is its poster; Status is set only for videos.
 type RecapMedia struct {
-	Kind string `json:"kind"`
-	URL  string `json:"url"`
+	Kind   string `json:"kind"`
+	URL    string `json:"url"`
+	Status string `json:"status,omitempty"`
 }
 
 type PublishedResult struct {
@@ -285,4 +293,20 @@ type GetRecapRequest struct {
 
 type GetRecapResponse struct {
 	Recap PublishedRecap `json:"recap"`
+}
+
+// Index is the video's place in the recap, as in its /media/<index> address.
+type GetRecapVideoPlaybackRequest struct {
+	Token string `json:"token"`
+	Index int    `json:"index"`
+}
+
+// GetRecapVideoPlaybackResponse is the playback copy only: never a download
+// or the original. PlaybackUrl is empty while the video is processing; ask
+// again once ExpiresAt passes.
+type GetRecapVideoPlaybackResponse struct {
+	Status      string    `json:"status"`
+	PlaybackUrl string    `json:"playbackUrl"`
+	MimeType    string    `json:"mimeType"`
+	ExpiresAt   time.Time `json:"expiresAt"`
 }
