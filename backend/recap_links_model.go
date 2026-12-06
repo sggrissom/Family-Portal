@@ -11,9 +11,10 @@ import (
 	"go.hasen.dev/vpack"
 )
 
-// A RecapLink is an account-free, read-only copy of a competition recap. It
-// holds the snapshot the sender approved, never a pointer to live records, so
-// later edits to the event leave it as it was. Revoking deletes it outright.
+// A RecapLink is an account-free, read-only copy of a competition recap. Its
+// text and results are the snapshot the sender approved, so later edits to the
+// event leave them as they were; its media picks are served live (ADR 0003).
+// Revoking deletes it outright.
 type RecapLink struct {
 	Id        int
 	FamilyId  int
@@ -23,6 +24,17 @@ type RecapLink struct {
 	CreatedAt time.Time
 	ExpiresAt time.Time
 	Recap     PublishedRecap
+	Media     []RecapMediaPick
+}
+
+// A RecapMediaPick is one photo or video the sender chose, kept server-side
+// only. Its position in RecapLink.Media is its public address, and it is
+// served only while still attached where it was picked (ADR 0003).
+type RecapMediaPick struct {
+	Routine      int
+	Performance  int
+	AppearanceId int
+	ImageId      int
 }
 
 type PublishedRecap struct {
@@ -45,6 +57,16 @@ type PublishedPerformance struct {
 	When    string            `json:"when"`
 	Matchup string            `json:"matchup"`
 	Results []PublishedResult `json:"results"`
+	// Media is filled from the link's picks on each read and never stored.
+	Media []RecapMedia `json:"media"`
+}
+
+const RecapMediaPhoto = "photo"
+
+// RecapMedia is what a recipient sees of a picked photo or video: never its id.
+type RecapMedia struct {
+	Kind string `json:"kind"`
+	URL  string `json:"url"`
 }
 
 type PublishedResult struct {
@@ -85,8 +107,16 @@ func PackPublishedRecap(self *PublishedRecap, buf *vpack.Buffer) {
 	vpack.Slice(&self.Routines, PackPublishedRoutine, buf)
 }
 
-func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
+func PackRecapMediaPick(self *RecapMediaPick, buf *vpack.Buffer) {
 	vpack.Version(1, buf)
+	vpack.Int(&self.Routine, buf)
+	vpack.Int(&self.Performance, buf)
+	vpack.Int(&self.AppearanceId, buf)
+	vpack.Int(&self.ImageId, buf)
+}
+
+func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
+	version := vpack.Version(2, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Int(&self.EventId, buf)
@@ -95,6 +125,9 @@ func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
 	vpack.Time(&self.CreatedAt, buf)
 	vpack.Time(&self.ExpiresAt, buf)
 	PackPublishedRecap(&self.Recap, buf)
+	if version >= 2 {
+		vpack.Slice(&self.Media, PackRecapMediaPick, buf)
+	}
 }
 
 var RecapLinkBkt = vbolt.Bucket(&cfg.Info, "recap_links", vpack.FInt, PackRecapLink)
@@ -121,6 +154,7 @@ var (
 	ErrRecapOutOfDate      = errors.New("These results changed since you opened them. Reload the page and try again.")
 	ErrRecapExpiry         = errors.New("A recap link can last at most a year")
 	ErrRecapLinkLimit      = errors.New("This event already has as many recap links as it can hold. Turn one off first.")
+	ErrRecapMediaNotHere   = errors.New("That recap includes a photo or video that isn't on its performance")
 	ErrRecapLinkNotFound   = errors.New("Recap link not found")
 	ErrRecapLinkNotAllowed = errors.New("Only the person who created this link or a family admin can turn it off")
 	// One answer for unknown, expired and revoked tokens, so the reply says nothing about which.
@@ -206,6 +240,7 @@ type RecapPerformanceInput struct {
 	When         string            `json:"when"`
 	Matchup      string            `json:"matchup"`
 	Results      []PublishedResult `json:"results"`
+	MediaIds     []int             `json:"mediaIds"`
 }
 
 type CreateRecapLinkRequest struct {

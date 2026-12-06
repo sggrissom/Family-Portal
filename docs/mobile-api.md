@@ -738,6 +738,12 @@ any part is rejected nothing is written, so a results screen can save with one
 call instead of chaining `CreateAppearance`, `SetAppearanceResults` and
 `SetAppearancePhotos`.
 
+Every performance view (`AppearanceView`, `AppearanceDetail`) carries `media`
+next to `photoIds`: the same ids in the same order, each as
+`{id, mediaKind, status}` (`mediaKind` 0 photo, 1 video; `status` 0 ready,
+1 processing, 2 failed), so a share sheet can tell photos from videos without
+loading each one.
+
 **Queued, offline-safe performance writes.** `SyncSaveAppearance` and
 `SyncDeleteAppearance` are for writes a phone saves locally and sends later,
 possibly more than once. Check `GetActivitySyncSupport` first: send queued
@@ -1038,11 +1044,21 @@ reach it.
   performance. It also refuses a revision that has moved on ("These results
   changed since you opened them…"), so publish only from synced results.
   `expiresInDays` is 0 (until turned off) to 365; 20 links per event.
+- Each performance may also send `mediaIds`, the photos the sender left ticked
+  (all of the performance's photos by default; leave out failed ones). Each
+  must be attached to that performance, in this family, once; anything else
+  is refused with "That recap includes a photo or video that isn't on its
+  performance". Videos are refused for now. An empty or missing list sends the
+  performance text-only.
 - The response's `url` holds the only copy of the token. The server stores a
   hash, so neither `ListRecapLinks` nor anything else can return the URL again.
 - `GetRecap { token }` answers without signing in. It is what the `/recap/`
   web page calls, and the app has no use for it. Unknown, expired and revoked
-  tokens all get the same "This link isn't available".
+  tokens all get the same "This link isn't available". Each performance comes
+  back with `media`, a list of `{kind: "photo", url}` for picked photos that
+  are still ready and still on their performance; a photo deleted or taken off
+  it drops out. `url` is `/recap/<token>/media/<n>`, a resized copy served
+  only while the link is live, and never carries a family photo id.
 - `ListRecapLinks { eventId }` returns the event's links, newest first, expired
   ones included with `expired: true`. `RevokeRecapLink { id }` deletes one. It
   is allowed for the link's creator or a family admin, as `canRevoke` says.
