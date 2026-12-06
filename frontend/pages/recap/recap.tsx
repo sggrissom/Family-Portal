@@ -1,8 +1,11 @@
 import * as preact from "preact";
+import * as vlens from "vlens";
 import * as rpc from "vlens/rpc";
 import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { copy } from "../../lib/copy";
+import { classifyPlaybackError } from "../../lib/videoPlayback";
+import { uploadUrl } from "../../lib/videoUpload";
 import "./recap-styles";
 
 type Data = { recap: server.PublishedRecap | null };
@@ -26,17 +29,62 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
   return [null, err || "Couldn't load these results"];
 }
 
+type Viewer = { url: string };
+
+const useViewer = vlens.declareHook((): Viewer => ({ url: "" }));
+
+function openPhoto(viewer: Viewer, url: string) {
+  viewer.url = url;
+  vlens.scheduleRedraw();
+}
+
+function closePhoto(viewer: Viewer) {
+  viewer.url = "";
+  vlens.scheduleRedraw();
+}
+
+function onViewerKey(viewer: Viewer, event: KeyboardEvent) {
+  if (event.key === "Escape") closePhoto(viewer);
+}
+
 export function view(route: string, prefix: string, data: Data): preact.ComponentChild {
+  const viewer = useViewer();
   return (
     <div>
       <Header isHome={false} />
       <main id="app" className="recap-container">
-        {data.recap ? <Recap recap={data.recap} /> : <Unavailable />}
+        {data.recap ? (
+          <Recap recap={data.recap} token={recapToken(route)} viewer={viewer} />
+        ) : (
+          <Unavailable />
+        )}
       </main>
       <Footer />
+      {viewer.url && <PhotoViewer viewer={viewer} />}
     </div>
   );
 }
+
+const PhotoViewer = ({ viewer }: { viewer: Viewer }) => (
+  <div
+    className="recap-viewer"
+    role="dialog"
+    aria-modal="true"
+    aria-label={copy.share.recapPage.photo}
+    onClick={vlens.cachePartial(closePhoto, viewer)}
+    onKeyDown={vlens.cachePartial(onViewerKey, viewer)}
+  >
+    <img src={viewer.url} alt={copy.share.recapPage.photo} />
+    <button
+      type="button"
+      className="recap-viewer-close"
+      autoFocus
+      onClick={vlens.cachePartial(closePhoto, viewer)}
+    >
+      {copy.share.recapPage.close}
+    </button>
+  </div>
+);
 
 const Unavailable = () => (
   <article className="recap-page">
@@ -45,7 +93,15 @@ const Unavailable = () => (
   </article>
 );
 
-const Recap = ({ recap }: { recap: server.PublishedRecap }) => (
+const Recap = ({
+  recap,
+  token,
+  viewer,
+}: {
+  recap: server.PublishedRecap;
+  token: string;
+  viewer: Viewer;
+}) => (
   <article className="recap-page">
     <header>
       <h1>{recap.eventName}</h1>
@@ -56,6 +112,8 @@ const Recap = ({ recap }: { recap: server.PublishedRecap }) => (
       ))}
       {recap.snapshotLabel && <p className="recap-snapshot">{recap.snapshotLabel}</p>}
     </header>
+    <VideoList media={recap.media ?? []} token={token} />
+    <PhotoRow media={recap.media ?? []} viewer={viewer} className="recap-event-photos" />
     {recap.routines.map((routine, i) => (
       <section key={i} className="recap-routine">
         <h2>{routine.name}</h2>
@@ -65,7 +123,7 @@ const Recap = ({ recap }: { recap: server.PublishedRecap }) => (
           </p>
         ))}
         {routine.performances.map((performance, j) => (
-          <Performance key={j} performance={performance} />
+          <Performance key={j} performance={performance} token={token} viewer={viewer} />
         ))}
       </section>
     ))}
@@ -73,7 +131,15 @@ const Recap = ({ recap }: { recap: server.PublishedRecap }) => (
   </article>
 );
 
-const Performance = ({ performance }: { performance: server.PublishedPerformance }) => {
+const Performance = ({
+  performance,
+  token,
+  viewer,
+}: {
+  performance: server.PublishedPerformance;
+  token: string;
+  viewer: Viewer;
+}) => {
   const heading = [performance.when, performance.matchup].filter(Boolean).join(" · ");
   const empty = performance.results.length === 0 && !performance.matchup;
   return (
@@ -88,6 +154,192 @@ const Performance = ({ performance }: { performance: server.PublishedPerformance
           </li>
         ))}
       </ul>
+      <VideoList media={performance.media ?? []} token={token} />
+      <PhotoRow media={performance.media ?? []} viewer={viewer} />
+    </div>
+  );
+};
+
+const VideoList = ({ media, token }: { media: server.RecapMedia[]; token: string }) => {
+  const videos = media.filter(item => item.kind === "video");
+  if (videos.length === 0) return null;
+  return (
+    <div className="recap-videos">
+      {videos.map((video, n) => (
+        <RecapVideo
+          key={video.url}
+          video={video}
+          token={token}
+          label={copy.share.recapPage.video(n + 1)}
+        />
+      ))}
+    </div>
+  );
+};
+
+type VideoState = {
+  playback: server.GetRecapVideoPlaybackResponse | null;
+  requested: boolean;
+  failed: boolean;
+  renewals: number;
+  playing: boolean;
+  resumeAt: number;
+  resumePlaying: boolean;
+};
+
+const MAX_RENEWALS = 3;
+
+const useVideoState = vlens.declareHook(
+  (url: string): VideoState => ({
+    playback: null,
+    requested: false,
+    failed: false,
+    renewals: 0,
+    playing: false,
+    resumeAt: 0,
+    resumePlaying: false,
+  })
+);
+
+async function loadPlayback(state: VideoState, token: string, index: number) {
+  state.requested = true;
+  const [resp] = await server.GetRecapVideoPlayback({ token, index });
+  state.playback = resp ?? null;
+  state.failed = !resp;
+  vlens.scheduleRedraw();
+}
+
+function renew(state: VideoState, token: string, index: number, video: HTMLVideoElement | null) {
+  state.renewals++;
+  state.resumeAt = video?.currentTime ?? 0;
+  state.resumePlaying = state.playing;
+  state.playback = null;
+  loadPlayback(state, token, index);
+}
+
+function onVideoError(state: VideoState, token: string, index: number, event: Event) {
+  const video = event.currentTarget as HTMLVideoElement;
+  const playback = state.playback;
+  if (!playback || !playback.playbackUrl) return;
+  const problem = classifyPlaybackError(
+    video.error?.code ?? 0,
+    null,
+    Date.now(),
+    new Date(playback.expiresAt).getTime()
+  );
+  if (problem === "expired" && state.renewals < MAX_RENEWALS) {
+    renew(state, token, index, video);
+    return;
+  }
+  state.failed = true;
+  vlens.scheduleRedraw();
+}
+
+function onTryAgain(state: VideoState, token: string, index: number) {
+  state.renewals = 0;
+  state.failed = false;
+  renew(state, token, index, null);
+}
+
+function onLoadedMetadata(state: VideoState, event: Event) {
+  const video = event.currentTarget as HTMLVideoElement;
+  if (state.resumeAt > 0) video.currentTime = state.resumeAt;
+  state.resumeAt = 0;
+  if (state.resumePlaying) video.play().catch(() => {});
+  state.resumePlaying = false;
+}
+
+function onPlayState(state: VideoState, event: Event) {
+  state.playing = !(event.currentTarget as HTMLVideoElement).paused;
+}
+
+const RecapVideo = ({
+  video,
+  token,
+  label,
+}: {
+  video: server.RecapMedia;
+  token: string;
+  label: string;
+}) => {
+  const text = copy.share.recapPage;
+  const state = useVideoState(video.url);
+  const processing =
+    video.status === "processing" || (state.playback !== null && !state.playback.playbackUrl);
+  if (processing) {
+    return (
+      <div className="recap-video recap-video-soon" role="status" aria-label={label}>
+        <strong>{text.videoComingSoon}</strong>
+        <span>{text.videoComingSoonNote}</span>
+      </div>
+    );
+  }
+  if (!state.requested) loadPlayback(state, token, video.index);
+  if (state.failed) {
+    return (
+      <div className="recap-video recap-video-soon" role="alert" aria-label={label}>
+        <span>{text.videoUnavailable}</span>
+        <button
+          type="button"
+          className="link-button"
+          onClick={vlens.cachePartial(onTryAgain, state, token, video.index)}
+        >
+          {text.tryAgain}
+        </button>
+      </div>
+    );
+  }
+  const playback = state.playback;
+  if (!playback) {
+    return (
+      <div className="recap-video">
+        <img src={video.url} alt={label} />
+      </div>
+    );
+  }
+  return (
+    <div className="recap-video">
+      <video
+        key={playback.playbackUrl}
+        src={uploadUrl(playback.playbackUrl)}
+        poster={video.url}
+        aria-label={label}
+        controls
+        playsInline
+        preload="none"
+        onError={vlens.cachePartial(onVideoError, state, token, video.index)}
+        onLoadedMetadata={vlens.cachePartial(onLoadedMetadata, state)}
+        onPlay={vlens.cachePartial(onPlayState, state)}
+        onPause={vlens.cachePartial(onPlayState, state)}
+      />
+    </div>
+  );
+};
+
+const PhotoRow = ({
+  media,
+  viewer,
+  className = "",
+}: {
+  media: server.RecapMedia[];
+  viewer: Viewer;
+  className?: string;
+}) => {
+  const photos = media.filter(item => item.kind === "photo");
+  if (photos.length === 0) return null;
+  return (
+    <div className={`recap-photos ${className}`.trim()}>
+      {photos.map((photo, n) => (
+        <button
+          key={photo.url}
+          type="button"
+          className="recap-photo"
+          aria-label={copy.share.recapPage.openPhoto(n + 1)}
+          onClick={vlens.cachePartial(openPhoto, viewer, photo.url)}
+        >
+          <img src={`${photo.url}?size=medium`} alt="" loading="lazy" />
+        </button>
+      ))}
     </div>
   );
 };

@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -116,6 +117,65 @@ func TestSetEventPhotosKeepsTheWeekendSeparateFromTheRoutine(t *testing.T) {
 	}
 	if got := history.Appearances[0].PhotoIds; len(got) != 1 || got[0] != onstage.Id {
 		t.Errorf("history photos = %v, want the onstage shot", got)
+	}
+}
+
+func TestPerformanceViewsTellPhotosFromVideos(t *testing.T) {
+	fx := setupResultsFixture(t)
+	appearance := fx.newAppearance(t)
+	photo := fx.addPhoto(t, fx.familyId, "onstage.jpg")
+	video := fx.addVideoAt(t, "dance.mov", time.Now())
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		video.Status = PhotoProcessing
+		vbolt.Write(tx, ImagesBkt, video.Id, &video)
+		vbolt.TxCommit(tx)
+	})
+
+	saved, err := callAs(t, fx, SetAppearancePhotos, SetAppearancePhotosRequest{
+		AppearanceId: appearance.Id, PhotoIds: []int{video.Id, photo.Id},
+	})
+	if err != nil {
+		t.Fatalf("SetAppearancePhotos() error = %v", err)
+	}
+	want := []MediaRef{
+		{Id: video.Id, MediaKind: MediaVideo, Status: PhotoProcessing},
+		{Id: photo.Id, MediaKind: MediaPhoto, Status: PhotoReady},
+	}
+	if !reflect.DeepEqual(saved.Appearance.Media, want) {
+		t.Errorf("saved media = %+v, want %+v", saved.Appearance.Media, want)
+	}
+
+	detail, err := callAs(t, fx, GetEventDetail, GetEventDetailRequest{EventId: fx.event.Id})
+	if err != nil {
+		t.Fatalf("GetEventDetail() error = %v", err)
+	}
+	if got := detail.Appearances[0].Media; !reflect.DeepEqual(got, want) {
+		t.Errorf("event detail media = %+v, want %+v", got, want)
+	}
+}
+
+func TestEventDetailTellsEventPhotosFromVideos(t *testing.T) {
+	fx := setupResultsFixture(t)
+	photo := fx.addPhoto(t, fx.familyId, "team.jpg")
+	video := fx.addVideoAt(t, "warmup.mov", time.Now())
+	saved, err := callAs(t, fx, SetEventPhotos, SetEventPhotosRequest{EventId: fx.event.Id, PhotoIds: []int{photo.Id, video.Id}})
+	if err != nil {
+		t.Fatalf("SetEventPhotos() error = %v", err)
+	}
+	want := []MediaRef{
+		{Id: photo.Id, MediaKind: MediaPhoto, Status: PhotoReady},
+		{Id: video.Id, MediaKind: MediaVideo, Status: video.Status},
+	}
+	if !reflect.DeepEqual(saved.Media, want) {
+		t.Errorf("saved media = %+v, want %+v", saved.Media, want)
+	}
+
+	detail, err := callAs(t, fx, GetEventDetail, GetEventDetailRequest{EventId: fx.event.Id})
+	if err != nil {
+		t.Fatalf("GetEventDetail() error = %v", err)
+	}
+	if !reflect.DeepEqual(detail.Media, want) {
+		t.Errorf("event media = %+v, want %+v", detail.Media, want)
 	}
 }
 

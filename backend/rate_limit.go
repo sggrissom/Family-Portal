@@ -39,6 +39,7 @@ var (
 	rateRuleSnapshot      = RateLimitRule{Name: "snapshot", Burst: 10, Window: time.Hour}
 	rateRuleClientError   = RateLimitRule{Name: "client-error", Burst: 20, Window: 5 * time.Minute}
 	rateRuleRecapRead     = RateLimitRule{Name: "recap-read", Burst: 60, Window: 5 * time.Minute}
+	rateRuleRecapMedia    = RateLimitRule{Name: "recap-media", Burst: 600, Window: 5 * time.Minute}
 	rateRuleFamilyPage    = RateLimitRule{Name: "family-page-read", Burst: 300, Window: 5 * time.Minute}
 	rateRuleDefault       = RateLimitRule{Name: "default", Burst: 300, Window: time.Minute}
 )
@@ -71,6 +72,7 @@ var exactPathRules = map[string]RateLimitRule{
 	"/rpc/ImportData":                 rateRuleImport,
 	"/rpc/BeginArchiveImport":         rateRuleImport,
 	"/rpc/GetRecap":                   rateRuleRecapRead,
+	"/rpc/GetRecapVideoPlayback":      rateRuleRecapRead,
 	"/rpc/GetPublicFamilyPage":        rateRuleFamilyPage,
 }
 
@@ -89,6 +91,9 @@ var prefixPathRules = []struct {
 func ruleForPath(path string) (RateLimitRule, bool) {
 	if rule, ok := exactPathRules[path]; ok {
 		return rule, true
+	}
+	if isRecapMediaPath(path) {
+		return rateRuleRecapMedia, true
 	}
 	for _, entry := range prefixPathRules {
 		if strings.HasPrefix(path, entry.prefix) {

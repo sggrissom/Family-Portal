@@ -35,14 +35,39 @@ func GetEventPhotoIds(tx *vbolt.Tx, eventId int) []int {
 	return photoIds
 }
 
-func visiblePhotoIds(tx *vbolt.Tx, user User, photoIds []int) []int {
-	visible := make([]int, 0, len(photoIds))
+// visibleMedia is the attached media the user can see, as ids and as
+// MediaRefs, reading each image once.
+func visibleMedia(tx *vbolt.Tx, user User, photoIds []int) ([]int, []MediaRef) {
+	ids := make([]int, 0, len(photoIds))
+	refs := make([]MediaRef, 0, len(photoIds))
 	for _, photoId := range photoIds {
-		if CanAccessPhoto(tx, user, GetImageById(tx, photoId), AccessView) {
-			visible = append(visible, photoId)
+		image := GetImageById(tx, photoId)
+		if CanAccessPhoto(tx, user, image, AccessView) {
+			ids = append(ids, photoId)
+			refs = append(refs, mediaRef(image))
 		}
 	}
-	return visible
+	return ids, refs
+}
+
+// MediaRef tells a client what kind of media an attached id is, and whether
+// it is ready, without loading each image.
+type MediaRef struct {
+	Id        int       `json:"id"`
+	MediaKind MediaKind `json:"mediaKind"`
+	Status    int       `json:"status"`
+}
+
+func mediaRef(image Image) MediaRef {
+	return MediaRef{Id: image.Id, MediaKind: image.MediaKind, Status: image.Status}
+}
+
+func mediaRefs(tx *vbolt.Tx, photoIds []int) []MediaRef {
+	refs := make([]MediaRef, 0, len(photoIds))
+	for _, photoId := range photoIds {
+		refs = append(refs, mediaRef(GetImageById(tx, photoId)))
+	}
+	return refs
 }
 
 type SetAppearancePhotosRequest struct {
@@ -56,8 +81,9 @@ type SetEventPhotosRequest struct {
 }
 
 type SetEventPhotosResponse struct {
-	EventId  int   `json:"eventId"`
-	PhotoIds []int `json:"photoIds"`
+	EventId  int        `json:"eventId"`
+	PhotoIds []int      `json:"photoIds"`
+	Media    []MediaRef `json:"media"`
 }
 
 func resolveActivityPhotoIds(tx *vbolt.Tx, photoIds []int, familyId int) ([]int, error) {
@@ -170,6 +196,7 @@ func SetEventPhotos(ctx *vbeam.Context, req SetEventPhotosRequest) (resp SetEven
 	}
 	resp.EventId = event.Id
 	resp.PhotoIds = GetEventPhotoIds(ctx.Tx, event.Id)
+	resp.Media = mediaRefs(ctx.Tx, resp.PhotoIds)
 	vbolt.TxCommit(ctx.Tx)
 	return
 }

@@ -96,6 +96,7 @@ const emptyDetail: server.GetEventDetailResponse = {
   },
   season: { id: 0, name: "", kind: "", startDate: "", endDate: "" },
   photoIds: [],
+  media: [],
   appearances: [],
 };
 
@@ -175,6 +176,7 @@ type CompetitionState = {
   resultRows: ResultRow[];
 
   eventPhotoIds: number[];
+  eventMedia: server.MediaRef[];
   editingEventPhotos: boolean;
   eventPhotoDraft: number[];
   upload: MediaUploadState;
@@ -191,6 +193,7 @@ const useCompetitionState = vlens.declareHook(
     draft: null,
     resultRows: [],
     eventPhotoIds: [],
+    eventMedia: [],
     editingEventPhotos: false,
     eventPhotoDraft: [],
     upload: newMediaUpload(),
@@ -217,6 +220,7 @@ export function view(
     state.draft = null;
     state.resultRows = [];
     state.eventPhotoIds = [...(data.detail.photoIds ?? [])];
+    state.eventMedia = data.detail.media ?? [];
     state.editingEventPhotos = false;
     state.eventPhotoDraft = [];
     state.upload = newMediaUpload();
@@ -358,6 +362,7 @@ function shareInput(data: CompetitionPageData, state: CompetitionState) {
     seasonName: data.detail.season.name,
     entries: data.entries,
     appearances: state.appearances,
+    eventMedia: state.eventMedia,
     people: data.people,
   };
 }
@@ -405,7 +410,13 @@ const CompetitionShareDialog = ({
   const input = shareInput(data, state);
   const recap = buildCompetitionShare(
     input,
-    { omitted: share.omitted, showsNames: share.showsNames, isSnapshot: share.isSnapshot },
+    {
+      omitted: share.omitted,
+      showsNames: share.showsNames,
+      isSnapshot: share.isSnapshot,
+      unpicked: share.links.unpicked,
+      preview: share.links.preview,
+    },
     formatDate(`${localDateString(new Date())}T00:00:00Z`)
   );
   const enabled = recap.routines.length > 0;
@@ -1202,6 +1213,7 @@ async function onSaveEventPhotos(state: CompetitionState) {
     state.error = err || "Failed to save photos";
   } else {
     state.eventPhotoIds = resp.photoIds ?? [];
+    state.eventMedia = resp.media ?? [];
     closeEditors(state);
   }
   state.saving = false;

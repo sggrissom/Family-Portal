@@ -69,6 +69,7 @@ type AppearanceView struct {
 	Appearance Appearance `json:"appearance"`
 	Results    []Result   `json:"results"`
 	PhotoIds   []int      `json:"photoIds"`
+	Media      []MediaRef `json:"media"`
 }
 
 type AppearanceResponse struct {
@@ -113,10 +114,12 @@ func sortResults(results []Result) []Result {
 }
 
 func appearanceView(tx *vbolt.Tx, user User, appearance Appearance) AppearanceView {
+	photoIds, media := visibleMedia(tx, user, GetAppearancePhotoIds(tx, appearance.Id))
 	return AppearanceView{
 		Appearance: appearance,
 		Results:    sortResults(GetAppearanceResults(tx, appearance.Id)),
-		PhotoIds:   visiblePhotoIds(tx, user, GetAppearancePhotoIds(tx, appearance.Id)),
+		PhotoIds:   photoIds,
+		Media:      media,
 	}
 }
 

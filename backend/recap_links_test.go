@@ -115,7 +115,7 @@ func TestRecapLinkServesTheApprovedSnapshotWithoutSigningIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"eventName":"Nuvo Nashville","subtitle":"2025-26 · Feb 7, 2026","place":"Nuvo","snapshotLabel":"","routines":[{"name":"Rise Up","descriptors":"","roster":"","summary":"","performances":[{"when":"","matchup":"","results":[{"kind":"placement","text":"1st of 12","detail":""},{"kind":"award","text":"Judges' Choice","detail":"Individual"}]}]}]}`
+	want := `{"eventName":"Nuvo Nashville","subtitle":"2025-26 · Feb 7, 2026","place":"Nuvo","snapshotLabel":"","routines":[{"name":"Rise Up","descriptors":"","roster":"","summary":"","performances":[{"when":"","matchup":"","results":[{"kind":"placement","text":"1st of 12","detail":""},{"kind":"award","text":"Judges' Choice","detail":"Individual"}],"media":[]}]}],"media":[]}`
 	if string(body) != want {
 		t.Errorf("public recap = %s, want %s", body, want)
 	}

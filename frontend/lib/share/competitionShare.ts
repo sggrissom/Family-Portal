@@ -3,6 +3,7 @@ import { formatDate, formatDateRange, isRealDate, toDateInputValue } from "../da
 import { hasMatchup, matchupParts, runSummary } from "../matchups";
 import { eventStatus, resultText, sortResults } from "../activityResults";
 import { copy } from "../copy";
+import { Status } from "../photoStatus";
 
 export type EntryCard = {
   entry: server.Entry;
@@ -63,11 +64,23 @@ export interface RecapResult {
   detail: string | null;
 }
 
+export type RecapMediaKind = "photo" | "video";
+
+/** A photo or video a recap link can carry; the sender can untick it. */
+export interface RecapMediaChoice {
+  /** Where the item is and which it is, since one picture can be on the event and a performance. */
+  key: string;
+  id: number;
+  kind: RecapMediaKind;
+  included: boolean;
+}
+
 export interface RecapPerformance {
   id: number;
   when: string | null;
   matchup: string | null;
   results: RecapResult[];
+  media: RecapMediaChoice[];
 }
 
 export interface RecapRoutine {
@@ -85,12 +98,26 @@ export interface CompetitionShare {
   place: string | null;
   snapshotLabel: string | null;
   routines: RecapRoutine[];
+  /** The event's own photos, shown above the routines. */
+  media: RecapMediaChoice[];
+  /** Included photos and ready videos, which can be the preview picture, in link order. */
+  previewChoices: RecapMediaChoice[];
+  /** The media id shown when the link is posted, or null for no image. */
+  preview: number | null;
+  /** The key of the preview choice that is chosen, or null for no image. */
+  previewKey: string | null;
 }
+
+/** The sender's preview picture: the default, no image, or a choice's key. */
+export type RecapPreviewChoice = "default" | "none" | string;
 
 export interface CompetitionShareOptions {
   omitted: Set<number>;
   showsNames: boolean;
   isSnapshot: boolean;
+  /** Keys of the media the sender unticked; everything else is included. */
+  unpicked: Set<string>;
+  preview?: RecapPreviewChoice;
 }
 
 export interface CompetitionShareInput {
@@ -98,6 +125,7 @@ export interface CompetitionShareInput {
   seasonName: string;
   entries: server.EntryView[];
   appearances: server.AppearanceDetail[];
+  eventMedia: server.MediaRef[];
   people: server.Person[];
 }
 
@@ -121,6 +149,35 @@ export function looksUnfinished(
   return appearances.some(
     detail => (detail.results ?? []).length === 0 && !hasMatchup(detail.appearance)
   );
+}
+
+/** "event" for the event's own media, else the performance's appearance id. */
+function recapMediaChoices(
+  media: server.MediaRef[] | null,
+  unpicked: Set<string>,
+  where: "event" | number
+): RecapMediaChoice[] {
+  return (media ?? [])
+    .filter(item => item.status !== Status.Failed)
+    .map(item => {
+      const key = `${where}:${item.id}`;
+      return {
+        key,
+        id: item.id,
+        kind: item.mediaKind === server.MediaVideo ? "video" : "photo",
+        included: !unpicked.has(key),
+      };
+    });
+}
+
+/** A chosen picture that is no longer a choice goes back to the default: the first photo, else the first video. */
+function resolvePreview(
+  choices: RecapMediaChoice[],
+  choice: RecapPreviewChoice
+): RecapMediaChoice | null {
+  if (choice === "none") return null;
+  const chosen = choices.find(item => item.key === choice);
+  return chosen ?? choices.find(item => item.kind === "photo") ?? choices[0] ?? null;
 }
 
 export function buildCompetitionShare(
@@ -160,6 +217,7 @@ export function buildCompetitionShare(
               const detailText = [result.category, who].filter(Boolean).join(" · ");
               return { kind: result.kind, text: resultText(result), detail: detailText || null };
             }),
+            media: recapMediaChoices(detail.media, options.unpicked, detail.appearance.id),
           };
         }),
       };
@@ -170,12 +228,30 @@ export function buildCompetitionShare(
     .join(" · ");
   const place = [event.location, event.host].filter(Boolean).join(" · ");
 
+  const readyVideos = new Set(
+    [input.eventMedia, ...input.appearances.map(detail => detail.media)]
+      .flatMap(media => media ?? [])
+      .filter(item => item.mediaKind === server.MediaVideo && item.status === Status.Ready)
+      .map(item => item.id)
+  );
+  const media = recapMediaChoices(input.eventMedia, options.unpicked, "event");
+  const previewChoices = [
+    ...media,
+    ...routines.flatMap(routine => routine.performances.flatMap(p => p.media)),
+  ].filter(item => item.included && (item.kind === "photo" || readyVideos.has(item.id)));
+
+  const preview = resolvePreview(previewChoices, options.preview ?? "default");
+
   return {
     eventName: event.name,
     subtitle: subtitle || null,
     place: place || null,
     snapshotLabel: options.isSnapshot ? copy.share.asOf(sharedOn) : null,
     routines,
+    media,
+    previewChoices,
+    preview: preview?.id ?? null,
+    previewKey: preview?.key ?? null,
   };
 }
 
@@ -231,7 +307,14 @@ export function recapLinkInput(
           text: result.text,
           detail: result.detail ?? "",
         })),
+        mediaIds: includedIds(performance.media),
       })),
     })),
+    mediaIds: includedIds(share.media),
+    previewMediaId: share.preview ?? 0,
   };
+}
+
+function includedIds(media: RecapMediaChoice[]): number[] {
+  return media.filter(item => item.included).map(item => item.id);
 }
