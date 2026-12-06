@@ -691,12 +691,20 @@ export const copy = {
       turnOff: "Turn off",
       remove: "Remove",
       loadFailed: "Couldn't load this event's recap links.",
+      mediaTitle: "Photos in the link",
+      mediaNote:
+        "Ticked photos go out with the link. Anything you later delete or take off its performance drops out of it.",
+      photoLabel: (n: number, where: string) => `Photo ${n}, ${where}`,
+      photoCount: (n: number) => (n === 1 ? "1 photo" : `${n} photos`),
     },
     recapPage: {
       unavailableTitle: "This link isn't available",
       unavailable: "It may have expired or been turned off. Ask whoever sent it for a new one.",
       noResults: "No results recorded",
       sharedFrom: "Shared from Family Record",
+      openPhoto: (n: number) => `Open photo ${n}`,
+      photo: "Photo",
+      close: "Close",
     },
   },
   familyPage: {
