@@ -2482,6 +2482,7 @@ export interface RecapInput {
     snapshotLabel: string
     routines: RecapRoutineInput[]
     mediaIds: number[]
+    previewMediaId: number
 }
 
 export interface RecapLinkView {

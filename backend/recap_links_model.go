@@ -25,6 +25,9 @@ type RecapLink struct {
 	ExpiresAt time.Time
 	Recap     PublishedRecap
 	Media     []RecapMediaPick
+	// PreviewImageId is the picked photo or video shown in social preview
+	// cards, or 0 for none.
+	PreviewImageId int
 }
 
 // A RecapMediaPick is one photo or video the sender chose, kept server-side
@@ -127,7 +130,7 @@ func PackRecapMediaPick(self *RecapMediaPick, buf *vpack.Buffer) {
 }
 
 func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
-	version := vpack.Version(2, buf)
+	version := vpack.Version(3, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Int(&self.EventId, buf)
@@ -138,6 +141,9 @@ func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
 	PackPublishedRecap(&self.Recap, buf)
 	if version >= 2 {
 		vpack.Slice(&self.Media, PackRecapMediaPick, buf)
+	}
+	if version >= 3 {
+		vpack.Int(&self.PreviewImageId, buf)
 	}
 }
 
@@ -166,6 +172,7 @@ var (
 	ErrRecapExpiry         = errors.New("A recap link can last at most a year")
 	ErrRecapLinkLimit      = errors.New("This event already has as many recap links as it can hold. Turn one off first.")
 	ErrRecapMediaNotHere   = errors.New("That recap includes a photo or video that isn't on its performance")
+	ErrRecapPreviewNotHere = errors.New("Choose a preview picture from the photos and videos in the link")
 	ErrRecapLinkNotFound   = errors.New("Recap link not found")
 	ErrRecapLinkNotAllowed = errors.New("Only the person who created this link or a family admin can turn it off")
 	// One answer for unknown, expired and revoked tokens, so the reply says nothing about which.
@@ -235,6 +242,9 @@ type RecapInput struct {
 	SnapshotLabel string              `json:"snapshotLabel"`
 	Routines      []RecapRoutineInput `json:"routines"`
 	MediaIds      []int               `json:"mediaIds"`
+	// PreviewMediaId is one of the picked photos or ready videos, or 0 for no
+	// preview picture.
+	PreviewMediaId int `json:"previewMediaId"`
 }
 
 type RecapRoutineInput struct {
