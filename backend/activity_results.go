@@ -114,12 +114,12 @@ func sortResults(results []Result) []Result {
 }
 
 func appearanceView(tx *vbolt.Tx, user User, appearance Appearance) AppearanceView {
-	photoIds := visiblePhotoIds(tx, user, GetAppearancePhotoIds(tx, appearance.Id))
+	photoIds, media := visibleMedia(tx, user, GetAppearancePhotoIds(tx, appearance.Id))
 	return AppearanceView{
 		Appearance: appearance,
 		Results:    sortResults(GetAppearanceResults(tx, appearance.Id)),
 		PhotoIds:   photoIds,
-		Media:      mediaRefs(tx, photoIds),
+		Media:      media,
 	}
 }
 

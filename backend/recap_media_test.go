@@ -61,7 +61,7 @@ func TestRecapLinkServesThePickedPhotosSignedOut(t *testing.T) {
 
 	media := fx.performanceMedia(t, token)
 	body, _ := json.Marshal(media)
-	want := `[{"kind":"photo","url":"/recap/` + token + `/media/0"}]`
+	want := `[{"kind":"photo","url":"/recap/` + token + `/media/0","index":0}]`
 	if string(body) != want {
 		t.Fatalf("performance media = %s, want %s", body, want)
 	}
@@ -93,10 +93,11 @@ func TestRecapLinkServesThePickedPhotosSignedOut(t *testing.T) {
 	}
 }
 
-func TestCreateRecapLinkRefusesPhotosNotOnTheirPerformance(t *testing.T) {
+func TestCreateRecapLinkSkipsPicksNoLongerOnTheirPerformance(t *testing.T) {
 	fx, appearance := setupRecapFixture(t)
 	own := fx.addFamilyPhoto(t, fx.familyId, nil)
-	fx.attachPhotos(t, appearance.Id, own.Id)
+	failed := fx.addVideo(t, PhotoFailed)
+	fx.attachPhotos(t, appearance.Id, own.Id, failed.Id)
 
 	sibling := fx.createAppearance(t, fx.event.Id, fx.entry.Id, "")
 	onSibling := fx.addFamilyPhoto(t, fx.familyId, nil)
@@ -108,27 +109,26 @@ func TestCreateRecapLinkRefusesPhotosNotOnTheirPerformance(t *testing.T) {
 	fx.attachPhotos(t, elsewhere.Id, onOtherEvent.Id)
 
 	unattached := fx.addFamilyPhoto(t, fx.familyId, nil)
-	foreign := fx.addFamilyPhoto(t, fx.outsiderUser(t).FamilyId, nil)
 
-	for name, mediaIds := range map[string][]int{
-		"another performance's photo": {onSibling.Id},
-		"another event's photo":       {onOtherEvent.Id},
-		"a photo on nothing":          {unattached.Id},
-		"another family's photo":      {foreign.Id},
-		"a missing photo":             {999999},
-		"the same photo twice":        {own.Id, own.Id},
-	} {
-		fx.as(t, func(ctx *vbeam.Context) {
-			req := CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithMedia(t, appearance, mediaIds...)}
-			if _, err := CreateRecapLink(ctx, req); err != ErrRecapMediaNotHere {
-				t.Errorf("%s: CreateRecapLink() error = %v, want %v", name, err, ErrRecapMediaNotHere)
-			}
-		})
+	input := fx.recapWithMedia(t, appearance, onSibling.Id, own.Id, onOtherEvent.Id, unattached.Id, 999999, failed.Id, own.Id)
+	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}).URL)
+	media := fx.performanceMedia(t, token)
+	if len(media) != 1 || media[0].URL != recapMediaURL(token, 0) {
+		t.Errorf("performance media = %+v, want only its own photo at index 0", media)
 	}
+}
 
-	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithMedia(t, appearance, own.Id)})
-	if media := fx.performanceMedia(t, recapTokenFromURL(t, resp.URL)); len(media) != 1 {
-		t.Errorf("own photo: %d media, want 1", len(media))
+func TestCreateRecapLinkRefusesAnotherFamilysPhoto(t *testing.T) {
+	fx, appearance := setupRecapFixture(t)
+	foreign := fx.addFamilyPhoto(t, fx.outsiderUser(t).FamilyId, nil)
+	fx.as(t, func(ctx *vbeam.Context) {
+		req := CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithMedia(t, appearance, foreign.Id)}
+		if _, err := CreateRecapLink(ctx, req); err != ErrRecapMediaNotHere {
+			t.Errorf("CreateRecapLink() error = %v, want %v", err, ErrRecapMediaNotHere)
+		}
+	})
+	if strings.Contains(ErrRecapMediaNotHere.Error(), "performance") {
+		t.Errorf("refusal %q should cover event media too", ErrRecapMediaNotHere)
 	}
 }
 
@@ -248,8 +248,11 @@ func TestRecapMediaPathsAreRedactedAndRateLimited(t *testing.T) {
 	if got := redactRecapPath(path); got != "/recap/[redacted]/media/3" {
 		t.Errorf("redactRecapPath(media) = %q", got)
 	}
-	if rule, ok := ruleForPath(path); !ok || rule.Name != rateRuleRecapRead.Name {
-		t.Errorf("ruleForPath(media) = %+v, %v; want the recap-read rule", rule, ok)
+	if rule, ok := ruleForPath(path); !ok || rule.Name != rateRuleRecapMedia.Name {
+		t.Errorf("ruleForPath(media) = %+v, %v; want the recap-media rule", rule, ok)
+	}
+	if rateRuleRecapMedia.Burst < rateRulePhotoRead.Burst {
+		t.Errorf("recap-media burst = %d, want at least photo-read's %d", rateRuleRecapMedia.Burst, rateRulePhotoRead.Burst)
 	}
 }
 
@@ -273,18 +276,11 @@ func TestRecapLinksTakeProcessingVideosButNotFailedOnes(t *testing.T) {
 	failed := fx.addVideo(t, PhotoFailed)
 	fx.attachPhotos(t, appearance.Id, ready.Id, processing.Id, failed.Id)
 
-	fx.as(t, func(ctx *vbeam.Context) {
-		req := CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithMedia(t, appearance, ready.Id, failed.Id)}
-		if _, err := CreateRecapLink(ctx, req); err != ErrRecapMediaNotHere {
-			t.Errorf("failed video: CreateRecapLink() error = %v, want %v", err, ErrRecapMediaNotHere)
-		}
-	})
-
-	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithMedia(t, appearance, ready.Id, processing.Id)})
+	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithMedia(t, appearance, ready.Id, failed.Id, processing.Id)})
 	token := recapTokenFromURL(t, resp.URL)
 	body, _ := json.Marshal(fx.performanceMedia(t, token))
-	want := `[{"kind":"video","url":"/recap/` + token + `/media/0","status":"ready"},` +
-		`{"kind":"video","url":"/recap/` + token + `/media/1","status":"processing"}]`
+	want := `[{"kind":"video","url":"/recap/` + token + `/media/0","index":0,"status":"ready"},` +
+		`{"kind":"video","url":"/recap/` + token + `/media/1","index":1,"status":"processing"}]`
 	if string(body) != want {
 		t.Fatalf("performance media = %s, want %s", body, want)
 	}
@@ -347,8 +343,8 @@ func TestRecapVideosPlaySignedOutFromThePlaybackCopyOnly(t *testing.T) {
 	if playback.Status != RecapVideoReady || !strings.HasPrefix(playback.MimeType, `video/mp4; codecs="avc1.`) {
 		t.Errorf("playback = %+v", playback)
 	}
-	if playback.ExpiresAt.Before(before) || playback.ExpiresAt.After(before.Add(time.Hour+time.Second)) {
-		t.Errorf("playback expires at %v, want within the hour", playback.ExpiresAt)
+	if playback.ExpiresAt.Before(before) || playback.ExpiresAt.After(before.Add(15*time.Minute+time.Second)) {
+		t.Errorf("playback expires at %v, want within 15 minutes", playback.ExpiresAt)
 	}
 	body, _ := json.Marshal(playback)
 	if strings.Contains(string(body), "download") || strings.Contains(string(body), video.OriginalKey) {
@@ -442,17 +438,10 @@ func TestRecapLinksCarryEventVideosToo(t *testing.T) {
 	failed := fx.addVideo(t, PhotoFailed)
 	fx.attachEventPhotos(t, fx.event.Id, processing.Id, failed.Id)
 
-	fx.as(t, func(ctx *vbeam.Context) {
-		req := CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithEventMedia(t, appearance, failed.Id)}
-		if _, err := CreateRecapLink(ctx, req); err != ErrRecapMediaNotHere {
-			t.Errorf("failed event video: CreateRecapLink() error = %v, want %v", err, ErrRecapMediaNotHere)
-		}
-	})
-
-	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithEventMedia(t, appearance, processing.Id)})
+	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithEventMedia(t, appearance, failed.Id, processing.Id)})
 	token := recapTokenFromURL(t, resp.URL)
 	body, _ := json.Marshal(fx.eventMedia(t, token))
-	want := `[{"kind":"video","url":"/recap/` + token + `/media/0","status":"processing"}]`
+	want := `[{"kind":"video","url":"/recap/` + token + `/media/0","index":0,"status":"processing"}]`
 	if string(body) != want {
 		t.Errorf("event media = %s, want %s", body, want)
 	}
@@ -464,5 +453,69 @@ func TestRecapLinksCarryEventVideosToo(t *testing.T) {
 func TestRecapVideoPlaybackIsRateLimitedWithRecapReads(t *testing.T) {
 	if rule, ok := ruleForPath("/rpc/GetRecapVideoPlayback"); !ok || rule.Name != rateRuleRecapRead.Name {
 		t.Errorf("ruleForPath(playback) = %+v, %v; want the recap-read rule", rule, ok)
+	}
+}
+
+func TestRecapVideoPlaybackEndsNoLaterThanItsLink(t *testing.T) {
+	fx, appearance := setupRecapFixture(t)
+	useRecapMediaStore(t)
+	video := fx.addVideo(t, PhotoReady)
+	fx.attachPhotos(t, appearance.Id, video.Id)
+	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, ExpiresInDays: 1, Recap: fx.recapWithMedia(t, appearance, video.Id)})
+	token := recapTokenFromURL(t, resp.URL)
+
+	linkEnds := time.Now().Add(5 * time.Minute)
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		link := GetRecapLinkById(tx, resp.Link.Id)
+		link.ExpiresAt = linkEnds
+		writeRecapLinkTx(tx, &link)
+		vbolt.TxCommit(tx)
+	})
+
+	playback, err := readRecapVideo(token, 0)
+	if err != nil {
+		t.Fatalf("GetRecapVideoPlayback() error = %v", err)
+	}
+	if playback.ExpiresAt.After(linkEnds) || playback.ExpiresAt.Before(linkEnds.Add(-2*time.Second)) {
+		t.Errorf("playback expires at %v, want the link's end %v", playback.ExpiresAt, linkEnds)
+	}
+}
+
+func TestRecapVideoPlaybackHidesStorageErrors(t *testing.T) {
+	fx, appearance := setupRecapFixture(t)
+	useRecapMediaStore(t)
+	video := fx.addVideo(t, PhotoReady)
+	fx.attachPhotos(t, appearance.Id, video.Id)
+	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithMedia(t, appearance, video.Id)}).URL)
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		image := GetImageById(tx, video.Id)
+		image.PlaybackKey = "../not a key"
+		vbolt.Write(tx, ImagesBkt, image.Id, &image)
+		vbolt.TxCommit(tx)
+	})
+
+	if _, err := readRecapVideo(token, 0); err != ErrRecapUnavailable {
+		t.Errorf("GetRecapVideoPlayback() error = %v, want %v", err, ErrRecapUnavailable)
+	}
+}
+
+func TestRecapPhotoThumbnailsServeTheMediumCopy(t *testing.T) {
+	fx, appearance := setupRecapFixture(t)
+	photo := fx.addFamilyPhoto(t, fx.familyId, nil)
+	writeVariantFiles(t, photo, map[string]string{"xlarge_jpeg": "photo xlarge", "medium_jpeg": "photo medium"})
+	fx.attachPhotos(t, appearance.Id, photo.Id)
+	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithMedia(t, appearance, photo.Id)}).URL)
+
+	url := fx.performanceMedia(t, token)[0].URL
+	for path, want := range map[string]string{url: "photo xlarge", url + "?size=medium": "photo medium"} {
+		rec := getRecapMedia(path)
+		if rec.Code != http.StatusOK || rec.Body.String() != want || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("%s = %d %q %q, want %q", path, rec.Code, rec.Header().Get("Cache-Control"), rec.Body.String(), want)
+		}
+	}
+	for _, path := range []string{url + "?size=original", url + "?size=large"} {
+		if rec := getRecapMedia(path); rec.Code != http.StatusNotFound {
+			t.Errorf("%s = %d, want 404", path, rec.Code)
+		}
 	}
 }
