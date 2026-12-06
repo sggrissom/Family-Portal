@@ -742,7 +742,8 @@ Every performance view (`AppearanceView`, `AppearanceDetail`) carries `media`
 next to `photoIds`: the same ids in the same order, each as
 `{id, mediaKind, status}` (`mediaKind` 0 photo, 1 video; `status` 0 ready,
 1 processing, 2 failed), so a share sheet can tell photos from videos without
-loading each one.
+loading each one. `GetEventDetail` and `SetEventPhotos` carry the same `media`
+for the event's own photos.
 
 **Queued, offline-safe performance writes.** `SyncSaveAppearance` and
 `SyncDeleteAppearance` are for writes a phone saves locally and sends later,
@@ -1050,6 +1051,9 @@ reach it.
   is refused with "That recap includes a photo or video that isn't on its
   performance". Videos are refused for now. An empty or missing list sends the
   performance text-only.
+- The recap itself may send `mediaIds` for the event's own photos (team
+  photo, venue), ticked by default like a performance's. Each must be attached
+  to this event; anything else gets the same refusal.
 - The response's `url` holds the only copy of the token. The server stores a
   hash, so neither `ListRecapLinks` nor anything else can return the URL again.
 - `GetRecap { token }` answers without signing in. It is what the `/recap/`
@@ -1058,7 +1062,9 @@ reach it.
   back with `media`, a list of `{kind: "photo", url}` for picked photos that
   are still ready and still on their performance; a photo deleted or taken off
   it drops out. `url` is `/recap/<token>/media/<n>`, a resized copy served
-  only while the link is live, and never carries a family photo id.
+  only while the link is live, and never carries a family photo id. The
+  recap's own `media` holds the event's picked photos, shown above the
+  routines; they drop out the same way when deleted or taken off the event.
 - `ListRecapLinks { eventId }` returns the event's links, newest first, expired
   ones included with `expired: true`. `RevokeRecapLink { id }` deletes one. It
   is allowed for the link's creator or a family admin, as `canRevoke` says.

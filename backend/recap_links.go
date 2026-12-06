@@ -36,7 +36,10 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 	if len(in.Routines) > maxRecapRoutines {
 		return PublishedRecap{}, nil, ErrRecapTooLarge
 	}
-	var picks []RecapMediaPick
+	picks, err := pickRecapMedia(tx, event.FamilyId, GetEventPhotoIds(tx, event.Id), RecapMediaPick{Routine: recapEventMedia}, in.MediaIds)
+	if err != nil {
+		return PublishedRecap{}, nil, err
+	}
 
 	recap := PublishedRecap{
 		EventName:     recapText(in.EventName),
@@ -89,14 +92,12 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 				When:    recapText(perfIn.When),
 				Matchup: recapText(perfIn.Matchup),
 			}
-			performancePicks, err := pickRecapMedia(tx, appearance, perfIn.MediaIds)
+			at := RecapMediaPick{Routine: len(recap.Routines), Performance: len(routine.Performances), AppearanceId: appearance.Id}
+			performancePicks, err := pickRecapMedia(tx, appearance.FamilyId, GetAppearancePhotoIds(tx, appearance.Id), at, perfIn.MediaIds)
 			if err != nil {
 				return PublishedRecap{}, nil, err
 			}
-			for _, pick := range performancePicks {
-				pick.Routine, pick.Performance = len(recap.Routines), len(routine.Performances)
-				picks = append(picks, pick)
-			}
+			picks = append(picks, performancePicks...)
 			for _, resultIn := range perfIn.Results {
 				if !recapResultKinds[resultIn.Kind] {
 					return PublishedRecap{}, nil, ErrInvalidResultKind
@@ -272,6 +273,7 @@ func withEmptyLists(recap PublishedRecap) PublishedRecap {
 		routines[i] = routine
 	}
 	recap.Routines = routines
+	recap.Media = []RecapMedia{}
 	return recap
 }
 

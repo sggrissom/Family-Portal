@@ -73,8 +73,9 @@ type SetEventPhotosRequest struct {
 }
 
 type SetEventPhotosResponse struct {
-	EventId  int   `json:"eventId"`
-	PhotoIds []int `json:"photoIds"`
+	EventId  int        `json:"eventId"`
+	PhotoIds []int      `json:"photoIds"`
+	Media    []MediaRef `json:"media"`
 }
 
 func resolveActivityPhotoIds(tx *vbolt.Tx, photoIds []int, familyId int) ([]int, error) {
@@ -187,6 +188,7 @@ func SetEventPhotos(ctx *vbeam.Context, req SetEventPhotosRequest) (resp SetEven
 	}
 	resp.EventId = event.Id
 	resp.PhotoIds = GetEventPhotoIds(ctx.Tx, event.Id)
+	resp.Media = mediaRefs(ctx.Tx, resp.PhotoIds)
 	vbolt.TxCommit(ctx.Tx)
 	return
 }
