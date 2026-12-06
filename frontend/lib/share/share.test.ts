@@ -221,7 +221,7 @@ describe("competition share", () => {
     omitted: new Set<number>(),
     showsNames: false,
     isSnapshot: false,
-    unpicked: new Set<number>(),
+    unpicked: new Set<string>(),
   };
   const build = (overrides: Partial<typeof options> = {}) =>
     buildCompetitionShare(input(), { ...options, ...overrides }, "Nov 21, 2026");
@@ -333,10 +333,10 @@ describe("competition share", () => {
   it("ticks every photo and video on each included performance by default, leaving failed ones out", () => {
     const share = buildCompetitionShare(input(withMedia()), options, "Nov 21, 2026");
     expect(share.routines[0].performances[0].media).toEqual([
-      { id: 31, kind: "photo", included: true },
-      { id: 32, kind: "video", included: true },
-      { id: 33, kind: "photo", included: true },
-      { id: 35, kind: "video", included: true },
+      { key: "11:31", id: 31, kind: "photo", included: true },
+      { key: "11:32", id: 32, kind: "video", included: true },
+      { key: "11:33", id: 33, kind: "photo", included: true },
+      { key: "11:35", id: 35, kind: "video", included: true },
     ]);
     expect(share.routines[1].performances[0].media).toEqual([]);
     const sent = recapLinkInput(share, withMedia());
@@ -346,14 +346,14 @@ describe("competition share", () => {
   it("keeps unticked media listed but leaves it out of the link", () => {
     const share = buildCompetitionShare(
       input(withMedia()),
-      { ...options, unpicked: new Set([31, 35]) },
+      { ...options, unpicked: new Set(["11:31", "11:35"]) },
       "Nov 21, 2026"
     );
     expect(share.routines[0].performances[0].media).toEqual([
-      { id: 31, kind: "photo", included: false },
-      { id: 32, kind: "video", included: true },
-      { id: 33, kind: "photo", included: true },
-      { id: 35, kind: "video", included: false },
+      { key: "11:31", id: 31, kind: "photo", included: false },
+      { key: "11:32", id: 32, kind: "video", included: true },
+      { key: "11:33", id: 33, kind: "photo", included: true },
+      { key: "11:35", id: 35, kind: "video", included: false },
     ]);
     expect(recapLinkInput(share, withMedia()).routines[0].performances[0].mediaIds).toEqual([
       32, 33,
@@ -370,9 +370,9 @@ describe("competition share", () => {
   it("ticks the event's own photos and videos by default and sends them with the link", () => {
     const share = buildCompetitionShare({ ...input(), eventMedia }, options, "Nov 21, 2026");
     expect(share.media).toEqual([
-      { id: 41, kind: "photo", included: true },
-      { id: 42, kind: "video", included: true },
-      { id: 44, kind: "photo", included: true },
+      { key: "event:41", id: 41, kind: "photo", included: true },
+      { key: "event:42", id: 42, kind: "video", included: true },
+      { key: "event:44", id: 44, kind: "photo", included: true },
     ]);
     expect(recapLinkInput(share, appearances()).mediaIds).toEqual([41, 42, 44]);
   });
@@ -380,13 +380,13 @@ describe("competition share", () => {
   it("keeps unticked event media listed but leaves it out of the link", () => {
     const share = buildCompetitionShare(
       { ...input(), eventMedia },
-      { ...options, unpicked: new Set([41, 42]) },
+      { ...options, unpicked: new Set(["event:41", "event:42"]) },
       "Nov 21, 2026"
     );
     expect(share.media).toEqual([
-      { id: 41, kind: "photo", included: false },
-      { id: 42, kind: "video", included: false },
-      { id: 44, kind: "photo", included: true },
+      { key: "event:41", id: 41, kind: "photo", included: false },
+      { key: "event:42", id: 42, kind: "video", included: false },
+      { key: "event:44", id: 44, kind: "photo", included: true },
     ]);
     expect(recapLinkInput(share, appearances()).mediaIds).toEqual([44]);
   });
@@ -407,15 +407,17 @@ describe("competition share", () => {
   it("previews the first included photo, the event's before the performances'", () => {
     expect(previewOf([], withMedia())).toBe(31);
     expect(previewOf(eventMedia, withMedia())).toBe(41);
-    expect(previewOf(eventMedia, withMedia(), { unpicked: new Set([41, 44]) })).toBe(31);
-    expect(previewOf([], withMedia(), { unpicked: new Set([31]) })).toBe(33);
+    expect(
+      previewOf(eventMedia, withMedia(), { unpicked: new Set(["event:41", "event:44"]) })
+    ).toBe(31);
+    expect(previewOf([], withMedia(), { unpicked: new Set(["11:31"]) })).toBe(33);
   });
 
   it("falls back to the first included ready video when no photo is included", () => {
     const details = appearances();
     details[0].media = [media(35, server.MediaVideo, 1), media(32, server.MediaVideo)];
     expect(previewOf([media(42, server.MediaVideo, 1)], details)).toBe(32);
-    expect(previewOf([], withMedia(), { unpicked: new Set([31, 33]) })).toBe(32);
+    expect(previewOf([], withMedia(), { unpicked: new Set(["11:31", "11:33"]) })).toBe(32);
   });
 
   it("has no preview picture when nothing included could be one", () => {
@@ -423,26 +425,56 @@ describe("competition share", () => {
     details[0].media = [media(35, server.MediaVideo, 1), media(34, server.MediaPhoto, 2)];
     expect(previewOf([], details)).toBe(0);
     expect(previewOf([], appearances())).toBe(0);
-    expect(previewOf([], withMedia(), { unpicked: new Set([31, 32, 33]) })).toBe(0);
+    expect(previewOf([], withMedia(), { unpicked: new Set(["11:31", "11:32", "11:33"]) })).toBe(0);
   });
 
   it("previews the chosen picture, or none when the sender picks No image", () => {
-    expect(previewOf(eventMedia, withMedia(), { preview: 32 })).toBe(32);
+    expect(previewOf(eventMedia, withMedia(), { preview: "11:32" })).toBe(32);
     expect(previewOf(eventMedia, withMedia(), { preview: "none" })).toBe(0);
   });
 
   it("goes back to the default when the chosen picture can't be the preview", () => {
-    expect(previewOf(eventMedia, withMedia(), { preview: 32, unpicked: new Set([32]) })).toBe(41);
-    expect(previewOf(eventMedia, withMedia(), { preview: 35 })).toBe(41);
+    expect(
+      previewOf(eventMedia, withMedia(), { preview: "11:32", unpicked: new Set(["11:32"]) })
+    ).toBe(41);
+    expect(previewOf(eventMedia, withMedia(), { preview: "11:35" })).toBe(41);
   });
 
   it("offers every included photo and ready video as a preview picture, in link order", () => {
     const share = buildCompetitionShare(
       { ...input(withMedia()), eventMedia },
-      { ...options, unpicked: new Set([44]) },
+      { ...options, unpicked: new Set(["event:44"]) },
       "Nov 21, 2026"
     );
     expect(share.previewChoices.map(item => item.id)).toEqual([41, 42, 31, 32, 33]);
+  });
+
+  it("ticks the same picture on the event and a performance separately", () => {
+    const details = appearances();
+    details[0].media = [media(41, server.MediaPhoto)];
+    const share = buildCompetitionShare(
+      { ...input(details), eventMedia: [media(41, server.MediaPhoto)] },
+      { ...options, unpicked: new Set(["event:41"]) },
+      "Nov 21, 2026"
+    );
+    expect(share.media.map(item => item.included)).toEqual([false]);
+    expect(share.routines[0].performances[0].media.map(item => item.included)).toEqual([true]);
+    const sent = recapLinkInput(share, details);
+    expect(sent.mediaIds).toEqual([]);
+    expect(sent.routines[0].performances[0].mediaIds).toEqual([41]);
+  });
+
+  it("offers a picture on the event and a performance as two preview choices, one chosen", () => {
+    const details = appearances();
+    details[0].media = [media(41, server.MediaPhoto)];
+    const share = buildCompetitionShare(
+      { ...input(details), eventMedia: [media(41, server.MediaPhoto)] },
+      { ...options, preview: "11:41" },
+      "Nov 21, 2026"
+    );
+    expect(share.previewChoices.map(item => item.key)).toEqual(["event:41", "11:41"]);
+    expect(share.previewKey).toBe("11:41");
+    expect(share.preview).toBe(41);
   });
 });
 

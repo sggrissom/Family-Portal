@@ -106,6 +106,10 @@ test("a recap link opens signed out with its preview card, event and performance
     await expect(photos.nth(0)).toBeChecked();
     await expect(photos.nth(1)).toBeChecked();
     await expect(dialog.getByRole("checkbox", { name: /^Video 1, Crew Battle/ })).toBeChecked();
+    await photos.nth(0).uncheck();
+    await expect(photos.nth(0)).not.toBeChecked();
+    await photos.nth(0).check();
+    await expect(photos.nth(0)).toBeChecked();
     await photos.nth(1).uncheck();
     const eventPhoto = dialog.getByRole("checkbox", { name: "Photo 1, Recap Classic" });
     await expect(eventPhoto).toBeChecked();
@@ -190,7 +194,7 @@ test("a recap link opens signed out with its preview card, event and performance
     const body = await playback.json();
     expect(body.status).toBe("ready");
     expect(JSON.stringify(body)).not.toContain("download");
-    expect(new Date(body.expiresAt).getTime()).toBeLessThanOrEqual(Date.now() + 3_600_000 + 5_000);
+    expect(new Date(body.expiresAt).getTime()).toBeLessThanOrEqual(Date.now() + 900_000 + 5_000);
     expect(await video.getAttribute("src")).toContain(body.playbackUrl.split("?")[0]);
     const stream = await phone.request.get(body.playbackUrl, { headers: { Range: "bytes=0-99" } });
     expect(stream.status()).toBe(206);
@@ -200,8 +204,8 @@ test("a recap link opens signed out with its preview card, event and performance
   await test.step("they can open the picked photo full-screen", async () => {
     const row = phone.locator(".recap-videos + .recap-photos");
     const thumb = row.locator("img");
-    photoUrl = (await thumb.getAttribute("src")) ?? "";
-    expect(photoUrl).toBe(`${recapPath}/media/1`);
+    photoUrl = `${recapPath}/media/1`;
+    await expect(thumb).toHaveAttribute("src", `${photoUrl}?size=medium`);
     await expect
       .poll(() => thumb.evaluate(img => (img as HTMLImageElement).naturalWidth))
       .toBeGreaterThan(0);
@@ -229,8 +233,8 @@ test("a recap link opens signed out with its preview card, event and performance
       });
     }).toPass();
     const thumb = row.locator("img");
-    eventPhotoUrl = (await thumb.getAttribute("src")) ?? "";
-    expect(eventPhotoUrl).toBe(`${recapPath}/media/0`);
+    eventPhotoUrl = `${recapPath}/media/0`;
+    await expect(thumb).toHaveAttribute("src", `${eventPhotoUrl}?size=medium`);
     const rowBox = await row.boundingBox();
     const routineBox = await phone.getByRole("heading", { name: "Crew Battle" }).boundingBox();
     expect(rowBox!.y).toBeLessThan(routineBox!.y);

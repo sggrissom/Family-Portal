@@ -26,8 +26,8 @@ export type RecapLinksState = {
   copied: boolean;
   error: string;
   busyId: number;
-  /** Media ids the sender unticked for the next link. */
-  unpicked: Set<number>;
+  /** Keys of the media the sender unticked for the next link. */
+  unpicked: Set<string>;
   preview: RecapPreviewChoice;
 };
 
@@ -132,9 +132,9 @@ async function onRevoke(state: RecapLinksState, id: number) {
   vlens.scheduleRedraw();
 }
 
-function onToggleMedia(state: RecapLinksState, id: number) {
-  if (state.unpicked.has(id)) state.unpicked.delete(id);
-  else state.unpicked.add(id);
+function onToggleMedia(state: RecapLinksState, key: string) {
+  if (state.unpicked.has(key)) state.unpicked.delete(key);
+  else state.unpicked.add(key);
   vlens.scheduleRedraw();
 }
 
@@ -310,7 +310,7 @@ const RecapMediaPicker = ({
   const hasVideos = groups.some(group => group.media.some(item => item.kind === "video"));
   const labelOf = new Map(
     groups.flatMap(group =>
-      group.media.map(item => [item.id, mediaLabel(group.media, item, group.where)] as const)
+      group.media.map(item => [item.key, mediaLabel(group.media, item, group.where)] as const)
     )
   );
   return (
@@ -323,14 +323,14 @@ const RecapMediaPicker = ({
           <div className="recap-link-media-row">
             {group.media.map(item => (
               <label
-                key={item.id}
+                key={item.key}
                 className={`recap-link-media-item${item.kind === "video" ? " is-video" : ""}`}
               >
                 <input
                   type="checkbox"
                   checked={item.included}
                   aria-label={mediaLabel(group.media, item, group.where)}
-                  onChange={vlens.cachePartial(onToggleMedia, state, item.id)}
+                  onChange={vlens.cachePartial(onToggleMedia, state, item.key)}
                 />
                 <img src={`/api/photo/${item.id}/thumb`} alt="" loading="lazy" />
               </label>
@@ -354,15 +354,15 @@ const RecapMediaPicker = ({
             </label>
             {recap.previewChoices.map(item => (
               <label
-                key={item.id}
+                key={item.key}
                 className={`recap-link-media-item${item.kind === "video" ? " is-video" : ""}`}
               >
                 <input
                   type="radio"
                   name="recap-preview"
-                  checked={recap.preview === item.id}
-                  aria-label={labelOf.get(item.id)}
-                  onChange={vlens.cachePartial(onPreviewChange, state, item.id)}
+                  checked={recap.previewKey === item.key}
+                  aria-label={labelOf.get(item.key)}
+                  onChange={vlens.cachePartial(onPreviewChange, state, item.key)}
                 />
                 <img src={`/api/photo/${item.id}/thumb`} alt="" loading="lazy" />
               </label>
