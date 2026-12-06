@@ -140,6 +140,10 @@ jobs:
       - name: Install the Playwright browser
         run: npx playwright install --with-deps chromium
 
+      # The recap link spec uploads a video, which the server refuses without ffmpeg.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       # The checks above talk to the server the way a script does, so they all
       # pass a frontend that throws on boot. This runs the flows in Chromium.
       - name: Browser flows

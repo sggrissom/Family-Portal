@@ -10,6 +10,7 @@ export default defineConfig({
   // The specs share one deployment and one database, so they run one at a time.
   workers: 1,
   fullyParallel: false,
+  globalSetup: "./global-setup.ts",
   retries: 1,
   timeout: 120_000,
   expect: { timeout: 15_000 },

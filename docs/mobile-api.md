@@ -1045,26 +1045,36 @@ reach it.
   performance. It also refuses a revision that has moved on ("These results
   changed since you opened them…"), so publish only from synced results.
   `expiresInDays` is 0 (until turned off) to 365; 20 links per event.
-- Each performance may also send `mediaIds`, the photos the sender left ticked
-  (all of the performance's photos by default; leave out failed ones). Each
-  must be attached to that performance, in this family, once; anything else
-  is refused with "That recap includes a photo or video that isn't on its
-  performance". Videos are refused for now. An empty or missing list sends the
-  performance text-only.
-- The recap itself may send `mediaIds` for the event's own photos (team
-  photo, venue), ticked by default like a performance's. Each must be attached
-  to this event; anything else gets the same refusal.
+- Each performance may also send `mediaIds`, the photos and videos the sender
+  left ticked (all of the performance's media by default; leave out failed
+  ones). Each must be attached to that performance, in this family, once;
+  anything else, and a failed video, is refused with "That recap includes a
+  photo or video that isn't on its performance". A video still processing is
+  accepted. An empty or missing list sends the performance text-only.
+- The recap itself may send `mediaIds` for the event's own photos and videos
+  (team photo, venue), ticked by default like a performance's. Each must be
+  attached to this event; anything else gets the same refusal.
 - The response's `url` holds the only copy of the token. The server stores a
   hash, so neither `ListRecapLinks` nor anything else can return the URL again.
 - `GetRecap { token }` answers without signing in. It is what the `/recap/`
   web page calls, and the app has no use for it. Unknown, expired and revoked
   tokens all get the same "This link isn't available". Each performance comes
-  back with `media`, a list of `{kind: "photo", url}` for picked photos that
-  are still ready and still on their performance; a photo deleted or taken off
-  it drops out. `url` is `/recap/<token>/media/<n>`, a resized copy served
-  only while the link is live, and never carries a family photo id. The
-  recap's own `media` holds the event's picked photos, shown above the
-  routines; they drop out the same way when deleted or taken off the event.
+  back with `media`, a list of `{kind, url, status}` for picked media still on
+  their performance: ready photos (`kind: "photo"`, no `status`) and videos
+  (`kind: "video"`, `status` "ready" or "processing"). Anything deleted or taken
+  off its performance drops out. `url` is `/recap/<token>/media/<n>`: a
+  resized copy of the photo or of the video's poster (404 while processing),
+  served only while the link is live, and never carrying a family media id.
+  The recap's own `media` holds the event's picked photos and videos, shown
+  above the routines; they drop out the same way when deleted or taken off the
+  event.
+- `GetRecapVideoPlayback { token, index }` answers without signing in, for the
+  video at `/recap/<token>/media/<index>`. It returns `{status, playbackUrl,
+  mimeType, expiresAt}`: a signed address to the playback copy only (no
+  download, no original) that lasts an hour, or an empty `playbackUrl` while
+  processing. Ask again once `expiresAt` passes. The family's video setting
+  doesn't apply. A dead link, or an index that isn't a live video, gets "This
+  link isn't available".
 - `ListRecapLinks { eventId }` returns the event's links, newest first, expired
   ones included with `expired: true`. `RevokeRecapLink { id }` deletes one. It
   is allowed for the link's creator or a family admin, as `canRevoke` says.
@@ -1144,7 +1154,7 @@ header; there is no faster path.
 | upload | 120 | 10 min | `/api/upload-photo`, `/api/media/upload/*` |
 | websocket | 30 | 5 min | `/ws/chat` connects |
 | photo-read | 600 | 5 min | `/api/photo/*`, `/api/media/object/*` |
-| recap-read | 60 | 5 min | `/recap/*` pages and `GetRecap` |
+| recap-read | 60 | 5 min | `/recap/*` pages, `GetRecap` and `GetRecapVideoPlayback` |
 | **default** | **300** | **1 min** | everything else under `/api/` and `/rpc/` |
 
 Buckets are per client and in-process; a restart resets them.

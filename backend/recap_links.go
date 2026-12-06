@@ -15,6 +15,7 @@ func RegisterRecapLinkMethods(app *vbeam.Application) {
 	vbeam.RegisterProc(app, ListRecapLinks)
 	vbeam.RegisterProc(app, RevokeRecapLink)
 	vbeam.RegisterProc(app, GetRecap)
+	vbeam.RegisterProc(app, GetRecapVideoPlayback)
 	app.HandleFunc(recapMediaPattern, serveRecapMedia)
 }
 

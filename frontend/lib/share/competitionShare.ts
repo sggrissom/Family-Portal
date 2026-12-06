@@ -64,7 +64,7 @@ export interface RecapResult {
   detail: string | null;
 }
 
-export type RecapMediaKind = "photo";
+export type RecapMediaKind = "photo" | "video";
 
 /** A photo or video a recap link can carry; the sender can untick it. */
 export interface RecapMediaChoice {
@@ -144,8 +144,12 @@ function recapMediaChoices(
   unpicked: Set<number>
 ): RecapMediaChoice[] {
   return (media ?? [])
-    .filter(item => item.mediaKind === server.MediaPhoto && item.status !== Status.Failed)
-    .map(item => ({ id: item.id, kind: "photo", included: !unpicked.has(item.id) }));
+    .filter(item => item.status !== Status.Failed)
+    .map(item => ({
+      id: item.id,
+      kind: item.mediaKind === server.MediaVideo ? "video" : "photo",
+      included: !unpicked.has(item.id),
+    }));
 }
 
 export function buildCompetitionShare(

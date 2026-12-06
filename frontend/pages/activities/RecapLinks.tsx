@@ -4,7 +4,11 @@ import { Copy, Link } from "lucide-preact";
 import { Icon } from "../../components/Icon";
 import * as server from "../../server";
 import { copy } from "../../lib/copy";
-import { CompetitionShare, recapLinkInput } from "../../lib/share/competitionShare";
+import {
+  CompetitionShare,
+  RecapMediaChoice,
+  recapLinkInput,
+} from "../../lib/share/competitionShare";
 import { ActivityLabels } from "./labels";
 import "./recap-links-styles";
 
@@ -155,13 +159,20 @@ export const RecapLinks = ({
   labels: ActivityLabels;
 }) => {
   const count = recap.routines.length;
-  const photos = recap.routines
+  const picked = recap.routines
     .flatMap(routine => routine.performances)
     .flatMap(performance => performance.media)
     .concat(recap.media)
-    .filter(item => item.included).length;
-  const routines = `${count} ${(count === 1 ? labels.entry : labels.entryPlural).toLowerCase()}`;
-  const included = photos ? `${routines} and ${text.photoCount(photos)}` : routines;
+    .filter(item => item.included);
+  const photos = picked.filter(item => item.kind === "photo").length;
+  const videos = picked.length - photos;
+  const parts = [
+    `${count} ${(count === 1 ? labels.entry : labels.entryPlural).toLowerCase()}`,
+    videos ? text.videoCount(videos) : "",
+    photos ? text.photoCount(photos) : "",
+  ].filter(Boolean);
+  const included =
+    parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
   const showsNames = recap.routines.some(routine => routine.roster);
 
   return (
@@ -264,6 +275,11 @@ export const RecapLinks = ({
   );
 };
 
+function mediaLabel(media: RecapMediaChoice[], item: RecapMediaChoice, where: string): string {
+  const n = media.filter(other => other.kind === item.kind).indexOf(item) + 1;
+  return item.kind === "video" ? text.videoLabel(n, where) : text.photoLabel(n, where);
+}
+
 const RecapMediaPicker = ({
   state,
   recap,
@@ -282,20 +298,24 @@ const RecapMediaPicker = ({
     )
     .filter(group => group.media.length > 0);
   if (groups.length === 0) return null;
+  const hasVideos = groups.some(group => group.media.some(item => item.kind === "video"));
   return (
     <div className="recap-link-media">
-      <h4>{text.mediaTitle}</h4>
+      <h4>{hasVideos ? text.mediaTitleWithVideos : text.mediaTitle}</h4>
       <p className="share-dialog-note">{text.mediaNote}</p>
       {groups.map((group, i) => (
         <fieldset key={i} className="recap-link-media-group">
           <legend>{group.where}</legend>
           <div className="recap-link-media-row">
-            {group.media.map((item, n) => (
-              <label key={item.id} className="recap-link-media-item">
+            {group.media.map(item => (
+              <label
+                key={item.id}
+                className={`recap-link-media-item${item.kind === "video" ? " is-video" : ""}`}
+              >
                 <input
                   type="checkbox"
                   checked={item.included}
-                  aria-label={text.photoLabel(n + 1, group.where)}
+                  aria-label={mediaLabel(group.media, item, group.where)}
                   onChange={vlens.cachePartial(onToggleMedia, state, item.id)}
                 />
                 <img src={`/api/photo/${item.id}/thumb`} alt="" loading="lazy" />

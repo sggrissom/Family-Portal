@@ -179,3 +179,16 @@ block(`
   opacity: 0.4;
 }
 `);
+
+block(`
+.recap-link-media-item.is-video::after {
+  content: "\\25B6";
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  color: #fff;
+  font-size: 0.8rem;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+`);

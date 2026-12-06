@@ -322,33 +322,41 @@ describe("competition share", () => {
       media(32, server.MediaVideo),
       media(33, server.MediaPhoto, 1),
       media(34, server.MediaPhoto, 2),
+      media(35, server.MediaVideo, 1),
+      media(36, server.MediaVideo, 2),
     ];
-    details[0].photoIds = [31, 32, 33, 34];
+    details[0].photoIds = [31, 32, 33, 34, 35, 36];
     return details;
   };
 
-  it("ticks every photo on each included performance by default", () => {
+  it("ticks every photo and video on each included performance by default, leaving failed ones out", () => {
     const share = buildCompetitionShare(input(withMedia()), options, "Nov 21, 2026");
     expect(share.routines[0].performances[0].media).toEqual([
       { id: 31, kind: "photo", included: true },
+      { id: 32, kind: "video", included: true },
       { id: 33, kind: "photo", included: true },
+      { id: 35, kind: "video", included: true },
     ]);
     expect(share.routines[1].performances[0].media).toEqual([]);
     const sent = recapLinkInput(share, withMedia());
-    expect(sent.routines.map(r => r.performances[0].mediaIds)).toEqual([[31, 33], []]);
+    expect(sent.routines.map(r => r.performances[0].mediaIds)).toEqual([[31, 32, 33, 35], []]);
   });
 
-  it("keeps an unticked photo listed but leaves it out of the link", () => {
+  it("keeps unticked media listed but leaves it out of the link", () => {
     const share = buildCompetitionShare(
       input(withMedia()),
-      { ...options, unpicked: new Set([31]) },
+      { ...options, unpicked: new Set([31, 35]) },
       "Nov 21, 2026"
     );
     expect(share.routines[0].performances[0].media).toEqual([
       { id: 31, kind: "photo", included: false },
+      { id: 32, kind: "video", included: true },
       { id: 33, kind: "photo", included: true },
+      { id: 35, kind: "video", included: false },
     ]);
-    expect(recapLinkInput(share, withMedia()).routines[0].performances[0].mediaIds).toEqual([33]);
+    expect(recapLinkInput(share, withMedia()).routines[0].performances[0].mediaIds).toEqual([
+      32, 33,
+    ]);
   });
 
   const eventMedia = [
@@ -358,23 +366,25 @@ describe("competition share", () => {
     media(44, server.MediaPhoto),
   ];
 
-  it("ticks the event's own photos by default and sends them with the link", () => {
+  it("ticks the event's own photos and videos by default and sends them with the link", () => {
     const share = buildCompetitionShare({ ...input(), eventMedia }, options, "Nov 21, 2026");
     expect(share.media).toEqual([
       { id: 41, kind: "photo", included: true },
+      { id: 42, kind: "video", included: true },
       { id: 44, kind: "photo", included: true },
     ]);
-    expect(recapLinkInput(share, appearances()).mediaIds).toEqual([41, 44]);
+    expect(recapLinkInput(share, appearances()).mediaIds).toEqual([41, 42, 44]);
   });
 
-  it("keeps an unticked event photo listed but leaves it out of the link", () => {
+  it("keeps unticked event media listed but leaves it out of the link", () => {
     const share = buildCompetitionShare(
       { ...input(), eventMedia },
-      { ...options, unpicked: new Set([41]) },
+      { ...options, unpicked: new Set([41, 42]) },
       "Nov 21, 2026"
     );
     expect(share.media).toEqual([
       { id: 41, kind: "photo", included: false },
+      { id: 42, kind: "video", included: false },
       { id: 44, kind: "photo", included: true },
     ]);
     expect(recapLinkInput(share, appearances()).mediaIds).toEqual([44]);
