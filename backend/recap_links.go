@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"io/fs"
 	"net/http"
 	"sort"
 	"strings"
@@ -15,6 +16,10 @@ func RegisterRecapLinkMethods(app *vbeam.Application) {
 	vbeam.RegisterProc(app, ListRecapLinks)
 	vbeam.RegisterProc(app, RevokeRecapLink)
 	vbeam.RegisterProc(app, GetRecap)
+	vbeam.RegisterProc(app, GetRecapVideoPlayback)
+	app.HandleFunc(recapMediaPattern, serveRecapMedia)
+	app.HandleFunc(recapPreviewPattern, serveRecapPreview)
+	app.HandleFunc(recapPagePattern, serveRecapPage(func() fs.FS { return app.Frontend }))
 }
 
 var recapResultKinds = map[string]bool{
@@ -28,12 +33,16 @@ func recapText(value string) string {
 	return capText(value, maxRecapTextLength)
 }
 
-func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRecap, error) {
+func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRecap, []RecapMediaPick, error) {
 	if len(in.Routines) == 0 {
-		return PublishedRecap{}, ErrRecapEmpty
+		return PublishedRecap{}, nil, ErrRecapEmpty
 	}
 	if len(in.Routines) > maxRecapRoutines {
-		return PublishedRecap{}, ErrRecapTooLarge
+		return PublishedRecap{}, nil, ErrRecapTooLarge
+	}
+	picks, err := pickRecapMedia(tx, event.FamilyId, GetEventPhotoIds(tx, event.Id), RecapMediaPick{Routine: recapEventMedia}, in.MediaIds)
+	if err != nil {
+		return PublishedRecap{}, nil, err
 	}
 
 	recap := PublishedRecap{
@@ -51,14 +60,14 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 	for _, routineIn := range in.Routines {
 		entry := GetEntryById(tx, routineIn.EntryId)
 		if entry.Id == 0 || entry.FamilyId != event.FamilyId || entry.SeasonId != event.SeasonId || seenEntries[entry.Id] {
-			return PublishedRecap{}, ErrRecapNotThisEvent
+			return PublishedRecap{}, nil, ErrRecapNotThisEvent
 		}
 		seenEntries[entry.Id] = true
 		if len(routineIn.Performances) == 0 {
-			return PublishedRecap{}, ErrRecapEmpty
+			return PublishedRecap{}, nil, ErrRecapEmpty
 		}
 		if len(routineIn.Performances) > maxResultsPerAppearance {
-			return PublishedRecap{}, ErrRecapTooLarge
+			return PublishedRecap{}, nil, ErrRecapTooLarge
 		}
 
 		routine := PublishedRoutine{
@@ -73,23 +82,29 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 		for _, perfIn := range routineIn.Performances {
 			appearance := GetAppearanceById(tx, perfIn.AppearanceId)
 			if appearance.Id == 0 || appearance.EventId != event.Id || appearance.EntryId != entry.Id || seenAppearances[appearance.Id] {
-				return PublishedRecap{}, ErrRecapNotThisEvent
+				return PublishedRecap{}, nil, ErrRecapNotThisEvent
 			}
 			seenAppearances[appearance.Id] = true
 			if appearance.Revision != perfIn.Revision {
-				return PublishedRecap{}, ErrRecapOutOfDate
+				return PublishedRecap{}, nil, ErrRecapOutOfDate
 			}
 			if len(perfIn.Results) > maxResultsPerAppearance {
-				return PublishedRecap{}, ErrRecapTooLarge
+				return PublishedRecap{}, nil, ErrRecapTooLarge
 			}
 
 			performance := PublishedPerformance{
 				When:    recapText(perfIn.When),
 				Matchup: recapText(perfIn.Matchup),
 			}
+			at := RecapMediaPick{Routine: len(recap.Routines), Performance: len(routine.Performances), AppearanceId: appearance.Id}
+			performancePicks, err := pickRecapMedia(tx, appearance.FamilyId, GetAppearancePhotoIds(tx, appearance.Id), at, perfIn.MediaIds)
+			if err != nil {
+				return PublishedRecap{}, nil, err
+			}
+			picks = append(picks, performancePicks...)
 			for _, resultIn := range perfIn.Results {
 				if !recapResultKinds[resultIn.Kind] {
-					return PublishedRecap{}, ErrInvalidResultKind
+					return PublishedRecap{}, nil, ErrInvalidResultKind
 				}
 				performance.Results = append(performance.Results, PublishedResult{
 					Kind:   resultIn.Kind,
@@ -101,7 +116,7 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 		}
 		recap.Routines = append(recap.Routines, routine)
 	}
-	return recap, nil
+	return recap, picks, nil
 }
 
 func canRevokeRecapLink(tx *vbolt.Tx, user User, link RecapLink) bool {
@@ -149,8 +164,11 @@ func CreateRecapLink(ctx *vbeam.Context, req CreateRecapLinkRequest) (resp Creat
 		err = ErrRecapLinkLimit
 		return
 	}
-	recap, err := buildPublishedRecap(ctx.Tx, event, req.Recap)
+	recap, picks, err := buildPublishedRecap(ctx.Tx, event, req.Recap)
 	if err != nil {
+		return
+	}
+	if err = checkRecapPreview(ctx.Tx, picks, req.Recap.PreviewMediaId); err != nil {
 		return
 	}
 
@@ -167,6 +185,9 @@ func CreateRecapLink(ctx *vbeam.Context, req CreateRecapLinkRequest) (resp Creat
 		TokenHash: hashRecapToken(token),
 		CreatedAt: now,
 		Recap:     recap,
+		Media:     picks,
+
+		PreviewImageId: req.Recap.PreviewMediaId,
 	}
 	if req.ExpiresInDays > 0 {
 		link.ExpiresAt = now.AddDate(0, 0, req.ExpiresInDays)
@@ -241,6 +262,7 @@ func GetRecap(ctx *vbeam.Context, req GetRecapRequest) (resp GetRecapResponse, e
 		return
 	}
 	resp.Recap = withEmptyLists(link.Recap)
+	addLiveRecapMedia(ctx.Tx, link, token, &resp.Recap)
 	return
 }
 
@@ -253,12 +275,14 @@ func withEmptyLists(recap PublishedRecap) PublishedRecap {
 			if performance.Results == nil {
 				performance.Results = []PublishedResult{}
 			}
+			performance.Media = []RecapMedia{}
 			performances[j] = performance
 		}
 		routine.Performances = performances
 		routines[i] = routine
 	}
 	recap.Routines = routines
+	recap.Media = []RecapMedia{}
 	return recap
 }
 
@@ -274,12 +298,14 @@ func redactRecapPath(path string) string {
 	return RecapPathPrefix + "[redacted]/" + rest
 }
 
-// addRecapPageHeaders covers the app shell served at /recap/<token>. The shell
-// holds no recap; GetRecap checks the link on every load.
+// addRecapPageHeaders covers everything under /recap/, the app shell included.
 func addRecapPageHeaders(w http.ResponseWriter, r *http.Request) {
-	if !strings.HasPrefix(r.URL.Path, RecapPathPrefix) {
-		return
+	if strings.HasPrefix(r.URL.Path, RecapPathPrefix) {
+		setRecapHeaders(w)
 	}
+}
+
+func setRecapHeaders(w http.ResponseWriter) {
 	h := w.Header()
 	h.Set("Cache-Control", "no-store")
 	h.Set("Referrer-Policy", "no-referrer")

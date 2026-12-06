@@ -45,6 +45,23 @@ func visiblePhotoIds(tx *vbolt.Tx, user User, photoIds []int) []int {
 	return visible
 }
 
+// MediaRef tells a client what kind of media an attached id is, and whether
+// it is ready, without loading each image.
+type MediaRef struct {
+	Id        int       `json:"id"`
+	MediaKind MediaKind `json:"mediaKind"`
+	Status    int       `json:"status"`
+}
+
+func mediaRefs(tx *vbolt.Tx, photoIds []int) []MediaRef {
+	refs := make([]MediaRef, 0, len(photoIds))
+	for _, photoId := range photoIds {
+		image := GetImageById(tx, photoId)
+		refs = append(refs, MediaRef{Id: image.Id, MediaKind: image.MediaKind, Status: image.Status})
+	}
+	return refs
+}
+
 type SetAppearancePhotosRequest struct {
 	AppearanceId int   `json:"appearanceId"`
 	PhotoIds     []int `json:"photoIds"`
@@ -56,8 +73,9 @@ type SetEventPhotosRequest struct {
 }
 
 type SetEventPhotosResponse struct {
-	EventId  int   `json:"eventId"`
-	PhotoIds []int `json:"photoIds"`
+	EventId  int        `json:"eventId"`
+	PhotoIds []int      `json:"photoIds"`
+	Media    []MediaRef `json:"media"`
 }
 
 func resolveActivityPhotoIds(tx *vbolt.Tx, photoIds []int, familyId int) ([]int, error) {
@@ -170,6 +188,7 @@ func SetEventPhotos(ctx *vbeam.Context, req SetEventPhotosRequest) (resp SetEven
 	}
 	resp.EventId = event.Id
 	resp.PhotoIds = GetEventPhotoIds(ctx.Tx, event.Id)
+	resp.Media = mediaRefs(ctx.Tx, resp.PhotoIds)
 	vbolt.TxCommit(ctx.Tx)
 	return
 }

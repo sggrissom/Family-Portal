@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { enableVideoFor } from "./admin";
 
 let pageErrors: string[] = [];
 let clients = 0;
@@ -16,23 +17,26 @@ test.afterEach(() => {
   expect(pageErrors, "the page threw while the test ran").toEqual([]);
 });
 
-test("a recap link opens signed out, keeps its snapshot, and stops once turned off", async ({
+test("a recap link opens signed out with its preview card, event and performance photos and video, keeps its snapshot, and stops once turned off", async ({
   page,
   browser,
+  request,
 }) => {
   const routines = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Routines", exact: true }),
   });
 
-  await test.step("sign up and record a result at a competition", async () => {
+  await test.step("sign up and record a result with two photos and a video at a competition", async () => {
+    const email = `ui-recap-${Date.now()}@family-portal.invalid`;
     await page.goto("/create-account");
     await page.getByLabel("Full Name").fill("Recap Parent");
-    await page.getByLabel("Email Address").fill(`ui-recap-${Date.now()}@family-portal.invalid`);
+    await page.getByLabel("Email Address").fill(email);
     await page.getByLabel("Password", { exact: true }).fill("ui-portal-password");
     await page.getByLabel("Confirm Password").fill("ui-portal-password");
     await page.getByLabel("Birthday").fill("1988-02-01");
     await page.getByRole("button", { name: "Create Account" }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
+    await enableVideoFor(request, email);
 
     await page.goto("/activities");
     await page.getByRole("button", { name: "New program" }).click();
@@ -62,21 +66,55 @@ test("a recap link opens signed out, keeps its snapshot, and stops once turned o
     await page.getByLabel("Round").fill("Final");
     await page.getByLabel("Against").fill("Crew Z");
     await page.getByLabel("Outcome").selectOption({ label: "Won" });
+    await page
+      .locator(".perf-media-actions input[type=file]")
+      .setInputFiles([
+        "backend/seedphotos/bubbles-park.jpg",
+        "backend/seedphotos/soccer-match.jpg",
+      ]);
+    await expect(page.locator(".draft-media-item")).toHaveCount(2);
+    await page
+      .locator(".perf-media-actions input[type=file]")
+      .setInputFiles("tests/ui/recap-clip.mp4");
+    await expect(page.locator(".draft-media-item")).toHaveCount(3);
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.locator(".matchup-line", { hasText: "Final · vs Crew Z · Won" })
     ).toBeVisible();
   });
 
+  await test.step("add a team photo to the event itself", async () => {
+    await page.getByRole("button", { name: "Add photos" }).click();
+    await page
+      .locator(".perf-media-actions input[type=file]")
+      .setInputFiles(["backend/seedphotos/ballet-studio.jpg"]);
+    await expect(page.locator(".draft-media-item")).toHaveCount(1);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Edit photos" })).toBeVisible();
+  });
+
   let recapPath = "";
-  await test.step("publish a recap link from the share preview", async () => {
+  await test.step("publish a recap link with the event photo, the video and one of the two performance photos", async () => {
     await page.getByRole("button", { name: "Share" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "Recap link" })).toBeVisible();
+    await expect(
+      dialog.getByRole("heading", { name: "Photos and videos in the link" })
+    ).toBeVisible();
+    const photos = dialog.getByRole("checkbox", { name: /^Photo \d, Crew Battle/ });
+    await expect(photos).toHaveCount(2);
+    await expect(photos.nth(0)).toBeChecked();
+    await expect(photos.nth(1)).toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: /^Video 1, Crew Battle/ })).toBeChecked();
+    await photos.nth(1).uncheck();
+    const eventPhoto = dialog.getByRole("checkbox", { name: "Photo 1, Recap Classic" });
+    await expect(eventPhoto).toBeChecked();
+    await expect(dialog.getByRole("radio", { name: "Photo 1, Recap Classic" })).toBeChecked();
+    await expect(dialog.getByRole("radio", { name: "No image" })).not.toBeChecked();
     await dialog.getByLabel("Link works for").selectOption({ label: "7 days" });
     await dialog.getByRole("button", { name: "Create recap link" }).click();
     await expect(
-      dialog.getByText("Publish 1 routine without names, working for 7 days?")
+      dialog.getByText("Publish 1 routine, 1 video and 2 photos without names, working for 7 days?")
     ).toBeVisible();
     await dialog.getByRole("button", { name: "Publish link" }).click();
 
@@ -93,6 +131,9 @@ test("a recap link opens signed out, keeps its snapshot, and stops once turned o
     extraHTTPHeaders: { "X-Forwarded-For": `10.99.4.${clients}` },
   });
   const phone = await outsider.newPage();
+  let photoUrl = "";
+  let posterUrl = "";
+  let eventPhotoUrl = "";
 
   await test.step("someone without an account opens it on a phone", async () => {
     const response = await phone.goto(recapPath);
@@ -101,7 +142,105 @@ test("a recap link opens signed out, keeps its snapshot, and stops once turned o
     await expect(phone.getByRole("heading", { name: "Recap Classic", level: 1 })).toBeVisible();
     await expect(phone.getByRole("heading", { name: "Crew Battle" })).toBeVisible();
     await expect(phone.getByText("Final · vs Crew Z · Won")).toBeVisible();
-    expect(await phone.title()).not.toContain("Recap Classic");
+    await expect(phone).toHaveTitle("Recap Classic");
+  });
+
+  let previewUrl = "";
+  await test.step("a link preview shows the event name and the event photo", async () => {
+    await expect(async () => {
+      const shell = await phone.request.get(recapPath);
+      expect(shell.headers()["cache-control"]).toBe("no-store");
+      expect(shell.headers()["x-robots-tag"]).toContain("noindex");
+      const html = await shell.text();
+      expect(html).toContain('<meta property="og:title" content="Recap Classic" />');
+      previewUrl = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1] ?? "";
+      expect(previewUrl).toMatch(new RegExp(`^https?://[^/]+${recapPath}/preview$`));
+    }).toPass();
+    const preview = await phone.request.get(new URL(previewUrl).pathname);
+    expect(preview.status()).toBe(200);
+    expect(preview.headers()["content-type"]).toMatch(/^image\//);
+    expect(preview.headers()["cache-control"]).toBe("no-store");
+  });
+
+  await test.step("they see the results, then the video, then the picked photo", async () => {
+    const videos = phone.locator(".recap-results + .recap-videos");
+    const row = phone.locator(".recap-results + .recap-videos + .recap-photos");
+    await expect(async () => {
+      await phone.reload();
+      await expect(videos.locator("video")).toHaveCount(1, { timeout: 2000 });
+      await expect(row.getByRole("button", { name: /^Open photo/ })).toHaveCount(1, {
+        timeout: 2000,
+      });
+    }).toPass();
+
+    const video = videos.locator("video");
+    posterUrl = (await video.getAttribute("poster")) ?? "";
+    expect(posterUrl).toBe(`${recapPath}/media/2`);
+    expect(await video.evaluate(v => (v as HTMLVideoElement).autoplay)).toBe(false);
+    expect(await video.evaluate(v => (v as HTMLVideoElement).paused)).toBe(true);
+    const poster = await phone.request.get(posterUrl);
+    expect(poster.status()).toBe(200);
+    expect(poster.headers()["content-type"]).toMatch(/^image\//);
+
+    const token = recapPath.split("/").pop();
+    const playback = await phone.request.post("/rpc/GetRecapVideoPlayback", {
+      data: { token, index: 2 },
+    });
+    expect(playback.ok()).toBe(true);
+    const body = await playback.json();
+    expect(body.status).toBe("ready");
+    expect(JSON.stringify(body)).not.toContain("download");
+    expect(new Date(body.expiresAt).getTime()).toBeLessThanOrEqual(Date.now() + 3_600_000 + 5_000);
+    expect(await video.getAttribute("src")).toContain(body.playbackUrl.split("?")[0]);
+    const stream = await phone.request.get(body.playbackUrl, { headers: { Range: "bytes=0-99" } });
+    expect(stream.status()).toBe(206);
+    expect(stream.headers()["content-type"]).toBe("video/mp4");
+  });
+
+  await test.step("they can open the picked photo full-screen", async () => {
+    const row = phone.locator(".recap-videos + .recap-photos");
+    const thumb = row.locator("img");
+    photoUrl = (await thumb.getAttribute("src")) ?? "";
+    expect(photoUrl).toBe(`${recapPath}/media/1`);
+    await expect
+      .poll(() => thumb.evaluate(img => (img as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
+
+    await row.getByRole("button", { name: "Open photo 1" }).click();
+    const viewer = phone.getByRole("dialog", { name: "Photo" });
+    await expect(viewer.locator("img")).toHaveAttribute("src", photoUrl);
+    await viewer.getByRole("button", { name: "Close" }).click();
+    await expect(viewer).toHaveCount(0);
+
+    const asset = await phone.request.get(photoUrl);
+    expect(asset.status()).toBe(200);
+    expect(asset.headers()["content-type"]).toMatch(/^image\//);
+    expect(asset.headers()["cache-control"]).toBe("no-store");
+    expect(asset.headers()["x-robots-tag"]).toContain("noindex");
+    expect((await phone.request.get(`${recapPath}/media/3`)).status()).toBe(404);
+  });
+
+  await test.step("the event photo sits above the routines and opens full-screen", async () => {
+    const row = phone.locator(".recap-event-photos");
+    await expect(async () => {
+      await phone.reload();
+      await expect(row.getByRole("button", { name: /^Open photo/ })).toHaveCount(1, {
+        timeout: 2000,
+      });
+    }).toPass();
+    const thumb = row.locator("img");
+    eventPhotoUrl = (await thumb.getAttribute("src")) ?? "";
+    expect(eventPhotoUrl).toBe(`${recapPath}/media/0`);
+    const rowBox = await row.boundingBox();
+    const routineBox = await phone.getByRole("heading", { name: "Crew Battle" }).boundingBox();
+    expect(rowBox!.y).toBeLessThan(routineBox!.y);
+
+    await row.getByRole("button", { name: "Open photo 1" }).click();
+    const viewer = phone.getByRole("dialog", { name: "Photo" });
+    await expect(viewer.locator("img")).toHaveAttribute("src", eventPhotoUrl);
+    await viewer.getByRole("button", { name: "Close" }).click();
+    await expect(viewer).toHaveCount(0);
+    expect((await phone.request.get(eventPhotoUrl)).status()).toBe(200);
   });
 
   await test.step("a path below a live token cannot show the recap", async () => {
@@ -126,7 +265,7 @@ test("a recap link opens signed out, keeps its snapshot, and stops once turned o
     await expect(phone.getByText("Crew Q")).toHaveCount(0);
   });
 
-  await test.step("turning it off ends access to the recap", async () => {
+  await test.step("turning it off ends access to the recap, its photos and its video", async () => {
     await page.getByRole("button", { name: "Share" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.locator(".recap-link-item").getByRole("button", { name: "Turn off" }).click();
@@ -135,6 +274,18 @@ test("a recap link opens signed out, keeps its snapshot, and stops once turned o
     await phone.goto(recapPath);
     await expect(phone.getByRole("heading", { name: "This link isn't available" })).toBeVisible();
     await expect(phone.getByRole("heading", { name: "Crew Battle" })).toHaveCount(0);
+    expect((await phone.request.get(photoUrl)).status()).toBe(404);
+    expect((await phone.request.get(posterUrl)).status()).toBe(404);
+    const playback = await phone.request.post("/rpc/GetRecapVideoPlayback", {
+      data: { token: recapPath.split("/").pop(), index: 2 },
+    });
+    expect(playback.ok()).toBe(false);
+    expect(await playback.text()).toContain("This link isn't available");
+    expect((await phone.request.get(eventPhotoUrl)).status()).toBe(404);
+    expect((await phone.request.get(new URL(previewUrl).pathname)).status()).toBe(404);
+    const shell = await (await phone.request.get(recapPath)).text();
+    expect(shell).not.toContain("Recap Classic");
+    expect(shell).not.toContain("/preview");
   });
 
   await outsider.close();

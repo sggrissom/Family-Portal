@@ -952,6 +952,7 @@ export interface GetEventDetailResponse {
     event: Event
     season: SeasonSummary
     photoIds: number[]
+    media: MediaRef[]
     appearances: AppearanceDetail[]
 }
 
@@ -1017,6 +1018,7 @@ export interface SetEventPhotosRequest {
 export interface SetEventPhotosResponse {
     eventId: number
     photoIds: number[]
+    media: MediaRef[]
 }
 
 export interface CreateRecapLinkRequest {
@@ -1048,6 +1050,18 @@ export interface GetRecapRequest {
 
 export interface GetRecapResponse {
     recap: PublishedRecap
+}
+
+export interface GetRecapVideoPlaybackRequest {
+    token: string
+    index: number
+}
+
+export interface GetRecapVideoPlaybackResponse {
+    status: string
+    playbackUrl: string
+    mimeType: string
+    expiresAt: string
 }
 
 export interface GetFamilyPageSettingsRequest {
@@ -2424,6 +2438,7 @@ export interface AppearanceView {
     appearance: Appearance
     results: Result[]
     photoIds: number[]
+    media: MediaRef[]
 }
 
 export interface ResultInput {
@@ -2449,6 +2464,7 @@ export interface AppearanceDetail {
     appearance: Appearance
     results: Result[]
     photoIds: number[]
+    media: MediaRef[]
     entry: Entry
     event: EventSummary
 }
@@ -2465,6 +2481,8 @@ export interface RecapInput {
     place: string
     snapshotLabel: string
     routines: RecapRoutineInput[]
+    mediaIds: number[]
+    previewMediaId: number
 }
 
 export interface RecapLinkView {
@@ -2484,6 +2502,7 @@ export interface PublishedRecap {
     place: string
     snapshotLabel: string
     routines: PublishedRoutine[]
+    media: RecapMedia[]
 }
 
 export interface FamilyPageSettings {
@@ -3202,6 +3221,12 @@ export interface Result {
     createdAt: string
 }
 
+export interface MediaRef {
+    id: number
+    mediaKind: MediaKind
+    status: number
+}
+
 export interface EventSummary {
     id: number
     name: string
@@ -3377,12 +3402,14 @@ export interface RecapPerformanceInput {
     when: string
     matchup: string
     results: PublishedResult[]
+    mediaIds: number[]
 }
 
 export interface PublishedPerformance {
     when: string
     matchup: string
     results: PublishedResult[]
+    media: RecapMedia[]
 }
 
 export interface BookInterviewChange {
@@ -3413,6 +3440,12 @@ export interface PublishedResult {
     kind: string
     text: string
     detail: string
+}
+
+export interface RecapMedia {
+    kind: string
+    url: string
+    status: string
 }
 
 export interface ResponseTimingStats {
@@ -3811,6 +3844,10 @@ export async function RevokeRecapLink(data: RevokeRecapLinkRequest): Promise<rpc
 
 export async function GetRecap(data: GetRecapRequest): Promise<rpc.Response<GetRecapResponse>> {
     return await rpc.call<GetRecapResponse>('GetRecap', JSON.stringify(data));
+}
+
+export async function GetRecapVideoPlayback(data: GetRecapVideoPlaybackRequest): Promise<rpc.Response<GetRecapVideoPlaybackResponse>> {
+    return await rpc.call<GetRecapVideoPlaybackResponse>('GetRecapVideoPlayback', JSON.stringify(data));
 }
 
 export async function GetFamilyPageSettings(data: GetFamilyPageSettingsRequest): Promise<rpc.Response<FamilyPageSettingsResponse>> {
