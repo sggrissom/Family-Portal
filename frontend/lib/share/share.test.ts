@@ -188,6 +188,7 @@ describe("competition share", () => {
         result(21, "placement", "", { rank: 1, outOf: 14 }),
       ],
       photoIds: [],
+      media: [],
       entry: solo,
       event: summary,
     },
@@ -198,6 +199,7 @@ describe("competition share", () => {
         result(23, "award", "Judges' Choice", { category: "Technique", personId: 5 }),
       ],
       photoIds: [],
+      media: [],
       entry: group,
       event: summary,
     },
@@ -213,7 +215,12 @@ describe("competition share", () => {
     appearances: details,
     people: [person(5, "Clara", ""), person(6, "Ada", "")],
   });
-  const options = { omitted: new Set<number>(), showsNames: false, isSnapshot: false };
+  const options = {
+    omitted: new Set<number>(),
+    showsNames: false,
+    isSnapshot: false,
+    unpicked: new Set<number>(),
+  };
   const build = (overrides: Partial<typeof options> = {}) =>
     buildCompetitionShare(input(), { ...options, ...overrides }, "Nov 21, 2026");
 
@@ -296,9 +303,51 @@ describe("competition share", () => {
           { kind: "adjudication", text: "High Gold", detail: "" },
           { kind: "award", text: "Judges' Choice", detail: `Technique · ${copy.share.individual}` },
         ],
+        mediaIds: [],
       },
     ]);
     expect(JSON.stringify(sent)).not.toContain("Clara");
+  });
+
+  const media = (id: number, mediaKind: number, status = 0): server.MediaRef => ({
+    id,
+    mediaKind,
+    status,
+  });
+  const withMedia = () => {
+    const details = appearances();
+    details[0].media = [
+      media(31, server.MediaPhoto),
+      media(32, server.MediaVideo),
+      media(33, server.MediaPhoto, 1),
+      media(34, server.MediaPhoto, 2),
+    ];
+    details[0].photoIds = [31, 32, 33, 34];
+    return details;
+  };
+
+  it("ticks every photo on each included performance by default", () => {
+    const share = buildCompetitionShare(input(withMedia()), options, "Nov 21, 2026");
+    expect(share.routines[0].performances[0].media).toEqual([
+      { id: 31, kind: "photo", included: true },
+      { id: 33, kind: "photo", included: true },
+    ]);
+    expect(share.routines[1].performances[0].media).toEqual([]);
+    const sent = recapLinkInput(share, withMedia());
+    expect(sent.routines.map(r => r.performances[0].mediaIds)).toEqual([[31, 33], []]);
+  });
+
+  it("keeps an unticked photo listed but leaves it out of the link", () => {
+    const share = buildCompetitionShare(
+      input(withMedia()),
+      { ...options, unpicked: new Set([31]) },
+      "Nov 21, 2026"
+    );
+    expect(share.routines[0].performances[0].media).toEqual([
+      { id: 31, kind: "photo", included: false },
+      { id: 33, kind: "photo", included: true },
+    ]);
+    expect(recapLinkInput(share, withMedia()).routines[0].performances[0].mediaIds).toEqual([33]);
   });
 });
 

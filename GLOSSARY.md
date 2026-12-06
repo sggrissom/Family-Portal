@@ -55,3 +55,27 @@ _Avoid_: Cache, metadata
 **Snapshot**:
 A whole-site database copy taken for disaster recovery. It is not a family archive.
 _Avoid_: Backup bundle, export
+
+### Activities
+
+**Event**:
+A competition or show a person's activity takes part in.
+_Avoid_: Competition (for the general case), meet
+
+**Routine**:
+One dance entered in a season, danced by one or more dancers. Code calls it an entry.
+_Avoid_: Entry (in anything people read), number, piece
+
+**Performance**:
+One time a routine is danced at an event, with its results and media. Code calls it an appearance.
+_Avoid_: Appearance (in anything people read), run, heat
+
+### Sharing
+
+**Recap**:
+A summary of how a family's routines did at one event, for people outside the family.
+_Avoid_: Report, results sheet
+
+**Recap link**:
+An account-free, read-only URL to a recap as the sender approved it. Later edits to the event leave its text as it was, and turning it off ends it for good.
+_Avoid_: Share link, public link

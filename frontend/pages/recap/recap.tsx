@@ -1,4 +1,5 @@
 import * as preact from "preact";
+import * as vlens from "vlens";
 import * as rpc from "vlens/rpc";
 import * as server from "../../server";
 import { Header, Footer } from "../../layout";
@@ -26,17 +27,58 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
   return [null, err || "Couldn't load these results"];
 }
 
+type Viewer = { url: string };
+
+const useViewer = vlens.declareHook((): Viewer => ({ url: "" }));
+
+function openPhoto(viewer: Viewer, url: string) {
+  viewer.url = url;
+  vlens.scheduleRedraw();
+}
+
+function closePhoto(viewer: Viewer) {
+  viewer.url = "";
+  vlens.scheduleRedraw();
+}
+
+function onViewerKey(viewer: Viewer, event: KeyboardEvent) {
+  if (event.key === "Escape") closePhoto(viewer);
+}
+
 export function view(route: string, prefix: string, data: Data): preact.ComponentChild {
+  const viewer = useViewer();
   return (
     <div>
       <Header isHome={false} />
       <main id="app" className="recap-container">
-        {data.recap ? <Recap recap={data.recap} /> : <Unavailable />}
+        {data.recap ? <Recap recap={data.recap} viewer={viewer} /> : <Unavailable />}
       </main>
       <Footer />
+      {viewer.url && <PhotoViewer viewer={viewer} />}
     </div>
   );
 }
+
+const PhotoViewer = ({ viewer }: { viewer: Viewer }) => (
+  <div
+    className="recap-viewer"
+    role="dialog"
+    aria-modal="true"
+    aria-label={copy.share.recapPage.photo}
+    onClick={vlens.cachePartial(closePhoto, viewer)}
+    onKeyDown={vlens.cachePartial(onViewerKey, viewer)}
+  >
+    <img src={viewer.url} alt={copy.share.recapPage.photo} />
+    <button
+      type="button"
+      className="recap-viewer-close"
+      autoFocus
+      onClick={vlens.cachePartial(closePhoto, viewer)}
+    >
+      {copy.share.recapPage.close}
+    </button>
+  </div>
+);
 
 const Unavailable = () => (
   <article className="recap-page">
@@ -45,7 +87,7 @@ const Unavailable = () => (
   </article>
 );
 
-const Recap = ({ recap }: { recap: server.PublishedRecap }) => (
+const Recap = ({ recap, viewer }: { recap: server.PublishedRecap; viewer: Viewer }) => (
   <article className="recap-page">
     <header>
       <h1>{recap.eventName}</h1>
@@ -65,7 +107,7 @@ const Recap = ({ recap }: { recap: server.PublishedRecap }) => (
           </p>
         ))}
         {routine.performances.map((performance, j) => (
-          <Performance key={j} performance={performance} />
+          <Performance key={j} performance={performance} viewer={viewer} />
         ))}
       </section>
     ))}
@@ -73,7 +115,13 @@ const Recap = ({ recap }: { recap: server.PublishedRecap }) => (
   </article>
 );
 
-const Performance = ({ performance }: { performance: server.PublishedPerformance }) => {
+const Performance = ({
+  performance,
+  viewer,
+}: {
+  performance: server.PublishedPerformance;
+  viewer: Viewer;
+}) => {
   const heading = [performance.when, performance.matchup].filter(Boolean).join(" · ");
   const empty = performance.results.length === 0 && !performance.matchup;
   return (
@@ -88,6 +136,27 @@ const Performance = ({ performance }: { performance: server.PublishedPerformance
           </li>
         ))}
       </ul>
+      <PhotoRow media={performance.media ?? []} viewer={viewer} />
+    </div>
+  );
+};
+
+const PhotoRow = ({ media, viewer }: { media: server.RecapMedia[]; viewer: Viewer }) => {
+  const photos = media.filter(item => item.kind === "photo");
+  if (photos.length === 0) return null;
+  return (
+    <div className="recap-photos">
+      {photos.map((photo, n) => (
+        <button
+          key={photo.url}
+          type="button"
+          className="recap-photo"
+          aria-label={copy.share.recapPage.openPhoto(n + 1)}
+          onClick={vlens.cachePartial(openPhoto, viewer, photo.url)}
+        >
+          <img src={photo.url} alt="" loading="lazy" />
+        </button>
+      ))}
     </div>
   );
 };

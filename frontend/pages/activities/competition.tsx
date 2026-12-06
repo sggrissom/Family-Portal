@@ -405,7 +405,12 @@ const CompetitionShareDialog = ({
   const input = shareInput(data, state);
   const recap = buildCompetitionShare(
     input,
-    { omitted: share.omitted, showsNames: share.showsNames, isSnapshot: share.isSnapshot },
+    {
+      omitted: share.omitted,
+      showsNames: share.showsNames,
+      isSnapshot: share.isSnapshot,
+      unpicked: share.links.unpicked,
+    },
     formatDate(`${localDateString(new Date())}T00:00:00Z`)
   );
   const enabled = recap.routines.length > 0;

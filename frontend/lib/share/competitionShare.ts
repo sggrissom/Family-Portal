@@ -3,6 +3,7 @@ import { formatDate, formatDateRange, isRealDate, toDateInputValue } from "../da
 import { hasMatchup, matchupParts, runSummary } from "../matchups";
 import { eventStatus, resultText, sortResults } from "../activityResults";
 import { copy } from "../copy";
+import { Status } from "../photoStatus";
 
 export type EntryCard = {
   entry: server.Entry;
@@ -63,11 +64,21 @@ export interface RecapResult {
   detail: string | null;
 }
 
+export type RecapMediaKind = "photo";
+
+/** A photo or video a recap link can carry; the sender can untick it. */
+export interface RecapMediaChoice {
+  id: number;
+  kind: RecapMediaKind;
+  included: boolean;
+}
+
 export interface RecapPerformance {
   id: number;
   when: string | null;
   matchup: string | null;
   results: RecapResult[];
+  media: RecapMediaChoice[];
 }
 
 export interface RecapRoutine {
@@ -91,6 +102,8 @@ export interface CompetitionShareOptions {
   omitted: Set<number>;
   showsNames: boolean;
   isSnapshot: boolean;
+  /** Media ids the sender unticked; everything else is included. */
+  unpicked: Set<number>;
 }
 
 export interface CompetitionShareInput {
@@ -121,6 +134,15 @@ export function looksUnfinished(
   return appearances.some(
     detail => (detail.results ?? []).length === 0 && !hasMatchup(detail.appearance)
   );
+}
+
+function recapMediaChoices(
+  detail: server.AppearanceDetail,
+  unpicked: Set<number>
+): RecapMediaChoice[] {
+  return (detail.media ?? [])
+    .filter(item => item.mediaKind === server.MediaPhoto && item.status !== Status.Failed)
+    .map(item => ({ id: item.id, kind: "photo", included: !unpicked.has(item.id) }));
 }
 
 export function buildCompetitionShare(
@@ -160,6 +182,7 @@ export function buildCompetitionShare(
               const detailText = [result.category, who].filter(Boolean).join(" · ");
               return { kind: result.kind, text: resultText(result), detail: detailText || null };
             }),
+            media: recapMediaChoices(detail, options.unpicked),
           };
         }),
       };
@@ -231,6 +254,7 @@ export function recapLinkInput(
           text: result.text,
           detail: result.detail ?? "",
         })),
+        mediaIds: performance.media.filter(item => item.included).map(item => item.id),
       })),
     })),
   };

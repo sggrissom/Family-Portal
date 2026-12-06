@@ -376,7 +376,12 @@ func serveFamilyPagePhoto(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	servePhotoVariant(w, r, image, size)
+}
 
+// servePhotoVariant serves a re-encoded copy in the best format the client
+// takes, never the original, so no camera metadata leaves with it.
+func servePhotoVariant(w http.ResponseWriter, r *http.Request, image Image, size ImageSize) {
 	for _, format := range []string{GetOptimalImageFormat(r.Header.Get("Accept")), "jpeg"} {
 		path := photoVariantPath(image.FilePath, size.Name, format)
 		if _, err := os.Stat(path); err == nil {

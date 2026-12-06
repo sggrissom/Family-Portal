@@ -57,8 +57,21 @@ type AppearanceDetail struct {
 	Appearance Appearance   `json:"appearance"`
 	Results    []Result     `json:"results"`
 	PhotoIds   []int        `json:"photoIds"`
+	Media      []MediaRef   `json:"media"`
 	Entry      Entry        `json:"entry"`
 	Event      EventSummary `json:"event"`
+}
+
+func appearanceDetail(tx *vbolt.Tx, user User, appearance Appearance, entry Entry, event EventSummary) AppearanceDetail {
+	view := appearanceView(tx, user, appearance)
+	return AppearanceDetail{
+		Appearance: view.Appearance,
+		Results:    view.Results,
+		PhotoIds:   view.PhotoIds,
+		Media:      view.Media,
+		Entry:      entry,
+		Event:      event,
+	}
 }
 
 func appearanceOrder(a, b AppearanceDetail) bool {
@@ -184,13 +197,7 @@ func GetEventDetail(ctx *vbeam.Context, req GetEventDetailRequest) (resp GetEven
 	entries := entryCache{}
 	resp.Appearances = []AppearanceDetail{}
 	for _, appearance := range GetEventAppearances(ctx.Tx, event.Id) {
-		resp.Appearances = append(resp.Appearances, AppearanceDetail{
-			Appearance: appearance,
-			Results:    sortResults(GetAppearanceResults(ctx.Tx, appearance.Id)),
-			PhotoIds:   visiblePhotoIds(ctx.Tx, user, GetAppearancePhotoIds(ctx.Tx, appearance.Id)),
-			Entry:      entries.get(ctx.Tx, appearance.EntryId),
-			Event:      summary,
-		})
+		resp.Appearances = append(resp.Appearances, appearanceDetail(ctx.Tx, user, appearance, entries.get(ctx.Tx, appearance.EntryId), summary))
 	}
 	sort.Slice(resp.Appearances, func(i, j int) bool {
 		return appearanceOrder(resp.Appearances[i], resp.Appearances[j])
@@ -226,13 +233,7 @@ func GetEntryHistory(ctx *vbeam.Context, req GetEntryHistoryRequest) (resp GetEn
 	events := eventCache{}
 	resp.Appearances = []AppearanceDetail{}
 	for _, appearance := range GetEntryAppearances(ctx.Tx, entry.Id) {
-		resp.Appearances = append(resp.Appearances, AppearanceDetail{
-			Appearance: appearance,
-			Results:    sortResults(GetAppearanceResults(ctx.Tx, appearance.Id)),
-			PhotoIds:   visiblePhotoIds(ctx.Tx, user, GetAppearancePhotoIds(ctx.Tx, appearance.Id)),
-			Entry:      entry,
-			Event:      events.get(ctx.Tx, appearance.EventId),
-		})
+		resp.Appearances = append(resp.Appearances, appearanceDetail(ctx.Tx, user, appearance, entry, events.get(ctx.Tx, appearance.EventId)))
 	}
 	sort.Slice(resp.Appearances, func(i, j int) bool {
 		return appearanceOrder(resp.Appearances[i], resp.Appearances[j])
@@ -292,13 +293,7 @@ func GetPersonSeason(ctx *vbeam.Context, req GetPersonSeasonRequest) (resp GetPe
 			resp.Seasons = append(resp.Seasons, seasonSummary(ctx.Tx, GetSeasonById(ctx.Tx, entry.SeasonId)))
 		}
 		for _, appearance := range GetEntryAppearances(ctx.Tx, entry.Id) {
-			resp.Appearances = append(resp.Appearances, AppearanceDetail{
-				Appearance: appearance,
-				Results:    sortResults(GetAppearanceResults(ctx.Tx, appearance.Id)),
-				PhotoIds:   visiblePhotoIds(ctx.Tx, user, GetAppearancePhotoIds(ctx.Tx, appearance.Id)),
-				Entry:      entry,
-				Event:      events.get(ctx.Tx, appearance.EventId),
-			})
+			resp.Appearances = append(resp.Appearances, appearanceDetail(ctx.Tx, user, appearance, entry, events.get(ctx.Tx, appearance.EventId)))
 		}
 	}
 
@@ -481,13 +476,7 @@ func timelineAppearances(tx *vbolt.Tx, user User, people []Person, inWindow func
 				}
 				byAppearance[appearance.Id] = len(result)
 				result = append(result, TimelineAppearance{
-					Detail: AppearanceDetail{
-						Appearance: appearance,
-						Results:    sortResults(GetAppearanceResults(tx, appearance.Id)),
-						PhotoIds:   visiblePhotoIds(tx, user, GetAppearancePhotoIds(tx, appearance.Id)),
-						Entry:      entry,
-						Event:      event,
-					},
+					Detail:    appearanceDetail(tx, user, appearance, entry, event),
 					PersonIds: []int{person.Id},
 				})
 			}

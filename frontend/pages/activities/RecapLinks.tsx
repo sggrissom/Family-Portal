@@ -21,6 +21,8 @@ export type RecapLinksState = {
   copied: boolean;
   error: string;
   busyId: number;
+  /** Media ids the sender unticked for the next link. */
+  unpicked: Set<number>;
 };
 
 export function newRecapLinks(): RecapLinksState {
@@ -35,6 +37,7 @@ export function newRecapLinks(): RecapLinksState {
     copied: false,
     error: "",
     busyId: 0,
+    unpicked: new Set(),
   };
 }
 
@@ -47,6 +50,7 @@ export async function openRecapLinks(state: RecapLinksState, eventId: number) {
   state.copied = false;
   state.error = "";
   state.loadError = "";
+  state.unpicked = new Set();
   const [resp, err] = await server.ListRecapLinks({ eventId });
   if (state.eventId !== eventId) return;
   if (err || !resp) state.loadError = text.loadFailed;
@@ -120,6 +124,12 @@ async function onRevoke(state: RecapLinksState, id: number) {
   vlens.scheduleRedraw();
 }
 
+function onToggleMedia(state: RecapLinksState, id: number) {
+  if (state.unpicked.has(id)) state.unpicked.delete(id);
+  else state.unpicked.add(id);
+  vlens.scheduleRedraw();
+}
+
 function selectAll(event: FocusEvent) {
   (event.target as HTMLInputElement).select();
 }
@@ -145,7 +155,12 @@ export const RecapLinks = ({
   labels: ActivityLabels;
 }) => {
   const count = recap.routines.length;
-  const included = `${count} ${(count === 1 ? labels.entry : labels.entryPlural).toLowerCase()}`;
+  const photos = recap.routines
+    .flatMap(routine => routine.performances)
+    .flatMap(performance => performance.media)
+    .filter(item => item.included).length;
+  const routines = `${count} ${(count === 1 ? labels.entry : labels.entryPlural).toLowerCase()}`;
+  const included = photos ? `${routines} and ${text.photoCount(photos)}` : routines;
   const showsNames = recap.routines.some(routine => routine.roster);
 
   return (
@@ -197,6 +212,10 @@ export const RecapLinks = ({
           </div>
         </div>
       ) : (
+        <RecapMediaPicker state={state} recap={recap} />
+      )}
+
+      {!state.created && !state.confirming && (
         <div className="recap-link-row">
           <label className="recap-link-expiry">
             <span>{text.lasts}</span>
@@ -241,6 +260,48 @@ export const RecapLinks = ({
         </div>
       )}
     </section>
+  );
+};
+
+const RecapMediaPicker = ({
+  state,
+  recap,
+}: {
+  state: RecapLinksState;
+  recap: CompetitionShare;
+}) => {
+  const groups = recap.routines.flatMap(routine =>
+    routine.performances
+      .filter(performance => performance.media.length > 0)
+      .map(performance => ({
+        where: [routine.name, performance.when, performance.matchup].filter(Boolean).join(" · "),
+        media: performance.media,
+      }))
+  );
+  if (groups.length === 0) return null;
+  return (
+    <div className="recap-link-media">
+      <h4>{text.mediaTitle}</h4>
+      <p className="share-dialog-note">{text.mediaNote}</p>
+      {groups.map((group, i) => (
+        <fieldset key={i} className="recap-link-media-group">
+          <legend>{group.where}</legend>
+          <div className="recap-link-media-row">
+            {group.media.map((item, n) => (
+              <label key={item.id} className="recap-link-media-item">
+                <input
+                  type="checkbox"
+                  checked={item.included}
+                  aria-label={text.photoLabel(n + 1, group.where)}
+                  onChange={vlens.cachePartial(onToggleMedia, state, item.id)}
+                />
+                <img src={`/api/photo/${item.id}/thumb`} alt="" loading="lazy" />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ))}
+    </div>
   );
 };
 

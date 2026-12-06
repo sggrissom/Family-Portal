@@ -2424,6 +2424,7 @@ export interface AppearanceView {
     appearance: Appearance
     results: Result[]
     photoIds: number[]
+    media: MediaRef[]
 }
 
 export interface ResultInput {
@@ -2449,6 +2450,7 @@ export interface AppearanceDetail {
     appearance: Appearance
     results: Result[]
     photoIds: number[]
+    media: MediaRef[]
     entry: Entry
     event: EventSummary
 }
@@ -3202,6 +3204,12 @@ export interface Result {
     createdAt: string
 }
 
+export interface MediaRef {
+    id: number
+    mediaKind: MediaKind
+    status: number
+}
+
 export interface EventSummary {
     id: number
     name: string
@@ -3377,12 +3385,14 @@ export interface RecapPerformanceInput {
     when: string
     matchup: string
     results: PublishedResult[]
+    mediaIds: number[]
 }
 
 export interface PublishedPerformance {
     when: string
     matchup: string
     results: PublishedResult[]
+    media: RecapMedia[]
 }
 
 export interface BookInterviewChange {
@@ -3413,6 +3423,11 @@ export interface PublishedResult {
     kind: string
     text: string
     detail: string
+}
+
+export interface RecapMedia {
+    kind: string
+    url: string
 }
 
 export interface ResponseTimingStats {
