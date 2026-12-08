@@ -41,28 +41,41 @@ type RecapMediaPick struct {
 	ImageId      int
 }
 
+// PublishedRecap is the structure of the event as the server read it from
+// the records when the link was created; the page writes all display text
+// (ADR 0004). Days are UTC midnight; a zero day is no date.
 type PublishedRecap struct {
-	EventName     string             `json:"eventName"`
-	Subtitle      string             `json:"subtitle"`
-	Place         string             `json:"place"`
-	SnapshotLabel string             `json:"snapshotLabel"`
-	Routines      []PublishedRoutine `json:"routines"`
+	EventName  string             `json:"eventName"`
+	SeasonName string             `json:"seasonName"`
+	StartDay   time.Time          `json:"startDay"`
+	EndDay     time.Time          `json:"endDay"`
+	Location   string             `json:"location"`
+	Host       string             `json:"host"`
+	IsSnapshot bool               `json:"isSnapshot"`
+	Routines   []PublishedRoutine `json:"routines"`
 	// Media is the event's own picks, filled on each read and never stored.
 	Media []RecapMedia `json:"media"`
 }
 
 type PublishedRoutine struct {
-	Name         string                 `json:"name"`
-	Descriptors  string                 `json:"descriptors"`
-	Roster       string                 `json:"roster"`
-	Summary      string                 `json:"summary"`
+	Name     string `json:"name"`
+	Format   string `json:"format"`
+	Style    string `json:"style"`
+	Division string `json:"division"`
+	Level    string `json:"level"`
+	// Dancers is empty when the sender hid names.
+	Dancers      []string               `json:"dancers"`
 	Performances []PublishedPerformance `json:"performances"`
 }
 
 type PublishedPerformance struct {
-	When    string            `json:"when"`
-	Matchup string            `json:"matchup"`
-	Results []PublishedResult `json:"results"`
+	Day          time.Time         `json:"day"`
+	Round        string            `json:"round"`
+	Opponent     string            `json:"opponent"`
+	Outcome      string            `json:"outcome"`
+	ScoreFor     *int              `json:"scoreFor,omitempty"`
+	ScoreAgainst *int              `json:"scoreAgainst,omitempty"`
+	Results      []PublishedResult `json:"results"`
 	// Media is filled from the link's picks on each read and never stored.
 	Media []RecapMedia `json:"media"`
 }
@@ -85,41 +98,93 @@ type RecapMedia struct {
 	Status string `json:"status,omitempty"`
 }
 
+// A PublishedResult with Individual set belonged to one dancer; DancerName
+// is set only when the sender showed names.
 type PublishedResult struct {
-	Kind   string `json:"kind"`
-	Text   string `json:"text"`
-	Detail string `json:"detail"`
+	Kind       string   `json:"kind"`
+	Label      string   `json:"label"`
+	Rank       *int     `json:"rank,omitempty"`
+	OutOf      *int     `json:"outOf,omitempty"`
+	Category   string   `json:"category"`
+	Score      *float64 `json:"score,omitempty"`
+	DancerName string   `json:"dancerName"`
+	Individual bool     `json:"individual"`
 }
 
+// Version 1 of each snapshot type held composed text. It still decodes, as
+// the event name, routine names and result labels (ADR 0004).
 func PackPublishedResult(self *PublishedResult, buf *vpack.Buffer) {
-	vpack.Version(1, buf)
+	if vpack.Version(2, buf) < 2 {
+		var detail string
+		vpack.String(&self.Kind, buf)
+		vpack.String(&self.Label, buf)
+		vpack.String(&detail, buf)
+		return
+	}
 	vpack.String(&self.Kind, buf)
-	vpack.String(&self.Text, buf)
-	vpack.String(&self.Detail, buf)
+	vpack.String(&self.Label, buf)
+	packOptionalInt(&self.Rank, buf)
+	packOptionalInt(&self.OutOf, buf)
+	vpack.String(&self.Category, buf)
+	packOptionalFloat64(&self.Score, buf)
+	vpack.String(&self.DancerName, buf)
+	vpack.Bool(&self.Individual, buf)
 }
 
 func PackPublishedPerformance(self *PublishedPerformance, buf *vpack.Buffer) {
-	vpack.Version(1, buf)
-	vpack.String(&self.When, buf)
-	vpack.String(&self.Matchup, buf)
+	if vpack.Version(2, buf) < 2 {
+		var when, matchup string
+		vpack.String(&when, buf)
+		vpack.String(&matchup, buf)
+		vpack.Slice(&self.Results, PackPublishedResult, buf)
+		return
+	}
+	vpack.Time(&self.Day, buf)
+	vpack.String(&self.Round, buf)
+	vpack.String(&self.Opponent, buf)
+	vpack.String(&self.Outcome, buf)
+	packOptionalInt(&self.ScoreFor, buf)
+	packOptionalInt(&self.ScoreAgainst, buf)
 	vpack.Slice(&self.Results, PackPublishedResult, buf)
 }
 
 func PackPublishedRoutine(self *PublishedRoutine, buf *vpack.Buffer) {
-	vpack.Version(1, buf)
+	if vpack.Version(2, buf) < 2 {
+		var descriptors, roster, summary string
+		vpack.String(&self.Name, buf)
+		vpack.String(&descriptors, buf)
+		vpack.String(&roster, buf)
+		vpack.String(&summary, buf)
+		vpack.Slice(&self.Performances, PackPublishedPerformance, buf)
+		return
+	}
 	vpack.String(&self.Name, buf)
-	vpack.String(&self.Descriptors, buf)
-	vpack.String(&self.Roster, buf)
-	vpack.String(&self.Summary, buf)
+	vpack.String(&self.Format, buf)
+	vpack.String(&self.Style, buf)
+	vpack.String(&self.Division, buf)
+	vpack.String(&self.Level, buf)
+	vpack.Slice(&self.Dancers, vpack.String, buf)
 	vpack.Slice(&self.Performances, PackPublishedPerformance, buf)
 }
 
 func PackPublishedRecap(self *PublishedRecap, buf *vpack.Buffer) {
-	vpack.Version(1, buf)
+	if vpack.Version(2, buf) < 2 {
+		var subtitle, place, snapshotLabel string
+		vpack.String(&self.EventName, buf)
+		vpack.String(&subtitle, buf)
+		vpack.String(&place, buf)
+		vpack.String(&snapshotLabel, buf)
+		vpack.Slice(&self.Routines, PackPublishedRoutine, buf)
+		self.IsSnapshot = snapshotLabel != ""
+		return
+	}
 	vpack.String(&self.EventName, buf)
-	vpack.String(&self.Subtitle, buf)
-	vpack.String(&self.Place, buf)
-	vpack.String(&self.SnapshotLabel, buf)
+	vpack.String(&self.SeasonName, buf)
+	vpack.Time(&self.StartDay, buf)
+	vpack.Time(&self.EndDay, buf)
+	vpack.String(&self.Location, buf)
+	vpack.String(&self.Host, buf)
+	vpack.Bool(&self.IsSnapshot, buf)
 	vpack.Slice(&self.Routines, PackPublishedRoutine, buf)
 }
 
@@ -163,7 +228,6 @@ const (
 	maxRecapLinksPerEvent = 20
 	maxRecapExpiryDays    = 365
 	maxRecapRoutines      = 200
-	maxRecapTextLength    = 300
 )
 
 var (
@@ -233,17 +297,14 @@ func deleteEventRecapLinksTx(tx *vbolt.Tx, eventId int) {
 	}
 }
 
-// RecapInput is the preview the sender approved. Entry and appearance ids, and
-// each appearance's revision, let the server check that every included result
-// belongs to this event and was current when the sender saw it; none of them
-// are stored with the snapshot.
+// RecapInput is the sender's choices; the server reads everything else from
+// the records. Each performance's revision is the one the sender saw, so a
+// result changed since then is refused rather than published unseen.
 type RecapInput struct {
-	EventName     string              `json:"eventName"`
-	Subtitle      string              `json:"subtitle"`
-	Place         string              `json:"place"`
-	SnapshotLabel string              `json:"snapshotLabel"`
-	Routines      []RecapRoutineInput `json:"routines"`
-	MediaIds      []int               `json:"mediaIds"`
+	ShowsNames bool                `json:"showsNames"`
+	IsSnapshot bool                `json:"isSnapshot"`
+	Routines   []RecapRoutineInput `json:"routines"`
+	MediaIds   []int               `json:"mediaIds"`
 	// PreviewMediaId is one of the picked photos or ready videos, or 0 for no
 	// preview picture.
 	PreviewMediaId int `json:"previewMediaId"`
@@ -251,20 +312,13 @@ type RecapInput struct {
 
 type RecapRoutineInput struct {
 	EntryId      int                     `json:"entryId"`
-	Name         string                  `json:"name"`
-	Descriptors  string                  `json:"descriptors"`
-	Roster       string                  `json:"roster"`
-	Summary      string                  `json:"summary"`
 	Performances []RecapPerformanceInput `json:"performances"`
 }
 
 type RecapPerformanceInput struct {
-	AppearanceId int               `json:"appearanceId"`
-	Revision     int               `json:"revision"`
-	When         string            `json:"when"`
-	Matchup      string            `json:"matchup"`
-	Results      []PublishedResult `json:"results"`
-	MediaIds     []int             `json:"mediaIds"`
+	AppearanceId int   `json:"appearanceId"`
+	Revision     int   `json:"revision"`
+	MediaIds     []int `json:"mediaIds"`
 }
 
 type CreateRecapLinkRequest struct {
@@ -281,7 +335,7 @@ type RecapLinkView struct {
 	CreatedByName string     `json:"createdByName"`
 	CanRevoke     bool       `json:"canRevoke"`
 	RoutineCount  int        `json:"routineCount"`
-	SnapshotLabel string     `json:"snapshotLabel"`
+	IsSnapshot    bool       `json:"isSnapshot"`
 }
 
 type CreateRecapLinkResponse struct {
@@ -308,7 +362,8 @@ type GetRecapRequest struct {
 }
 
 type GetRecapResponse struct {
-	Recap PublishedRecap `json:"recap"`
+	Recap     PublishedRecap `json:"recap"`
+	CreatedAt time.Time      `json:"createdAt"`
 }
 
 // Index is the video's place in the recap, as in its /media/<index> address.

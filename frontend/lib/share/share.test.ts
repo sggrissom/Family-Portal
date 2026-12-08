@@ -283,32 +283,28 @@ describe("competition share", () => {
     expect(text).toContain("• 1st of 14");
   });
 
-  it("sends a recap link exactly what the preview holds, with each performance's revision", () => {
+  it("sends a recap link only the sender's choices and ids, with each performance's revision", () => {
     const details = appearances();
     details[1].appearance.revision = 4;
-    const share = buildCompetitionShare(
-      input(details),
-      { ...options, omitted: new Set([2]) },
-      "Nov 21, 2026"
-    );
-    const sent = recapLinkInput(share, details);
-    expect(sent.routines.map(r => r.entryId)).toEqual([1]);
-    expect(sent.routines[0].roster).toBe("");
-    expect(sent.snapshotLabel).toBe("");
-    expect(sent.routines[0].performances).toEqual([
-      {
-        appearanceId: 10,
-        revision: 4,
-        when: "",
-        matchup: "",
-        results: [
-          { kind: "adjudication", text: "High Gold", detail: "" },
-          { kind: "award", text: "Judges' Choice", detail: `Technique · ${copy.share.individual}` },
-        ],
-        mediaIds: [],
-      },
-    ]);
-    expect(JSON.stringify(sent)).not.toContain("Clara");
+    const choose = (overrides: Partial<CompetitionShareOptions>) =>
+      recapLinkInput(
+        buildCompetitionShare(
+          input(details),
+          { ...options, omitted: new Set([2]), ...overrides },
+          "Nov 21, 2026"
+        ),
+        details
+      );
+    expect(choose({})).toEqual({
+      showsNames: false,
+      isSnapshot: false,
+      routines: [{ entryId: 1, performances: [{ appearanceId: 10, revision: 4, mediaIds: [] }] }],
+      mediaIds: [],
+      previewMediaId: 0,
+    });
+    const shown = choose({ showsNames: true, isSnapshot: true });
+    expect([shown.showsNames, shown.isSnapshot]).toEqual([true, true]);
+    expect(JSON.stringify(shown)).not.toContain("Clara");
   });
 
   const media = (id: number, mediaKind: number, status = 0): server.MediaRef => ({
