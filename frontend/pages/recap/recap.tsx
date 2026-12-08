@@ -384,12 +384,7 @@ const VideoList = ({ media, token }: { media: server.RecapMedia[]; token: string
   return (
     <div className="recap-videos">
       {videos.map((video, n) => (
-        <RecapVideo
-          key={video.url}
-          video={video}
-          token={token}
-          label={copy.share.recapPage.video(n + 1)}
-        />
+        <RecapVideo key={video.url} video={video} token={token} number={n + 1} />
       ))}
     </div>
   );
@@ -401,6 +396,7 @@ type VideoState = {
   failed: boolean;
   renewals: number;
   playing: boolean;
+  started: boolean;
   resumeAt: number;
   resumePlaying: boolean;
 };
@@ -414,6 +410,7 @@ const useVideoState = vlens.declareHook(
     failed: false,
     renewals: 0,
     playing: false,
+    started: false,
     resumeAt: 0,
     resumePlaying: false,
   })
@@ -469,26 +466,45 @@ function onLoadedMetadata(state: VideoState, event: Event) {
 
 function onPlayState(state: VideoState, event: Event) {
   state.playing = !(event.currentTarget as HTMLVideoElement).paused;
+  if (state.playing) state.started = true;
+}
+
+function hideBroken(event: Event) {
+  (event.currentTarget as HTMLImageElement).hidden = true;
+}
+
+/** Plays inside the tap itself, which iOS Safari requires, then hands off to native controls. */
+function onPlayTap(state: VideoState, event: Event) {
+  const frame = (event.currentTarget as HTMLElement).parentElement;
+  frame
+    ?.querySelector("video")
+    ?.play()
+    .catch(() => {});
+  state.started = true;
+  vlens.scheduleRedraw();
 }
 
 const RecapVideo = ({
   video,
   token,
-  label,
+  number,
 }: {
   video: server.RecapMedia;
   token: string;
-  label: string;
+  number: number;
 }) => {
   const text = copy.share.recapPage;
+  const label = text.video(number);
   const state = useVideoState(video.url);
   const processing =
     video.status === "processing" || (state.playback !== null && !state.playback.playbackUrl);
   if (processing) {
     return (
       <div className="recap-video recap-video-soon" role="status" aria-label={label}>
-        <strong>{text.videoComingSoon}</strong>
-        <span>{text.videoComingSoonNote}</span>
+        <div className="recap-video-message">
+          <strong>{text.videoComingSoon}</strong>
+          <span>{text.videoComingSoonNote}</span>
+        </div>
       </div>
     );
   }
@@ -496,14 +512,17 @@ const RecapVideo = ({
   if (state.failed) {
     return (
       <div className="recap-video recap-video-soon" role="alert" aria-label={label}>
-        <span>{text.videoUnavailable}</span>
-        <button
-          type="button"
-          className="link-button"
-          onClick={vlens.cachePartial(onTryAgain, state, token, video.index)}
-        >
-          {text.tryAgain}
-        </button>
+        <img src={video.url} alt="" onError={hideBroken} />
+        <div className="recap-video-message">
+          <span>{text.videoUnavailable}</span>
+          <button
+            type="button"
+            className="recap-try-again"
+            onClick={vlens.cachePartial(onTryAgain, state, token, video.index)}
+          >
+            {text.tryAgain}
+          </button>
+        </div>
       </div>
     );
   }
@@ -511,7 +530,8 @@ const RecapVideo = ({
   if (!playback) {
     return (
       <div className="recap-video">
-        <img src={video.url} alt={label} />
+        <img src={video.url} alt={label} onError={hideBroken} />
+        <button type="button" className="recap-play" aria-label={text.playVideo(number)} disabled />
       </div>
     );
   }
@@ -522,7 +542,7 @@ const RecapVideo = ({
         src={uploadUrl(playback.playbackUrl)}
         poster={video.url}
         aria-label={label}
-        controls
+        controls={state.started}
         playsInline
         preload="none"
         onError={vlens.cachePartial(onVideoError, state, token, video.index)}
@@ -530,6 +550,14 @@ const RecapVideo = ({
         onPlay={vlens.cachePartial(onPlayState, state)}
         onPause={vlens.cachePartial(onPlayState, state)}
       />
+      {!state.started && (
+        <button
+          type="button"
+          className="recap-play"
+          aria-label={text.playVideo(number)}
+          onClick={vlens.cachePartial(onPlayTap, state)}
+        />
+      )}
     </div>
   );
 };
