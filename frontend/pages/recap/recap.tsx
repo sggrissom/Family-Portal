@@ -6,9 +6,12 @@ import { Header, Footer } from "../../layout";
 import { copy } from "../../lib/copy";
 import { classifyPlaybackError } from "../../lib/videoPlayback";
 import { uploadUrl } from "../../lib/videoUpload";
+import { formatDate, formatDateRange, isRealDate, toDateInputValue } from "../../lib/dateUtils";
+import { matchupParts, runSummary } from "../../lib/matchups";
+import { resultText } from "../../lib/activityResults";
 import "./recap-styles";
 
-type Data = { recap: server.PublishedRecap | null };
+type Data = { recap: server.PublishedRecap | null; createdAt: string };
 
 /** The server's single answer for an unknown, expired or revoked token (ErrRecapUnavailable). */
 const unavailableError = "This link isn't available";
@@ -22,10 +25,10 @@ export function recapToken(route: string): string {
 
 export async function fetch(route: string, prefix: string): Promise<rpc.Response<Data>> {
   const token = recapToken(route);
-  if (!token) return rpc.ok<Data>({ recap: null });
+  if (!token) return rpc.ok<Data>({ recap: null, createdAt: "" });
   const [resp, err] = await server.GetRecap({ token });
-  if (resp) return rpc.ok<Data>({ recap: resp.recap });
-  if (err === unavailableError) return rpc.ok<Data>({ recap: null });
+  if (resp) return rpc.ok<Data>({ recap: resp.recap, createdAt: resp.createdAt });
+  if (err === unavailableError) return rpc.ok<Data>({ recap: null, createdAt: "" });
   return [null, err || "Couldn't load these results"];
 }
 
@@ -54,7 +57,12 @@ export function view(route: string, prefix: string, data: Data): preact.Componen
       <Header isHome={false} />
       <main id="app" className="recap-container">
         {data.recap ? (
-          <Recap recap={data.recap} token={recapToken(route)} viewer={viewer} />
+          <Recap
+            recap={data.recap}
+            createdAt={data.createdAt}
+            token={recapToken(route)}
+            viewer={viewer}
+          />
         ) : (
           <Unavailable />
         )}
@@ -93,37 +101,80 @@ const Unavailable = () => (
   </article>
 );
 
+function localDay(timestamp: string): string {
+  const date = new Date(timestamp);
+  return isNaN(date.getTime()) ? "" : date.toLocaleDateString();
+}
+
+const joined = (parts: (string | null | undefined)[], separator = " · ") =>
+  parts.filter(Boolean).join(separator);
+
+/** A performance's own day shows when the event spans days or it fell on another day. */
+function showsDay(recap: server.PublishedRecap, performance: server.PublishedPerformance): boolean {
+  if (!isRealDate(performance.day)) return false;
+  const start = toDateInputValue(recap.startDay);
+  const end = toDateInputValue(recap.endDay);
+  const multiDay = end !== "" && end !== start;
+  return multiDay || toDateInputValue(performance.day) !== start;
+}
+
+function resultDetail(result: server.PublishedResult): string {
+  const who = result.dancerName || (result.individual ? copy.share.individual : "");
+  return joined([result.category, who]);
+}
+
 const Recap = ({
   recap,
+  createdAt,
   token,
   viewer,
 }: {
   recap: server.PublishedRecap;
+  createdAt: string;
   token: string;
   viewer: Viewer;
 }) => (
   <article className="recap-page">
     <header>
       <h1>{recap.eventName}</h1>
-      {[recap.subtitle, recap.place].filter(Boolean).map(line => (
-        <p key={line} className="recap-meta">
-          {line}
-        </p>
-      ))}
-      {recap.snapshotLabel && <p className="recap-snapshot">{recap.snapshotLabel}</p>}
+      {[
+        joined([recap.seasonName, formatDateRange(recap.startDay, recap.endDay)]),
+        joined([recap.location, recap.host]),
+      ]
+        .filter(Boolean)
+        .map(line => (
+          <p key={line} className="recap-meta">
+            {line}
+          </p>
+        ))}
+      {recap.isSnapshot && createdAt && (
+        <p className="recap-snapshot">{copy.share.asOf(localDay(createdAt))}</p>
+      )}
     </header>
     <VideoList media={recap.media ?? []} token={token} />
     <PhotoRow media={recap.media ?? []} viewer={viewer} className="recap-event-photos" />
     {recap.routines.map((routine, i) => (
       <section key={i} className="recap-routine">
         <h2>{routine.name}</h2>
-        {[routine.descriptors, routine.roster, routine.summary].filter(Boolean).map(line => (
-          <p key={line} className="recap-meta">
-            {line}
-          </p>
-        ))}
+        {[
+          joined([routine.format, routine.style, routine.division, routine.level]),
+          joined(routine.dancers ?? [], ", "),
+          routine.performances.length > 1 ? runSummary(routine.performances) : "",
+        ]
+          .filter(Boolean)
+          .map(line => (
+            <p key={line} className="recap-meta">
+              {line}
+            </p>
+          ))}
         {routine.performances.map((performance, j) => (
-          <Performance key={j} performance={performance} token={token} viewer={viewer} />
+          <Performance
+            key={j}
+            performance={performance}
+            when={showsDay(recap, performance) ? formatDate(performance.day) : ""}
+            token={token}
+            viewer={viewer}
+          />
         ))}
       </section>
     ))}
@@ -133,26 +184,33 @@ const Recap = ({
 
 const Performance = ({
   performance,
+  when,
   token,
   viewer,
 }: {
   performance: server.PublishedPerformance;
+  when: string;
   token: string;
   viewer: Viewer;
 }) => {
-  const heading = [performance.when, performance.matchup].filter(Boolean).join(" · ");
-  const empty = performance.results.length === 0 && !performance.matchup;
+  const matchup = matchupParts(performance).join(" · ");
+  const heading = joined([when, matchup]);
+  const results = performance.results ?? [];
+  const empty = results.length === 0 && !matchup;
   return (
     <div className="recap-performance">
       {heading && <h3>{heading}</h3>}
       <ul className="recap-results">
         {empty && <li className="recap-detail">{copy.share.recapPage.noResults}</li>}
-        {performance.results.map((result, k) => (
-          <li key={k}>
-            <span className="recap-result">{result.text}</span>
-            {result.detail && <span className="recap-detail"> ({result.detail})</span>}
-          </li>
-        ))}
+        {results.map((result, k) => {
+          const detail = resultDetail(result);
+          return (
+            <li key={k}>
+              <span className="recap-result">{resultText(result)}</span>
+              {detail && <span className="recap-detail"> ({detail})</span>}
+            </li>
+          );
+        })}
       </ul>
       <VideoList media={performance.media ?? []} token={token} />
       <PhotoRow media={performance.media ?? []} viewer={viewer} />
