@@ -2,11 +2,10 @@ import * as preact from "preact";
 import * as vlens from "vlens";
 import * as rpc from "vlens/rpc";
 import * as server from "../../server";
-import { Header, Footer } from "../../layout";
 import { copy } from "../../lib/copy";
 import { classifyPlaybackError } from "../../lib/videoPlayback";
 import { uploadUrl } from "../../lib/videoUpload";
-import { formatDate, formatDateRange, isRealDate, toDateInputValue } from "../../lib/dateUtils";
+import { formatDate, isRealDate, naturalDayRange, toDateInputValue } from "../../lib/dateUtils";
 import { matchupParts, runSummary } from "../../lib/matchups";
 import { resultText } from "../../lib/activityResults";
 import "./recap-styles";
@@ -53,8 +52,7 @@ function onViewerKey(viewer: Viewer, event: KeyboardEvent) {
 export function view(route: string, prefix: string, data: Data): preact.ComponentChild {
   const viewer = useViewer();
   return (
-    <div>
-      <Header isHome={false} />
+    <div className="recap-shell">
       <main id="app" className="recap-container">
         {data.recap ? (
           <Recap
@@ -67,8 +65,8 @@ export function view(route: string, prefix: string, data: Data): preact.Componen
           <Unavailable />
         )}
       </main>
-      <Footer />
-      {viewer.url && <PhotoViewer viewer={viewer} />}
+      <footer className="recap-footer">{copy.share.recapPage.sharedFrom}</footer>
+      {viewer.url !== "" && <PhotoViewer viewer={viewer} />}
     </div>
   );
 }
@@ -95,8 +93,8 @@ const PhotoViewer = ({ viewer }: { viewer: Viewer }) => (
 );
 
 const Unavailable = () => (
-  <article className="recap-page">
-    <h1>{copy.share.recapPage.unavailableTitle}</h1>
+  <article className="recap-page recap-unavailable">
+    <h1 className="recap-title">{copy.share.recapPage.unavailableTitle}</h1>
     <p className="recap-meta">{copy.share.recapPage.unavailable}</p>
   </article>
 );
@@ -135,24 +133,8 @@ const Recap = ({
   viewer: Viewer;
 }) => (
   <article className="recap-page">
-    <header>
-      <h1>{recap.eventName}</h1>
-      {[
-        joined([recap.seasonName, formatDateRange(recap.startDay, recap.endDay)]),
-        joined([recap.location, recap.host]),
-      ]
-        .filter(Boolean)
-        .map(line => (
-          <p key={line} className="recap-meta">
-            {line}
-          </p>
-        ))}
-      {recap.isSnapshot && createdAt && (
-        <p className="recap-snapshot">{copy.share.asOf(localDay(createdAt))}</p>
-      )}
-    </header>
-    <VideoList media={recap.media ?? []} token={token} />
-    <PhotoRow media={recap.media ?? []} viewer={viewer} className="recap-event-photos" />
+    <Cover recap={recap} createdAt={createdAt} viewer={viewer} />
+    <EventMedia media={recap.media ?? []} token={token} viewer={viewer} />
     {recap.routines.map((routine, i) => (
       <section key={i} className="recap-routine">
         <h2>{routine.name}</h2>
@@ -178,9 +160,68 @@ const Recap = ({
         ))}
       </section>
     ))}
-    <p className="recap-footer-note">{copy.share.recapPage.sharedFrom}</p>
   </article>
 );
+
+const Cover = ({
+  recap,
+  createdAt,
+  viewer,
+}: {
+  recap: server.PublishedRecap;
+  createdAt: string;
+  viewer: Viewer;
+}) => {
+  const photo = (recap.media ?? []).find(item => item.kind === "photo");
+  return (
+    <header className={photo ? "recap-cover recap-cover-photo" : "recap-cover"}>
+      {photo && (
+        <button
+          type="button"
+          className="recap-cover-image"
+          aria-label={copy.share.recapPage.openPhoto(1)}
+          onClick={vlens.cachePartial(openPhoto, viewer, photo.url)}
+        >
+          <img src={photo.url} alt="" />
+        </button>
+      )}
+      <div className="recap-cover-text">
+        {recap.seasonName && <p className="recap-season">{recap.seasonName}</p>}
+        <h1 className="recap-title">{recap.eventName}</h1>
+        {[naturalDayRange(recap.startDay, recap.endDay), joined([recap.location, recap.host])]
+          .filter(Boolean)
+          .map(line => (
+            <p key={line} className="recap-cover-line">
+              {line}
+            </p>
+          ))}
+        {recap.isSnapshot && createdAt && (
+          <p className="recap-snapshot">{copy.share.asOf(localDay(createdAt))}</p>
+        )}
+      </div>
+    </header>
+  );
+};
+
+const EventMedia = ({
+  media,
+  token,
+  viewer,
+}: {
+  media: server.RecapMedia[];
+  token: string;
+  viewer: Viewer;
+}) => {
+  const cover = media.find(item => item.kind === "photo");
+  const rest = media.filter(item => item !== cover);
+  if (rest.length === 0) return null;
+  return (
+    <div className="recap-event-media">
+      <VideoList media={rest} token={token} />
+      <PhotoRow media={rest} viewer={viewer} className="recap-event-photos" firstNumber={2} />
+    </div>
+  );
+};
 
 const Performance = ({
   performance,
@@ -378,10 +419,12 @@ const PhotoRow = ({
   media,
   viewer,
   className = "",
+  firstNumber = 1,
 }: {
   media: server.RecapMedia[];
   viewer: Viewer;
   className?: string;
+  firstNumber?: number;
 }) => {
   const photos = media.filter(item => item.kind === "photo");
   if (photos.length === 0) return null;
@@ -392,7 +435,7 @@ const PhotoRow = ({
           key={photo.url}
           type="button"
           className="recap-photo"
-          aria-label={copy.share.recapPage.openPhoto(n + 1)}
+          aria-label={copy.share.recapPage.openPhoto(n + firstNumber)}
           onClick={vlens.cachePartial(openPhoto, viewer, photo.url)}
         >
           <img src={`${photo.url}?size=medium`} alt="" loading="lazy" />
