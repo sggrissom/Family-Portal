@@ -713,6 +713,7 @@ export const copy = {
       photo: "Photo",
       close: "Close",
       video: (n: number) => `Video ${n}`,
+      playVideo: (n: number) => `Play video ${n}`,
       videoComingSoon: "Video coming soon",
       videoComingSoonNote: "It's still being prepared. Check back in a little while.",
       videoUnavailable: "This video couldn't be loaded.",
