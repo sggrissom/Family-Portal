@@ -226,59 +226,154 @@ block(`
 
 block(`
 .recap-routine {
-  margin-top: 16px;
-  padding: 16px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  padding: 24px 0;
+  border-top: 1px solid var(--recap-rule);
+  scroll-margin-top: 16px;
 }
 `);
 
 block(`
-.recap-routine h2 {
-  margin: 0 0 2px;
-  font-size: 1.15rem;
+.recap-routine:last-child {
+  padding-bottom: 8px;
+}
+`);
+
+block(`
+.recap-routine-title {
+  margin: 0;
+  font-family: var(--recap-display);
+  font-size: clamp(1.4rem, 5.5vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+`);
+
+block(`
+.recap-byline {
+  margin-top: 4px;
+  color: var(--recap-muted);
+}
+`);
+
+block(`
+.recap-dancers {
+  color: var(--recap-ink);
+  font-weight: 700;
+}
+`);
+
+block(`
+.recap-run {
+  margin-top: 8px;
+  font-weight: 600;
 }
 `);
 
 block(`
 .recap-performance {
-  margin-top: 10px;
+  margin-top: 14px;
 }
 `);
 
 block(`
 .recap-performance h3 {
-  margin: 0 0 2px;
-  color: var(--muted);
-  font-size: 0.95rem;
+  margin: 0 0 4px;
+  color: var(--recap-muted);
+  font-size: 0.9375rem;
   font-weight: 600;
+}
+`);
+
+block(`
+.recap-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  margin-top: 4px;
+  padding-left: 12px;
+  border-left: 4px solid var(--recap-mint);
+}
+`);
+
+block(`
+.recap-place-rank {
+  font-family: var(--recap-display);
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--recap-ink);
+}
+`);
+
+block(`
+.recap-place-field {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--recap-muted);
+}
+`);
+
+block(`
+.recap-place-detail {
+  flex-basis: 100%;
+  margin-top: 4px;
+  color: var(--recap-green);
+  font-weight: 600;
+}
+`);
+
+block(`
+.recap-page .recap-adjudication {
+  margin-top: 10px;
+  color: var(--recap-green);
+  font-size: 1.125rem;
+  font-weight: 700;
 }
 `);
 
 block(`
 .recap-results {
-  margin: 4px 0 0;
-  padding-left: 20px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
 }
 `);
 
 block(`
-.recap-results li {
-  margin: 2px 0;
+.recap-result-row {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--recap-rule);
+}
+`);
+
+block(`
+.recap-result-row:first-child {
+  border-top: 0;
 }
 `);
 
 block(`
 .recap-result {
-  color: var(--accent);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 `);
 
 block(`
 .recap-detail {
-  color: var(--muted);
+  color: var(--recap-muted);
+}
+`);
+
+block(`
+.recap-page .recap-no-results {
+  color: var(--recap-muted);
+  font-style: italic;
 }
 `);
 
