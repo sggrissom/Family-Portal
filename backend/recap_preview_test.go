@@ -28,8 +28,13 @@ func TestRecapPageShellCarriesTheEventNameAndPreviewPicture(t *testing.T) {
 	fx, appearance := setupRecapFixture(t)
 	photo := fx.addFamilyPhoto(t, fx.familyId, nil)
 	fx.attachPhotos(t, appearance.Id, photo.Id)
+	start := "2026-02-07"
+	fx.as(t, func(ctx *vbeam.Context) {
+		if _, err := UpdateEvent(ctx, UpdateEventRequest{Id: fx.event.Id, Name: `Nuvo "Nashville" <2026>`, StartDate: &start}); err != nil {
+			t.Fatalf("UpdateEvent() error = %v", err)
+		}
+	})
 	input := fx.recapWithMedia(t, appearance, photo.Id)
-	input.EventName = `Nuvo "Nashville" <2026>`
 	input.PreviewMediaId = photo.Id
 
 	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input})

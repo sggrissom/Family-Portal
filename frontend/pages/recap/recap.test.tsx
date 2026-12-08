@@ -45,20 +45,137 @@ const token = "0123456789abcdef0123456789abcdef";
 
 const recap = (media: server.RecapMedia[]): server.PublishedRecap => ({
   eventName: "Recap Classic",
-  subtitle: "",
-  place: "",
-  snapshotLabel: "",
+  seasonName: "",
+  startDay: "0001-01-01T00:00:00Z",
+  endDay: "0001-01-01T00:00:00Z",
+  location: "",
+  host: "",
+  isSnapshot: false,
   media,
   routines: [
     {
       name: "Crew Battle",
-      descriptors: "",
-      roster: "",
-      summary: "",
-      performances: [{ when: "", matchup: "", results: [], media: [] }],
+      format: "",
+      style: "",
+      division: "",
+      level: "",
+      dancers: [],
+      performances: [
+        {
+          day: "0001-01-01T00:00:00Z",
+          round: "",
+          opponent: "",
+          outcome: "",
+          scoreFor: null,
+          scoreAgainst: null,
+          results: [],
+          media: [],
+        },
+      ],
     },
   ],
 });
+
+const result = (fields: Partial<server.PublishedResult>): server.PublishedResult => ({
+  kind: "award",
+  label: "",
+  rank: null,
+  outOf: null,
+  category: "",
+  score: null,
+  dancerName: "",
+  individual: false,
+  ...fields,
+});
+
+const weekend: server.PublishedRecap = {
+  eventName: "Starlight Regionals",
+  seasonName: "2025-26",
+  startDay: "2026-11-14T00:00:00Z",
+  endDay: "2026-11-15T00:00:00Z",
+  location: "Maple Hall, Riverton",
+  host: "Starlight Dance",
+  isSnapshot: true,
+  media: [],
+  routines: [
+    {
+      name: "Paper Wings",
+      format: "Solo",
+      style: "Contemporary",
+      division: "Teen",
+      level: "",
+      dancers: ["Carol"],
+      performances: [
+        {
+          day: "2026-11-15T00:00:00Z",
+          round: "",
+          opponent: "",
+          outcome: "",
+          scoreFor: null,
+          scoreAgainst: null,
+          results: [
+            result({ kind: "placement", rank: 2, outOf: 22, category: "Teen Solo" }),
+            result({ kind: "adjudication", label: "Elite" }),
+            result({
+              label: "Category Winner",
+              category: "Open",
+              dancerName: "Carol",
+              individual: true,
+            }),
+            result({ label: "Spirit Award", individual: true }),
+            result({ kind: "score", score: 287.5 }),
+          ],
+          media: [],
+        },
+      ],
+    },
+    {
+      name: "Head to Head",
+      format: "Duo",
+      style: "",
+      division: "",
+      level: "",
+      dancers: [],
+      performances: [
+        {
+          day: "0001-01-01T00:00:00Z",
+          round: "Semifinal",
+          opponent: "The Comets",
+          outcome: "win",
+          scoreFor: 3,
+          scoreAgainst: 1,
+          results: [],
+          media: [],
+        },
+        {
+          day: "0001-01-01T00:00:00Z",
+          round: "Final",
+          opponent: "Night Owls",
+          outcome: "loss",
+          scoreFor: null,
+          scoreAgainst: null,
+          results: [],
+          media: [],
+        },
+      ],
+    },
+  ],
+};
+
+/** The page's text, one string per element that holds text directly. */
+function texts(node: any): string[] {
+  const out: string[] = [];
+  const walk = (n: any) => {
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (!n || typeof n !== "object") return;
+    const children = [n.props?.children].flat(Infinity);
+    const own = children.filter((c: any) => typeof c === "string" || typeof c === "number");
+    if (own.length) out.push(own.join(""));
+    children.forEach(walk);
+  };
+  walk(node);
+  return out;
+}
 
 describe("recap page", () => {
   beforeEach(() => {
@@ -70,6 +187,7 @@ describe("recap page", () => {
     const url = `/recap/${token}/media/0`;
     const page = expand(
       view(`/recap/${token}`, "/recap", {
+        createdAt: "2026-11-14T18:00:00Z",
         recap: recap([{ kind: "photo", url, index: 0, status: "" }]),
       })
     );
@@ -80,9 +198,52 @@ describe("recap page", () => {
   it("asks for a video's playback by the page's token and the item's index", () => {
     expand(
       view(`/recap/${token}`, "/recap", {
+        createdAt: "2026-11-14T18:00:00Z",
         recap: recap([{ kind: "video", url: "/somewhere/else.jpg", index: 4, status: "ready" }]),
       })
     );
     expect(playback).toHaveBeenCalledWith({ token, index: 4 });
+  });
+
+  it("writes the event, routine and result text from the snapshot's structure", () => {
+    const page = texts(
+      expand(
+        view(`/recap/${token}`, "/recap", { recap: weekend, createdAt: "2026-11-14T18:00:00Z" })
+      )
+    );
+    expect(page).toEqual(
+      expect.arrayContaining([
+        "Starlight Regionals",
+        `2025-26 · ${new Date("2026-11-14T00:00:00Z").toLocaleDateString(undefined, { timeZone: "UTC" })} – ${new Date("2026-11-15T00:00:00Z").toLocaleDateString(undefined, { timeZone: "UTC" })}`,
+        "Maple Hall, Riverton · Starlight Dance",
+        `Results so far, as of ${new Date("2026-11-14T18:00:00Z").toLocaleDateString()}`,
+        "Solo · Contemporary · Teen",
+        "Carol",
+        new Date("2026-11-15T00:00:00Z").toLocaleDateString(undefined, { timeZone: "UTC" }),
+        "2nd of 22",
+        " (Teen Solo)",
+        "Elite",
+        "Category Winner",
+        " (Open · Carol)",
+        "Spirit Award",
+        " (Individual)",
+        "287.5",
+        "Went 1–1, lost in the Final",
+        "Semifinal · vs The Comets · Won 3–1",
+        "Final · vs Night Owls · Lost",
+      ])
+    );
+  });
+
+  it("leaves out the as-of line when the results were final", () => {
+    const page = texts(
+      expand(
+        view(`/recap/${token}`, "/recap", {
+          recap: { ...weekend, isSnapshot: false },
+          createdAt: "2026-11-14T18:00:00Z",
+        })
+      )
+    );
+    expect(page.some(line => line.startsWith("Results so far"))).toBe(false);
   });
 });

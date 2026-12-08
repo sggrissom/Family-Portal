@@ -70,6 +70,22 @@ _Avoid_: Entry (in anything people read), number, piece
 One time a routine is danced at an event, with its results and media. Code calls it an appearance.
 _Avoid_: Appearance (in anything people read), run, heat
 
+**Result**:
+One thing a performance earned at an event: a placement, an adjudication, an award or a score.
+_Avoid_: Outcome, mark
+
+**Placement**:
+A result that ranks a performance against others, such as 2nd of 22, optionally within a category.
+_Avoid_: Rank (in anything people read), place
+
+**Adjudication**:
+The level judges give a performance on the event's own scale, such as Elite or High Gold.
+_Avoid_: Award (for this), medal, tier
+
+**Award**:
+A named honor a performance received, such as a choreography award or Category Winner.
+_Avoid_: Special, trophy
+
 ### Sharing
 
 **Recap**:

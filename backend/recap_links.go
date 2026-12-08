@@ -3,6 +3,7 @@ package backend
 import (
 	"io/fs"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -22,15 +23,13 @@ func RegisterRecapLinkMethods(app *vbeam.Application) {
 	app.HandleFunc(recapPagePattern, serveRecapPage(func() fs.FS { return app.Frontend }))
 }
 
-var recapResultKinds = map[string]bool{
-	ResultKindAdjudication: true,
-	ResultKindPlacement:    true,
-	ResultKindAward:        true,
-	ResultKindScore:        true,
-}
-
-func recapText(value string) string {
-	return capText(value, maxRecapTextLength)
+// recapResultKindOrder matches the order the app lists results in; a
+// snapshot's results follow it, then their stored order.
+var recapResultKindOrder = []string{
+	ResultKindPlacement,
+	ResultKindAdjudication,
+	ResultKindAward,
+	ResultKindScore,
 }
 
 func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRecap, []RecapMediaPick, error) {
@@ -46,14 +45,15 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 	}
 
 	recap := PublishedRecap{
-		EventName:     recapText(in.EventName),
-		Subtitle:      recapText(in.Subtitle),
-		Place:         recapText(in.Place),
-		SnapshotLabel: recapText(in.SnapshotLabel),
+		EventName:  event.Name,
+		SeasonName: GetSeasonById(tx, event.SeasonId).Name,
+		StartDay:   event.StartDate,
+		EndDay:     event.EndDate,
+		Location:   event.Location,
+		Host:       event.Host,
+		IsSnapshot: in.IsSnapshot,
 	}
-	if recap.EventName == "" {
-		recap.EventName = event.Name
-	}
+	names := familyNames(tx, event.FamilyId)
 
 	seenEntries := make(map[int]bool)
 	seenAppearances := make(map[int]bool)
@@ -71,13 +71,18 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 		}
 
 		routine := PublishedRoutine{
-			Name:        recapText(routineIn.Name),
-			Descriptors: recapText(routineIn.Descriptors),
-			Roster:      recapText(routineIn.Roster),
-			Summary:     recapText(routineIn.Summary),
+			Name:     entry.Name,
+			Format:   entry.Format,
+			Style:    entry.Style,
+			Division: entry.Division,
+			Level:    entry.Level,
 		}
-		if routine.Name == "" {
-			routine.Name = entry.Name
+		if in.ShowsNames {
+			for _, personId := range GetEntryPersonIds(tx, entry.Id) {
+				if name, ok := names[personId]; ok {
+					routine.Dancers = append(routine.Dancers, name)
+				}
+			}
 		}
 		for _, perfIn := range routineIn.Performances {
 			appearance := GetAppearanceById(tx, perfIn.AppearanceId)
@@ -88,35 +93,61 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 			if appearance.Revision != perfIn.Revision {
 				return PublishedRecap{}, nil, ErrRecapOutOfDate
 			}
-			if len(perfIn.Results) > maxResultsPerAppearance {
-				return PublishedRecap{}, nil, ErrRecapTooLarge
-			}
 
-			performance := PublishedPerformance{
-				When:    recapText(perfIn.When),
-				Matchup: recapText(perfIn.Matchup),
-			}
 			at := RecapMediaPick{Routine: len(recap.Routines), Performance: len(routine.Performances), AppearanceId: appearance.Id}
 			performancePicks, err := pickRecapMedia(tx, appearance.FamilyId, GetAppearancePhotoIds(tx, appearance.Id), at, perfIn.MediaIds)
 			if err != nil {
 				return PublishedRecap{}, nil, err
 			}
 			picks = append(picks, performancePicks...)
-			for _, resultIn := range perfIn.Results {
-				if !recapResultKinds[resultIn.Kind] {
-					return PublishedRecap{}, nil, ErrInvalidResultKind
-				}
-				performance.Results = append(performance.Results, PublishedResult{
-					Kind:   resultIn.Kind,
-					Text:   recapText(resultIn.Text),
-					Detail: recapText(resultIn.Detail),
-				})
-			}
-			routine.Performances = append(routine.Performances, performance)
+			routine.Performances = append(routine.Performances, publishedPerformance(tx, appearance, names, in.ShowsNames))
 		}
 		recap.Routines = append(recap.Routines, routine)
 	}
 	return recap, picks, nil
+}
+
+func familyNames(tx *vbolt.Tx, familyId int) map[int]string {
+	names := make(map[int]string)
+	for _, person := range GetFamilyPeople(tx, familyId) {
+		names[person.Id] = person.Name
+	}
+	return names
+}
+
+func publishedPerformance(tx *vbolt.Tx, appearance Appearance, names map[int]string, showsNames bool) PublishedPerformance {
+	performance := PublishedPerformance{
+		Day:          appearance.OccurredAt,
+		Round:        appearance.Round,
+		Opponent:     appearance.Opponent,
+		Outcome:      appearance.Outcome,
+		ScoreFor:     appearance.ScoreFor,
+		ScoreAgainst: appearance.ScoreAgainst,
+	}
+	results := sortResults(GetAppearanceResults(tx, appearance.Id))
+	sort.SliceStable(results, func(i, j int) bool {
+		return slices.Index(recapResultKindOrder, results[i].Kind) < slices.Index(recapResultKindOrder, results[j].Kind)
+	})
+	for _, result := range results {
+		published := PublishedResult{
+			Kind:     result.Kind,
+			Label:    result.Label,
+			Rank:     result.Rank,
+			OutOf:    result.OutOf,
+			Category: result.Category,
+			Score:    result.Score,
+		}
+		if result.PersonId != nil {
+			if name, ok := names[*result.PersonId]; ok {
+				published.Individual = true
+				if showsNames {
+					published.DancerName = name
+				}
+			}
+		}
+		performance.Results = append(performance.Results, published)
+	}
+	return performance
 }
 
 func canRevokeRecapLink(tx *vbolt.Tx, user User, link RecapLink) bool {
@@ -128,12 +159,12 @@ func canRevokeRecapLink(tx *vbolt.Tx, user User, link RecapLink) bool {
 
 func recapLinkView(tx *vbolt.Tx, user User, link RecapLink, now time.Time) RecapLinkView {
 	view := RecapLinkView{
-		Id:            link.Id,
-		CreatedAt:     link.CreatedAt,
-		Expired:       !link.liveAt(now),
-		CanRevoke:     canRevokeRecapLink(tx, user, link),
-		RoutineCount:  len(link.Recap.Routines),
-		SnapshotLabel: link.Recap.SnapshotLabel,
+		Id:           link.Id,
+		CreatedAt:    link.CreatedAt,
+		Expired:      !link.liveAt(now),
+		CanRevoke:    canRevokeRecapLink(tx, user, link),
+		RoutineCount: len(link.Recap.Routines),
+		IsSnapshot:   link.Recap.IsSnapshot,
 	}
 	if !link.ExpiresAt.IsZero() {
 		expires := link.ExpiresAt
@@ -263,6 +294,7 @@ func GetRecap(ctx *vbeam.Context, req GetRecapRequest) (resp GetRecapResponse, e
 		return
 	}
 	resp.Recap = withEmptyLists(link.Recap)
+	resp.CreatedAt = link.CreatedAt
 	addLiveRecapMedia(ctx.Tx, link, token, &resp.Recap)
 	return
 }
@@ -271,6 +303,9 @@ func GetRecap(ctx *vbeam.Context, req GetRecapRequest) (resp GetRecapResponse, e
 func withEmptyLists(recap PublishedRecap) PublishedRecap {
 	routines := make([]PublishedRoutine, len(recap.Routines))
 	for i, routine := range recap.Routines {
+		if routine.Dancers == nil {
+			routine.Dancers = []string{}
+		}
 		performances := make([]PublishedPerformance, len(routine.Performances))
 		for j, performance := range routine.Performances {
 			if performance.Results == nil {

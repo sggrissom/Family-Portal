@@ -182,7 +182,7 @@ export const RecapLinks = ({
   ].filter(Boolean);
   const included =
     parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
-  const showsNames = recap.routines.some(routine => routine.roster);
+  const showsNames = recap.showsNames;
 
   return (
     <section className="recap-links" aria-labelledby="recapLinksTitle">
@@ -394,7 +394,9 @@ const RecapLinkRow = ({
       <div>
         <p>{text.createdBy(localDay(link.createdAt), link.createdByName)}</p>
         <p className="share-dialog-note">
-          {[routines, link.snapshotLabel, expiry].filter(Boolean).join(" · ")}
+          {[routines, link.isSnapshot ? copy.share.asOf(localDay(link.createdAt)) : "", expiry]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
       </div>
       {link.canRevoke && (
