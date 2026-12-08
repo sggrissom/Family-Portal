@@ -52,10 +52,13 @@ const resultKindOrder = [
   ResultKindScore,
 ];
 
+function kindRank(kind: string): number {
+  const rank = resultKindOrder.indexOf(kind);
+  return rank === -1 ? resultKindOrder.length : rank;
+}
+
 export function sortResults<T extends { kind: string }>(results: T[] | null): T[] {
-  return [...(results ?? [])].sort(
-    (a, b) => resultKindOrder.indexOf(a.kind) - resultKindOrder.indexOf(b.kind)
-  );
+  return [...(results ?? [])].sort((a, b) => kindRank(a.kind) - kindRank(b.kind));
 }
 
 export type EventStatus = "upcoming" | "now" | "done";

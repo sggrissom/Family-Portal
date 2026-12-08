@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"go.hasen.dev/vbeam"
 	"go.hasen.dev/vbolt"
 	"go.hasen.dev/vpack"
 )
@@ -40,12 +41,12 @@ func legacyRecapLinkBytes(id, familyId, eventId int, tokenHash string, createdAt
 	num(1)
 	num(1)
 	str("")
-	str("")
+	str("Final · vs Riverside Rhythm · Won")
 	num(2)
 	num(1)
 	str(ResultKindPlacement)
 	str("1st of 9")
-	str("")
+	str("Teen Lyrical")
 	num(1)
 	str(ResultKindAward)
 	str("Spirit Award")
@@ -86,5 +87,24 @@ func TestRecapLinkStoredInTheOldFormatStillOpens(t *testing.T) {
 	}
 	if want := []string{"placement: 1st of 9", "award: Spirit Award"}; !reflect.DeepEqual(labels, want) {
 		t.Errorf("result labels = %v, want %v", labels, want)
+	}
+	performance := recap.Routines[0].Performances[0]
+	if performance.Round != "Final · vs Riverside Rhythm · Won" {
+		t.Errorf("round = %q, want the stored matchup line", performance.Round)
+	}
+	var details []string
+	for _, result := range performance.Results {
+		details = append(details, result.Category)
+	}
+	if want := []string{"Teen Lyrical", "Individual"}; !reflect.DeepEqual(details, want) {
+		t.Errorf("result categories = %v, want the stored details %v", details, want)
+	}
+
+	var views ListRecapLinksResponse
+	fx.as(t, func(ctx *vbeam.Context) {
+		views, err = ListRecapLinks(ctx, ListRecapLinksRequest{EventId: fx.event.Id})
+	})
+	if err != nil || len(views.Links) != 1 || views.Links[0].SnapshotLabel != "Results so far, as of 3/14/2026" {
+		t.Errorf("ListRecapLinks() = %+v, %v; want the stored snapshot label for older iOS apps", views.Links, err)
 	}
 }

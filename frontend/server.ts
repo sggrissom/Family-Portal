@@ -2499,6 +2499,7 @@ export interface RecapLinkView {
     canRevoke: boolean
     routineCount: number
     isSnapshot: boolean
+    snapshotLabel: string
 }
 
 export interface PublishedRecap {
