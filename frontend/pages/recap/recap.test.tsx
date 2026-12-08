@@ -396,6 +396,32 @@ describe("recap routine", () => {
     expect(lines(routines(shown)[0])).toContain("Finalist");
   });
 
+  it("gives an adjudication its category and dancer like other results", () => {
+    const shown = lines(
+      routines(
+        page(
+          withResults([
+            result({
+              kind: "adjudication",
+              label: "Elite",
+              category: "Teen Solo",
+              individual: true,
+            }),
+          ])
+        )
+      )[0]
+    );
+    expect(shown).toContain("EliteTeen Solo · Individual");
+  });
+
+  it("has no run summary line when no round was decided", () => {
+    const undecided = { ...weekend.routines[1].performances[0], outcome: "", scoreFor: null };
+    const shown = page(
+      withRoutine({ ...weekend.routines[1], performances: [undecided, { ...undecided }] })
+    );
+    expect(findAll(shown, n => n.props?.className === "recap-run")).toEqual([]);
+  });
+
   it("puts each adjudication on its own line", () => {
     const shown = lines(
       routines(
@@ -489,17 +515,29 @@ describe("recap days", () => {
     ).map(line);
   const headings = (node: any) => findAll(node, n => n.type === "h3").map(line);
 
-  it("has no day headers or dates when every performance is on one day", () => {
-    const shown = page(program(routine("Paper Wings", on("14")), routine("Blue Hour", on("14"))));
+  it("has no day headers or dates for a one-day event", () => {
+    const shown = page({
+      ...program(routine("Paper Wings", on("14")), routine("Blue Hour", on("14"))),
+      endDay: on("14"),
+    });
     expect(dayHeaders(shown)).toEqual([]);
     expect(headings(shown)).toEqual([]);
   });
 
-  it("has no day headers or dates when any performance has no day", () => {
+  it("dates each dated performance instead of grouping when any performance has no day", () => {
     const shown = page(
       program(routine("Paper Wings", on("14"), on("15")), routine("Blue Hour", noDay))
     );
     expect(dayHeaders(shown)).toEqual([]);
+    expect(headings(shown)).toEqual(["Saturday, Nov 14", "Sunday, Nov 15"]);
+  });
+
+  it("dates nothing when an event's dates aren't known and grouping is off", () => {
+    const shown = page({
+      ...program(routine("Paper Wings", on("14"), on("15")), routine("Blue Hour", noDay)),
+      startDay: noDay,
+      endDay: noDay,
+    });
     expect(headings(shown)).toEqual([]);
   });
 
@@ -678,6 +716,23 @@ describe("recap video", () => {
     after[0].props.onLoadedMetadata({ currentTarget: element });
     expect(element.currentTime).toBe(42);
     expect(element.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a poster that fails to load, and tries it again with the video", async () => {
+    playback.mockResolvedValueOnce([null, "boom"]);
+    page(withVideo());
+    await settle();
+    const failed = page(withVideo());
+    findAll(failed, n => n.type === "img")[0].props.onError();
+    const broken = page(withVideo());
+    expect(findAll(broken, n => n.type === "img")).toEqual([]);
+    expect(texts(frame(broken)[0])).toEqual(["This video couldn't be loaded.", "Try again"]);
+
+    playback.mockReturnValueOnce(new Promise(() => {}));
+    findAll(broken, n => n.type === "button" && texts(n)[0] === "Try again")[0].props.onClick();
+    expect(findAll(page(withVideo()), n => n.type === "img").map(i => i.props.src)).toEqual([
+      poster,
+    ]);
   });
 
   it("leaves no empty video space in a routine without video", () => {

@@ -5,7 +5,7 @@ import * as server from "../../server";
 import { copy } from "../../lib/copy";
 import { classifyPlaybackError } from "../../lib/videoPlayback";
 import { uploadUrl } from "../../lib/videoUpload";
-import { naturalDayRange, naturalWeekday, toDateInputValue } from "../../lib/dateUtils";
+import { isRealDate, naturalDayRange, naturalWeekday, toDateInputValue } from "../../lib/dateUtils";
 import { matchupParts, runSummary } from "../../lib/matchups";
 import {
   ordinal,
@@ -148,17 +148,20 @@ const Recap = ({
   token: string;
   viewer: Viewer;
 }) => {
-  const routine = (i: number, day: string) => (
+  const routine = (i: number, day: string, datesEach = false) => (
     <Routine
       key={i}
       id={routineAnchor(i)}
       routine={recap.routines[i]}
       day={day}
+      datesEach={datesEach}
       token={token}
       viewer={viewer}
     />
   );
   const groups = dayGroups(recap.routines);
+  const spansDays =
+    isRealDate(recap.endDay) && toDateInputValue(recap.startDay) !== toDateInputValue(recap.endDay);
   return (
     <article className="recap-page">
       <Cover recap={recap} createdAt={createdAt} viewer={viewer} />
@@ -171,7 +174,7 @@ const Recap = ({
               {group.routines.map(i => routine(i, group.day))}
             </preact.Fragment>
           ))
-        : recap.routines.map((_, i) => routine(i, ""))}
+        : recap.routines.map((_, i) => routine(i, "", spansDays))}
     </article>
   );
 };
@@ -213,22 +216,30 @@ const JumpIndex = ({ routines }: { routines: server.PublishedRoutine[] }) => {
 /** The stable in-page anchor for the routine at this position in the recap. */
 export const routineAnchor = (index: number) => `routine-${index + 1}`;
 
-/** Under a day header, only a performance on another day shows its own day. */
+/** Under a day header, only a performance on another day shows its own day; with no headers, a multi-day event dates every performance. */
 const Routine = ({
   id,
   routine,
   day,
+  datesEach,
   token,
   viewer,
 }: {
   id: string;
   routine: server.PublishedRoutine;
   day: string;
+  datesEach: boolean;
   token: string;
   viewer: Viewer;
 }) => {
   const dancers = joined(routine.dancers ?? [], ", ");
   const style = joined([routine.format, routine.style, routine.division, routine.level]);
+  const run = routine.performances.length > 1 ? runSummary(routine.performances) : "";
+  const when = (performance: server.PublishedPerformance) => {
+    if (day)
+      return toDateInputValue(performance.day) !== day ? naturalWeekday(performance.day) : "";
+    return datesEach ? naturalWeekday(performance.day) : "";
+  };
   return (
     <section id={id} className="recap-routine">
       <h2 className="recap-routine-title">{routine.name}</h2>
@@ -239,16 +250,12 @@ const Routine = ({
           {style}
         </p>
       )}
-      {routine.performances.length > 1 && (
-        <p className="recap-run">{runSummary(routine.performances)}</p>
-      )}
+      {run && <p className="recap-run">{run}</p>}
       {routine.performances.map((performance, j) => (
         <Performance
           key={j}
           performance={performance}
-          when={
-            day && toDateInputValue(performance.day) !== day ? naturalWeekday(performance.day) : ""
-          }
+          when={when(performance)}
           token={token}
           viewer={viewer}
         />
@@ -341,11 +348,15 @@ const Performance = ({
         <p className="recap-no-results">{copy.share.recapPage.noResults}</p>
       )}
       {place && <LargePlacement result={place} />}
-      {adjudications.map((result, k) => (
-        <p key={k} className="recap-adjudication">
-          {result.label}
-        </p>
-      ))}
+      {adjudications.map((result, k) => {
+        const detail = resultDetail(result);
+        return (
+          <p key={k} className="recap-adjudication">
+            <span className="recap-adjudication-label">{result.label}</span>
+            {detail && <span className="recap-detail">{detail}</span>}
+          </p>
+        );
+      })}
       {rows.length > 0 && (
         <ul className="recap-results">
           {rows.map((result, k) => {
@@ -394,6 +405,7 @@ type VideoState = {
   playback: server.GetRecapVideoPlaybackResponse | null;
   requested: boolean;
   failed: boolean;
+  posterBroken: boolean;
   renewals: number;
   playing: boolean;
   started: boolean;
@@ -408,6 +420,7 @@ const useVideoState = vlens.declareHook(
     playback: null,
     requested: false,
     failed: false,
+    posterBroken: false,
     renewals: 0,
     playing: false,
     started: false,
@@ -453,6 +466,7 @@ function onVideoError(state: VideoState, token: string, index: number, event: Ev
 function onTryAgain(state: VideoState, token: string, index: number) {
   state.renewals = 0;
   state.failed = false;
+  state.posterBroken = false;
   renew(state, token, index, null);
 }
 
@@ -469,8 +483,9 @@ function onPlayState(state: VideoState, event: Event) {
   if (state.playing) state.started = true;
 }
 
-function hideBroken(event: Event) {
-  (event.currentTarget as HTMLImageElement).hidden = true;
+function onPosterError(state: VideoState) {
+  state.posterBroken = true;
+  vlens.scheduleRedraw();
 }
 
 /** Plays inside the tap itself, which iOS Safari requires, then hands off to native controls. */
@@ -512,7 +527,9 @@ const RecapVideo = ({
   if (state.failed) {
     return (
       <div className="recap-video recap-video-soon" role="alert" aria-label={label}>
-        <img src={video.url} alt="" onError={hideBroken} />
+        {!state.posterBroken && (
+          <img src={video.url} alt="" onError={vlens.cachePartial(onPosterError, state)} />
+        )}
         <div className="recap-video-message">
           <span>{text.videoUnavailable}</span>
           <button
@@ -530,7 +547,9 @@ const RecapVideo = ({
   if (!playback) {
     return (
       <div className="recap-video">
-        <img src={video.url} alt={label} onError={hideBroken} />
+        {!state.posterBroken && (
+          <img src={video.url} alt={label} onError={vlens.cachePartial(onPosterError, state)} />
+        )}
         <button type="button" className="recap-play" aria-label={text.playVideo(number)} disabled />
       </div>
     );
