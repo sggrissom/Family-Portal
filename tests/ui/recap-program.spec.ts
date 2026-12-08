@@ -30,7 +30,9 @@ async function settle(page: Page) {
   }).toPass();
   await expect
     .poll(() =>
-      page.evaluate(() => [...document.images].every(img => img.complete && img.naturalWidth > 0))
+      page.evaluate(() =>
+        Array.from(document.images).every(img => img.complete && img.naturalWidth > 0)
+      )
     )
     .toBe(true);
 }
