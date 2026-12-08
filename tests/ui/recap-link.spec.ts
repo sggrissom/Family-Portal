@@ -224,22 +224,24 @@ test("a recap link opens signed out with its preview card, event and performance
     expect((await phone.request.get(`${recapPath}/media/3`)).status()).toBe(404);
   });
 
-  await test.step("the event photo sits above the routines and opens full-screen", async () => {
-    const row = phone.locator(".recap-event-photos");
+  await test.step("the event photo is the cover, the first routine still shows, and it opens full-screen", async () => {
+    const cover = phone.locator(".recap-cover");
     await expect(async () => {
       await phone.reload();
-      await expect(row.getByRole("button", { name: /^Open photo/ })).toHaveCount(1, {
+      await expect(cover.getByRole("button", { name: "Open photo 1" })).toHaveCount(1, {
         timeout: 2000,
       });
     }).toPass();
-    const thumb = row.locator("img");
     eventPhotoUrl = `${recapPath}/media/0`;
-    await expect(thumb).toHaveAttribute("src", `${eventPhotoUrl}?size=medium`);
-    const rowBox = await row.boundingBox();
+    await expect(cover.locator("img")).toHaveAttribute("src", eventPhotoUrl);
+    await expect(cover.getByRole("heading", { name: "Recap Classic", level: 1 })).toBeVisible();
+    await expect(phone.locator(".recap-event-photos")).toHaveCount(0);
+    await expect(phone.locator(".site-header")).toHaveCount(0);
+    await expect(phone.getByText("Shared from Family Record")).toHaveCount(1);
     const routineBox = await phone.getByRole("heading", { name: "Crew Battle" }).boundingBox();
-    expect(rowBox!.y).toBeLessThan(routineBox!.y);
+    expect(routineBox!.y + routineBox!.height).toBeLessThan(844);
 
-    await row.getByRole("button", { name: "Open photo 1" }).click();
+    await cover.getByRole("button", { name: "Open photo 1" }).click();
     const viewer = phone.getByRole("dialog", { name: "Photo" });
     await expect(viewer.locator("img")).toHaveAttribute("src", eventPhotoUrl);
     await viewer.getByRole("button", { name: "Close" }).click();
