@@ -201,6 +201,20 @@ test("a recap link opens signed out with its preview card, event and performance
     expect(stream.headers()["content-type"]).toBe("video/mp4");
   });
 
+  await test.step("one tap on the poster's play button starts the video on native controls", async () => {
+    const videos = phone.locator(".recap-performance .recap-videos");
+    const play = videos.getByRole("button", { name: "Play video 1" });
+    const video = videos.locator("video");
+    await expect(play).toBeEnabled();
+    expect(await video.getAttribute("controls")).toBeNull();
+
+    await play.click();
+    await expect(play).toHaveCount(0);
+    await expect(video).toHaveAttribute("controls", "");
+    await expect.poll(() => video.evaluate(v => (v as HTMLVideoElement).paused)).toBe(false);
+    await video.evaluate(v => (v as HTMLVideoElement).pause());
+  });
+
   await test.step("they can open the picked photo full-screen", async () => {
     const row = phone.locator(".recap-videos + .recap-photos");
     const thumb = row.locator("img");
