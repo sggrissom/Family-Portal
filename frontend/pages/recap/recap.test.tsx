@@ -3,11 +3,17 @@ import type { VNode } from "preact";
 import type * as server from "../../server";
 
 vi.mock("vlens/css", () => ({ block: () => {} }));
+const hookStates = vi.hoisted(() => [] as Map<string, unknown>[]);
 vi.mock("vlens", () => ({
-  declareHook:
-    <P extends any[], R>(make: (...p: P) => R) =>
-    (...p: P) =>
-      make(...p),
+  declareHook: <P extends any[], R>(make: (...p: P) => R) => {
+    const states = new Map<string, R>();
+    hookStates.push(states as Map<string, unknown>);
+    return (...p: P): R => {
+      const key = JSON.stringify(p);
+      if (!states.has(key)) states.set(key, make(...p));
+      return states.get(key)!;
+    };
+  },
   cachePartial:
     (fn: (...args: any[]) => any, ...args: any[]) =>
     (...rest: any[]) =>
@@ -175,6 +181,8 @@ function texts(node: any): string[] {
   walk(node);
   return out;
 }
+
+beforeEach(() => hookStates.forEach(states => states.clear()));
 
 describe("recap page", () => {
   beforeEach(() => {
@@ -440,5 +448,134 @@ describe("recap routine", () => {
 
   it("gives each routine a stable anchor", () => {
     expect(routines(page(weekend)).map(r => r.props.id)).toEqual(["routine-1", "routine-2"]);
+  });
+});
+
+describe("recap video", () => {
+  const poster = `/recap/${token}/media/2`;
+  const ready = {
+    status: "ready",
+    playbackUrl: "https://media.example/clip.mp4?sig=1",
+    expiresAt: "2099-01-01T00:00:00Z",
+  };
+  const withVideo = (status = "ready") => {
+    const shown = structuredClone(weekend);
+    shown.routines[0].performances[0].media = [{ kind: "video", url: poster, index: 2, status }];
+    return shown;
+  };
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+  const byLabel = (node: any, label: string) =>
+    findAll(node, n => n.props?.["aria-label"] === label);
+  const videos = (node: any) => findAll(node, n => n.type === "video");
+  /** A tap on a control that sits in the same frame as this video element. */
+  const tapBeside = (video: Partial<HTMLVideoElement>) => ({
+    currentTarget: { parentElement: { querySelector: () => video } },
+  });
+
+  beforeEach(() => {
+    playback.mockReset();
+    playback.mockResolvedValue([ready, ""]);
+  });
+
+  it("starts playback on the first tap of its play button and hands off to native controls", async () => {
+    page(withVideo());
+    await settle();
+    const before = page(withVideo());
+    expect(videos(before)).toHaveLength(1);
+    expect(videos(before)[0].props.poster).toBe(poster);
+    expect(videos(before)[0].props.controls).toBeFalsy();
+
+    const play = vi.fn(() => Promise.resolve());
+    byLabel(before, "Play video 1")[0].props.onClick(tapBeside({ play }));
+    expect(play).toHaveBeenCalledTimes(1);
+
+    const after = page(withVideo());
+    expect(byLabel(after, "Play video 1")).toEqual([]);
+    expect(videos(after)[0].props.controls).toBe(true);
+  });
+
+  it("shows the poster with a waiting play button while its playback is still loading", () => {
+    const shown = page(withVideo());
+    expect(findAll(shown, n => n.type === "img").map(img => img.props.src)).toEqual([poster]);
+    expect(byLabel(shown, "Play video 1").map(button => button.props.disabled)).toEqual([true]);
+  });
+
+  /** The poster frame each video's states share. */
+  const frame = (node: any) =>
+    findAll(
+      node,
+      n =>
+        n.type === "div" &&
+        String(n.props?.className ?? "")
+          .split(" ")
+          .includes("recap-video")
+    );
+
+  it("says a video that's still being prepared is coming soon, in the same frame", () => {
+    const shown = page(withVideo("processing"));
+    expect(frame(shown)).toHaveLength(1);
+    expect(texts(frame(shown)[0])).toEqual([
+      "Video coming soon",
+      "It's still being prepared. Check back in a little while.",
+    ]);
+    expect(playback).not.toHaveBeenCalled();
+  });
+
+  it("offers Try again in the same frame when a video can't be loaded, and asks again", async () => {
+    playback.mockResolvedValueOnce([null, "boom"]);
+    page(withVideo());
+    await settle();
+    const failed = page(withVideo());
+    expect(frame(failed)).toHaveLength(1);
+    expect(texts(frame(failed)[0])).toEqual(["This video couldn't be loaded.", "Try again"]);
+    expect(findAll(frame(failed)[0], n => n.type === "img").map(i => i.props.src)).toEqual([
+      poster,
+    ]);
+
+    findAll(failed, n => n.type === "button" && texts(n)[0] === "Try again")[0].props.onClick();
+    await settle();
+    expect(playback).toHaveBeenCalledTimes(2);
+    expect(videos(page(withVideo()))).toHaveLength(1);
+  });
+
+  it("renews an expired link and resumes where it was, still on native controls", async () => {
+    playback.mockResolvedValueOnce([{ ...ready, expiresAt: "2000-01-01T00:00:00Z" }, ""]);
+    page(withVideo());
+    await settle();
+    const first = page(withVideo());
+    byLabel(first, "Play video 1")[0].props.onClick(tapBeside({ play: () => Promise.resolve() }));
+    const playing = videos(page(withVideo()))[0];
+    playing.props.onPlay({ currentTarget: { paused: false } });
+
+    const renewed = { ...ready, playbackUrl: "https://media.example/clip.mp4?sig=2" };
+    playback.mockResolvedValueOnce([renewed, ""]);
+    playing.props.onError({ currentTarget: { error: { code: 4 }, currentTime: 42 } });
+    await settle();
+
+    const after = videos(page(withVideo()));
+    expect(after.map(v => v.props.src)).toEqual([renewed.playbackUrl]);
+    expect(after[0].props.controls).toBe(true);
+    const element = { currentTime: 0, play: vi.fn(() => Promise.resolve()) };
+    after[0].props.onLoadedMetadata({ currentTarget: element });
+    expect(element.currentTime).toBe(42);
+    expect(element.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves no empty video space in a routine without video", () => {
+    expect(frame(page(weekend))).toEqual([]);
+    expect(findAll(page(weekend), n => n.props?.className === "recap-videos")).toEqual([]);
+  });
+});
+
+describe("recap photos", () => {
+  it("opens a performance thumbnail full size", () => {
+    const url = `/recap/${token}/media/0`;
+    const shown = structuredClone(weekend);
+    shown.routines[0].performances[0].media = [{ kind: "photo", url, index: 0, status: "" }];
+    const before = page(shown);
+    findAll(before, n => n.props?.["aria-label"] === "Open photo 1")[0].props.onClick();
+    const viewer = findAll(page(shown), n => n.props?.role === "dialog");
+    expect(viewer).toHaveLength(1);
+    expect(findAll(viewer[0], n => n.type === "img").map(i => i.props.src)).toEqual([url]);
   });
 });
