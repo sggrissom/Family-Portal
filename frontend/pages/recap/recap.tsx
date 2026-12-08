@@ -7,7 +7,12 @@ import { classifyPlaybackError } from "../../lib/videoPlayback";
 import { uploadUrl } from "../../lib/videoUpload";
 import { formatDate, isRealDate, naturalDayRange, toDateInputValue } from "../../lib/dateUtils";
 import { matchupParts, runSummary } from "../../lib/matchups";
-import { resultText } from "../../lib/activityResults";
+import {
+  ordinal,
+  resultText,
+  ResultKindAdjudication,
+  ResultKindPlacement,
+} from "../../lib/activityResults";
 import "./recap-styles";
 
 type Data = { recap: server.PublishedRecap | null; createdAt: string };
@@ -136,32 +141,61 @@ const Recap = ({
     <Cover recap={recap} createdAt={createdAt} viewer={viewer} />
     <EventMedia media={recap.media ?? []} token={token} viewer={viewer} />
     {recap.routines.map((routine, i) => (
-      <section key={i} className="recap-routine">
-        <h2>{routine.name}</h2>
-        {[
-          joined([routine.format, routine.style, routine.division, routine.level]),
-          joined(routine.dancers ?? [], ", "),
-          routine.performances.length > 1 ? runSummary(routine.performances) : "",
-        ]
-          .filter(Boolean)
-          .map(line => (
-            <p key={line} className="recap-meta">
-              {line}
-            </p>
-          ))}
-        {routine.performances.map((performance, j) => (
-          <Performance
-            key={j}
-            performance={performance}
-            when={showsDay(recap, performance) ? formatDate(performance.day) : ""}
-            token={token}
-            viewer={viewer}
-          />
-        ))}
-      </section>
+      <Routine
+        key={i}
+        id={routineAnchor(i)}
+        recap={recap}
+        routine={routine}
+        token={token}
+        viewer={viewer}
+      />
     ))}
   </article>
 );
+
+/** The stable in-page anchor for the routine at this position in the recap. */
+export const routineAnchor = (index: number) => `routine-${index + 1}`;
+
+const Routine = ({
+  id,
+  recap,
+  routine,
+  token,
+  viewer,
+}: {
+  id: string;
+  recap: server.PublishedRecap;
+  routine: server.PublishedRoutine;
+  token: string;
+  viewer: Viewer;
+}) => {
+  const dancers = joined(routine.dancers ?? [], ", ");
+  const style = joined([routine.format, routine.style, routine.division, routine.level]);
+  return (
+    <section id={id} className="recap-routine">
+      <h2 className="recap-routine-title">{routine.name}</h2>
+      {(dancers || style) && (
+        <p className="recap-byline">
+          {dancers && <strong className="recap-dancers">{dancers}</strong>}
+          {dancers && style && " · "}
+          {style}
+        </p>
+      )}
+      {routine.performances.length > 1 && (
+        <p className="recap-run">{runSummary(routine.performances)}</p>
+      )}
+      {routine.performances.map((performance, j) => (
+        <Performance
+          key={j}
+          performance={performance}
+          when={showsDay(recap, performance) ? formatDate(performance.day) : ""}
+          token={token}
+          viewer={viewer}
+        />
+      ))}
+    </section>
+  );
+};
 
 const Cover = ({
   recap,
@@ -237,24 +271,49 @@ const Performance = ({
   const matchup = matchupParts(performance).join(" · ");
   const heading = joined([when, matchup]);
   const results = performance.results ?? [];
-  const empty = results.length === 0 && !matchup;
+  const place = results.find(r => r.kind === ResultKindPlacement && r.rank != null);
+  const adjudications = results.filter(r => r.kind === ResultKindAdjudication);
+  const rows = results.filter(r => r !== place && r.kind !== ResultKindAdjudication);
   return (
     <div className="recap-performance">
       {heading && <h3>{heading}</h3>}
-      <ul className="recap-results">
-        {empty && <li className="recap-detail">{copy.share.recapPage.noResults}</li>}
-        {results.map((result, k) => {
-          const detail = resultDetail(result);
-          return (
-            <li key={k}>
-              <span className="recap-result">{resultText(result)}</span>
-              {detail && <span className="recap-detail"> ({detail})</span>}
-            </li>
-          );
-        })}
-      </ul>
+      {results.length === 0 && !matchup && (
+        <p className="recap-no-results">{copy.share.recapPage.noResults}</p>
+      )}
+      {place && <LargePlacement result={place} />}
+      {adjudications.map((result, k) => (
+        <p key={k} className="recap-adjudication">
+          {result.label}
+        </p>
+      ))}
+      {rows.length > 0 && (
+        <ul className="recap-results">
+          {rows.map((result, k) => {
+            const detail = resultDetail(result);
+            return (
+              <li key={k} className="recap-result-row">
+                <span className="recap-result">{resultText(result)}</span>
+                {detail && <span className="recap-detail">{detail}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <VideoList media={performance.media ?? []} token={token} />
       <PhotoRow media={performance.media ?? []} viewer={viewer} />
+    </div>
+  );
+};
+
+const LargePlacement = ({ result }: { result: server.PublishedResult }) => {
+  const detail = resultDetail(result);
+  return (
+    <div className="recap-place">
+      <span className="recap-place-rank">{ordinal(result.rank ?? 0)}</span>
+      {result.outOf != null && (
+        <span className="recap-place-field">{copy.share.recapPage.outOf(result.outOf)}</span>
+      )}
+      {detail && <span className="recap-place-detail">{detail}</span>}
     </div>
   );
 };

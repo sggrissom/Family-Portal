@@ -215,16 +215,15 @@ describe("recap page", () => {
         "2025-26",
         "Maple Hall, Riverton · Starlight Dance",
         `Results so far, as of ${new Date("2026-11-14T18:00:00Z").toLocaleDateString()}`,
-        "Solo · Contemporary · Teen",
-        "Carol",
         new Date("2026-11-15T00:00:00Z").toLocaleDateString(undefined, { timeZone: "UTC" }),
-        "2nd of 22",
-        " (Teen Solo)",
+        "2nd",
+        "of 22",
+        "Teen Solo",
         "Elite",
         "Category Winner",
-        " (Open · Carol)",
+        "Open · Carol",
         "Spirit Award",
-        " (Individual)",
+        "Individual",
         "287.5",
         "Went 1–1, lost in the Final",
         "Semifinal · vs The Comets · Won 3–1",
@@ -314,5 +313,132 @@ describe("recap cover photo", () => {
 
   it("is type only when the sender picked no event photo", () => {
     expect(images(page(weekend))).toEqual([]);
+  });
+});
+
+describe("recap routine", () => {
+  const routines = (node: any) => findAll(node, n => n.type === "section");
+  /** An element's whole text, its children's included, as one string. */
+  const text = (node: any): string =>
+    [node.props?.children]
+      .flat(Infinity)
+      .map((c: any) => (typeof c === "string" || typeof c === "number" ? String(c) : text(c)))
+      .join("");
+  const lines = (node: any) =>
+    findAll(node, n => n.type === "p" || n.type === "li" || /^h\d$/.test(n.type as string)).map(
+      text
+    );
+  const solo = weekend.routines[0];
+  const withRoutine = (routine: server.PublishedRoutine): server.PublishedRecap => ({
+    ...weekend,
+    routines: [routine],
+  });
+  const withResults = (results: server.PublishedResult[]) =>
+    withRoutine({ ...solo, performances: [{ ...solo.performances[0], results }] });
+
+  it("reads title, then dancers with the style, then adjudication and awards", () => {
+    const shown = lines(routines(page(weekend))[0]);
+    const order = [
+      "Paper Wings",
+      "Carol · Solo · Contemporary · Teen",
+      "Elite",
+      "Category WinnerOpen · Carol",
+    ].map(line => shown.indexOf(line));
+    expect(order.every(i => i >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("puts the dancers' names first and strong", () => {
+    const routine = withRoutine({ ...solo, dancers: ["Carol", "Dana"] });
+    const strong = findAll(routines(page(routine))[0], n => n.type === "strong").map(text);
+    expect(strong).toContain("Carol, Dana");
+  });
+
+  it("reads naturally with names hidden", () => {
+    const shown = lines(routines(page(withRoutine({ ...solo, dancers: [] })))[0]);
+    expect(shown).toContain("Solo · Contemporary · Teen");
+    expect(shown.some(l => l.trimStart().startsWith("·"))).toBe(false);
+  });
+
+  const large = (node: any) => findAll(node, n => n.props?.className === "recap-place");
+
+  it("sets the ranked placement's ordinal apart from its field size, with its category", () => {
+    const place = large(page(weekend));
+    expect(place).toHaveLength(1);
+    expect(texts(place[0])).toEqual(["2nd", "of 22", "Teen Solo"]);
+    expect(texts(page(weekend))).not.toContain("2nd of 22");
+  });
+
+  it("gives the first ranked placement the large treatment and lists the others as rows", () => {
+    const shown = page(
+      withResults([
+        result({ kind: "placement", label: "Finalist" }),
+        result({ kind: "placement", rank: 1, outOf: null, category: "Overall" }),
+        result({ kind: "placement", rank: 3, outOf: 10, category: "Teen" }),
+      ])
+    );
+    expect(large(shown).map(texts)).toEqual([["1st", "Overall"]]);
+    expect(lines(routines(shown)[0])).toEqual(
+      expect.arrayContaining(["Finalist", "3rd of 10Teen"])
+    );
+  });
+
+  it("shows no large placement when no placement has a rank", () => {
+    const shown = page(withResults([result({ kind: "placement", label: "Finalist" })]));
+    expect(large(shown)).toEqual([]);
+    expect(lines(routines(shown)[0])).toContain("Finalist");
+  });
+
+  it("puts each adjudication on its own line", () => {
+    const shown = lines(
+      routines(
+        page(
+          withResults([
+            result({ kind: "adjudication", label: "Elite" }),
+            result({ label: "Spirit Award" }),
+          ])
+        )
+      )[0]
+    );
+    expect(shown).toContain("Elite");
+    expect(shown).toContain("Spirit Award");
+  });
+
+  it("keeps a long award name whole, with its category and dancer beside it", () => {
+    const name = "Outstanding Choreography and Musical Interpretation Award";
+    const shown = lines(
+      routines(
+        page(withResults([result({ label: name, category: "Open", dancerName: "Carol" })]))
+      )[0]
+    );
+    expect(shown).toContain(`${name}Open · Carol`);
+  });
+
+  it("marks a dancer's own result Individual when names are hidden", () => {
+    const shown = lines(
+      routines(page(withResults([result({ label: "Spirit Award", individual: true })])))[0]
+    );
+    expect(shown).toContain("Spirit AwardIndividual");
+  });
+
+  it("says quietly that a performance has no results", () => {
+    const shown = lines(routines(page(withResults([])))[0]);
+    expect(shown.slice(0, 2)).toEqual(["Paper Wings", "Carol · Solo · Contemporary · Teen"]);
+    expect(shown[shown.length - 1]).toBe("No results recorded");
+  });
+
+  it("shows each round's opponent and outcome and the run summary for a matchup routine", () => {
+    const shown = lines(routines(page(weekend))[1]);
+    expect(shown).toEqual([
+      "Head to Head",
+      "Duo",
+      "Went 1–1, lost in the Final",
+      "Semifinal · vs The Comets · Won 3–1",
+      "Final · vs Night Owls · Lost",
+    ]);
+  });
+
+  it("gives each routine a stable anchor", () => {
+    expect(routines(page(weekend)).map(r => r.props.id)).toEqual(["routine-1", "routine-2"]);
   });
 });
