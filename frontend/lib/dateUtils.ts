@@ -95,6 +95,17 @@ export const naturalDayRange = (startDay: string, endDay: string): string => {
   return day ? naturalDay.format(day) : "";
 };
 
+const weekdayDay = new Intl.DateTimeFormat(undefined, {
+  weekday: "long",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+/** A record day with its weekday, for headings within one event: "Saturday, Nov 14". */
+export const naturalWeekday = (day: string): string =>
+  isRealDate(day) ? weekdayDay.format(new Date(day)) : "";
+
 export const formatDateTime = (dateString: string): string => {
   if (!dateString) return "";
   const date = new Date(dateString);
