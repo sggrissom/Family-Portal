@@ -225,6 +225,72 @@ block(`
 `);
 
 block(`
+.recap-index {
+  margin-bottom: 20px;
+  padding: 12px 0;
+  border-top: 1px solid var(--recap-rule);
+  border-bottom: 1px solid var(--recap-rule);
+}
+`);
+
+block(`
+.recap-index ol {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+`);
+
+block(`
+.recap-index a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  padding: 6px 0;
+  color: var(--recap-ink);
+  text-decoration: none;
+}
+`);
+
+block(`
+.recap-index-name {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--recap-mint);
+  text-underline-offset: 3px;
+}
+`);
+
+block(`
+.recap-index-dancers {
+  color: var(--recap-muted);
+  font-size: 0.875rem;
+}
+`);
+
+block(`
+.recap-day {
+  margin: 20px 0 0;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--recap-mint);
+  color: var(--recap-green);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+`);
+
+block(`
+.recap-day + .recap-routine {
+  border-top: 0;
+}
+`);
+
+block(`
 .recap-routine {
   padding: 24px 0;
   border-top: 1px solid var(--recap-rule);

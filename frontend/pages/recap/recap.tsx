@@ -5,7 +5,7 @@ import * as server from "../../server";
 import { copy } from "../../lib/copy";
 import { classifyPlaybackError } from "../../lib/videoPlayback";
 import { uploadUrl } from "../../lib/videoUpload";
-import { formatDate, isRealDate, naturalDayRange, toDateInputValue } from "../../lib/dateUtils";
+import { naturalDayRange, naturalWeekday, toDateInputValue } from "../../lib/dateUtils";
 import { matchupParts, runSummary } from "../../lib/matchups";
 import {
   ordinal,
@@ -112,13 +112,24 @@ function localDay(timestamp: string): string {
 const joined = (parts: (string | null | undefined)[], separator = " · ") =>
   parts.filter(Boolean).join(separator);
 
-/** A performance's own day shows when the event spans days or it fell on another day. */
-function showsDay(recap: server.PublishedRecap, performance: server.PublishedPerformance): boolean {
-  if (!isRealDate(performance.day)) return false;
-  const start = toDateInputValue(recap.startDay);
-  const end = toDateInputValue(recap.endDay);
-  const multiDay = end !== "" && end !== start;
-  return multiDay || toDateInputValue(performance.day) !== start;
+type DayGroup = { day: string; routines: number[] };
+
+/** Day headers only when every performance has a day and there are at least two; a routine sits under its first performance's day. */
+function dayGroups(routines: server.PublishedRoutine[]): DayGroup[] | null {
+  const days = routines.flatMap(routine =>
+    routine.performances.length === 0
+      ? [""]
+      : routine.performances.map(performance => toDateInputValue(performance.day))
+  );
+  if (days.includes("") || new Set(days).size < 2) return null;
+  const groups = new Map<string, number[]>();
+  routines.forEach((routine, i) => {
+    const day = toDateInputValue(routine.performances[0].day);
+    groups.set(day, [...(groups.get(day) ?? []), i]);
+  });
+  return [...groups]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, members]) => ({ day, routines: members }));
 }
 
 function resultDetail(result: server.PublishedResult): string {
@@ -136,36 +147,83 @@ const Recap = ({
   createdAt: string;
   token: string;
   viewer: Viewer;
-}) => (
-  <article className="recap-page">
-    <Cover recap={recap} createdAt={createdAt} viewer={viewer} />
-    <EventMedia media={recap.media ?? []} token={token} viewer={viewer} />
-    {recap.routines.map((routine, i) => (
-      <Routine
-        key={i}
-        id={routineAnchor(i)}
-        recap={recap}
-        routine={routine}
-        token={token}
-        viewer={viewer}
-      />
-    ))}
-  </article>
-);
+}) => {
+  const routine = (i: number, day: string) => (
+    <Routine
+      key={i}
+      id={routineAnchor(i)}
+      routine={recap.routines[i]}
+      day={day}
+      token={token}
+      viewer={viewer}
+    />
+  );
+  const groups = dayGroups(recap.routines);
+  return (
+    <article className="recap-page">
+      <Cover recap={recap} createdAt={createdAt} viewer={viewer} />
+      <JumpIndex routines={recap.routines} />
+      <EventMedia media={recap.media ?? []} token={token} viewer={viewer} />
+      {groups
+        ? groups.map(group => (
+            <preact.Fragment key={group.day}>
+              <h2 className="recap-day">{naturalWeekday(group.day)}</h2>
+              {group.routines.map(i => routine(i, group.day))}
+            </preact.Fragment>
+          ))
+        : recap.routines.map((_, i) => routine(i, ""))}
+    </article>
+  );
+};
+
+const JUMP_INDEX_AFTER = 5;
+
+/** Scrolls in place: a hash change would make the router fetch and redraw the page. */
+function jumpTo(id: string, event: Event) {
+  const target = document.getElementById(id);
+  if (!target) return;
+  event.preventDefault();
+  target.scrollIntoView({ behavior: "smooth" });
+}
+
+const JumpIndex = ({ routines }: { routines: server.PublishedRoutine[] }) => {
+  if (routines.length <= JUMP_INDEX_AFTER) return null;
+  return (
+    <nav className="recap-index" aria-label={copy.share.recapPage.routines}>
+      <ol>
+        {routines.map((routine, i) => {
+          const dancers = joined(routine.dancers ?? [], ", ");
+          return (
+            <li key={i}>
+              <a
+                href={`#${routineAnchor(i)}`}
+                onClick={vlens.cachePartial(jumpTo, routineAnchor(i))}
+              >
+                <span className="recap-index-name">{routine.name}</span>
+                {dancers && <span className="recap-index-dancers">{dancers}</span>}
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+};
 
 /** The stable in-page anchor for the routine at this position in the recap. */
 export const routineAnchor = (index: number) => `routine-${index + 1}`;
 
+/** Under a day header, only a performance on another day shows its own day. */
 const Routine = ({
   id,
-  recap,
   routine,
+  day,
   token,
   viewer,
 }: {
   id: string;
-  recap: server.PublishedRecap;
   routine: server.PublishedRoutine;
+  day: string;
   token: string;
   viewer: Viewer;
 }) => {
@@ -188,7 +246,9 @@ const Routine = ({
         <Performance
           key={j}
           performance={performance}
-          when={showsDay(recap, performance) ? formatDate(performance.day) : ""}
+          when={
+            day && toDateInputValue(performance.day) !== day ? naturalWeekday(performance.day) : ""
+          }
           token={token}
           viewer={viewer}
         />

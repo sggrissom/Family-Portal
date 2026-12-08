@@ -215,7 +215,6 @@ describe("recap page", () => {
         "2025-26",
         "Maple Hall, Riverton · Starlight Dance",
         `Results so far, as of ${new Date("2026-11-14T18:00:00Z").toLocaleDateString()}`,
-        new Date("2026-11-15T00:00:00Z").toLocaleDateString(undefined, { timeZone: "UTC" }),
         "2nd",
         "of 22",
         "Teen Solo",
@@ -440,5 +439,125 @@ describe("recap routine", () => {
 
   it("gives each routine a stable anchor", () => {
     expect(routines(page(weekend)).map(r => r.props.id)).toEqual(["routine-1", "routine-2"]);
+  });
+});
+
+describe("recap days", () => {
+  const noDay = "0001-01-01T00:00:00Z";
+  const on = (date: string) => `2026-11-${date}T00:00:00Z`;
+  const performance = (day: string): server.PublishedPerformance => ({
+    day,
+    round: "",
+    opponent: "",
+    outcome: "",
+    scoreFor: null,
+    scoreAgainst: null,
+    results: [result({ label: "Spirit Award" })],
+    media: [],
+  });
+  const routine = (name: string, ...days: string[]): server.PublishedRoutine => ({
+    name,
+    format: "Solo",
+    style: "",
+    division: "",
+    level: "",
+    dancers: [],
+    performances: days.map(performance),
+  });
+  const program = (...routines: server.PublishedRoutine[]): server.PublishedRecap => ({
+    ...weekend,
+    startDay: on("14"),
+    endDay: on("15"),
+    routines,
+  });
+  const line = (node: any) => texts(node).join("");
+  const dayHeaders = (node: any) =>
+    findAll(node, n => n.props?.className === "recap-day").map(line);
+  /** Day headers and routine titles in page order. */
+  const outline = (node: any) =>
+    findAll(
+      node,
+      n => n.props?.className === "recap-day" || n.props?.className === "recap-routine-title"
+    ).map(line);
+  const headings = (node: any) => findAll(node, n => n.type === "h3").map(line);
+
+  it("has no day headers or dates when every performance is on one day", () => {
+    const shown = page(program(routine("Paper Wings", on("14")), routine("Blue Hour", on("14"))));
+    expect(dayHeaders(shown)).toEqual([]);
+    expect(headings(shown)).toEqual([]);
+  });
+
+  it("has no day headers or dates when any performance has no day", () => {
+    const shown = page(
+      program(routine("Paper Wings", on("14"), on("15")), routine("Blue Hour", noDay))
+    );
+    expect(dayHeaders(shown)).toEqual([]);
+    expect(headings(shown)).toEqual([]);
+  });
+
+  it("groups routines under their day, keeping their order within it", () => {
+    const shown = page(
+      program(
+        routine("Paper Wings", on("14")),
+        routine("Blue Hour", on("15")),
+        routine("Lanterns", on("14")),
+        routine("Undertow", on("15"))
+      )
+    );
+    expect(outline(shown)).toEqual([
+      "Saturday, Nov 14",
+      "Paper Wings",
+      "Lanterns",
+      "Sunday, Nov 15",
+      "Blue Hour",
+      "Undertow",
+    ]);
+    expect(headings(shown)).toEqual([]);
+  });
+
+  it("keeps a two-day routine whole under its first day, with the later day on its performance", () => {
+    const shown = page(
+      program(routine("Paper Wings", on("14"), on("15")), routine("Blue Hour", on("15")))
+    );
+    expect(outline(shown)).toEqual([
+      "Saturday, Nov 14",
+      "Paper Wings",
+      "Sunday, Nov 15",
+      "Blue Hour",
+    ]);
+    const first = findAll(shown, n => n.props?.id === "routine-1")[0];
+    expect(headings(first)).toEqual(["Sunday, Nov 15"]);
+  });
+
+  const indexLinks = (node: any) =>
+    findAll(node, n => n.props?.className === "recap-index").flatMap(nav =>
+      findAll(nav, n => n.type === "a").map(a => [
+        a.props.href,
+        texts(a).filter(Boolean).join(" · "),
+      ])
+    );
+
+  it("has no jump index for five routines or fewer", () => {
+    const five = ["A", "B", "C", "D", "E"].map(name => routine(name, on("14")));
+    expect(indexLinks(page(program(...five)))).toEqual([]);
+  });
+
+  it("lists past five routines with their dancers right after the cover, linking to each", () => {
+    const six = ["Paper Wings", "Blue Hour", "Lanterns", "Undertow", "Fable", "Ember"].map(
+      (name, i) => ({ ...routine(name, on("14")), dancers: i === 0 ? ["Carol", "Dana"] : [] })
+    );
+    const shown = page(program(...six));
+    expect(indexLinks(shown)).toEqual([
+      ["#routine-1", "Paper Wings · Carol, Dana"],
+      ["#routine-2", "Blue Hour"],
+      ["#routine-3", "Lanterns"],
+      ["#routine-4", "Undertow"],
+      ["#routine-5", "Fable"],
+      ["#routine-6", "Ember"],
+    ]);
+    const article = findAll(shown, n => n.type === "article")[0];
+    const children = [article.props.children].flat(Infinity).filter(Boolean);
+    expect(children[0].type).toBe("header");
+    expect(children[1].props.className).toBe("recap-index");
   });
 });
