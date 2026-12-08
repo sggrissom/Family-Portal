@@ -13,6 +13,7 @@ import {
   ordinal,
   quickLabels,
   resultText,
+  sortResults,
 } from "./activityResults";
 
 function result(kind: string, fields: Partial<ResultLike> = {}): ResultLike {
@@ -161,5 +162,22 @@ describe("bestFinish", () => {
     expect(best?.view.name).toBe("spring");
     expect(best?.result.rank).toBe(1);
     expect(bestFinish([views[1]])).toBeNull();
+  });
+});
+
+describe("sortResults", () => {
+  it("puts kinds it doesn't know after the known ones, keeping their order", () => {
+    const sorted = sortResults([
+      { kind: "medal" },
+      { kind: ResultKindScore },
+      { kind: "ribbon" },
+      { kind: ResultKindPlacement },
+    ]);
+    expect(sorted.map(r => r.kind)).toEqual([
+      ResultKindPlacement,
+      ResultKindScore,
+      "medal",
+      "ribbon",
+    ]);
   });
 });

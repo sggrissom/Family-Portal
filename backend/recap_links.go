@@ -32,6 +32,13 @@ var recapResultKindOrder = []string{
 	ResultKindScore,
 }
 
+func recapResultKindRank(kind string) int {
+	if rank := slices.Index(recapResultKindOrder, kind); rank >= 0 {
+		return rank
+	}
+	return len(recapResultKindOrder)
+}
+
 func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRecap, []RecapMediaPick, error) {
 	if len(in.Routines) == 0 {
 		return PublishedRecap{}, nil, ErrRecapEmpty
@@ -126,7 +133,7 @@ func publishedPerformance(tx *vbolt.Tx, appearance Appearance, names map[int]str
 	}
 	results := sortResults(GetAppearanceResults(tx, appearance.Id))
 	sort.SliceStable(results, func(i, j int) bool {
-		return slices.Index(recapResultKindOrder, results[i].Kind) < slices.Index(recapResultKindOrder, results[j].Kind)
+		return recapResultKindRank(results[i].Kind) < recapResultKindRank(results[j].Kind)
 	})
 	for _, result := range results {
 		published := PublishedResult{
@@ -165,6 +172,8 @@ func recapLinkView(tx *vbolt.Tx, user User, link RecapLink, now time.Time) Recap
 		CanRevoke:    canRevokeRecapLink(tx, user, link),
 		RoutineCount: len(link.Recap.Routines),
 		IsSnapshot:   link.Recap.IsSnapshot,
+
+		SnapshotLabel: link.SnapshotLabel,
 	}
 	if !link.ExpiresAt.IsZero() {
 		expires := link.ExpiresAt
@@ -220,6 +229,7 @@ func CreateRecapLink(ctx *vbeam.Context, req CreateRecapLinkRequest) (resp Creat
 		Media:     picks,
 
 		PreviewImageId: previewId,
+		SnapshotLabel:  req.Recap.legacySnapshotLabel,
 	}
 	if req.ExpiresInDays > 0 {
 		link.ExpiresAt = now.AddDate(0, 0, req.ExpiresInDays)
@@ -294,7 +304,9 @@ func GetRecap(ctx *vbeam.Context, req GetRecapRequest) (resp GetRecapResponse, e
 		return
 	}
 	resp.Recap = withEmptyLists(link.Recap)
-	resp.CreatedAt = link.CreatedAt
+	if link.Recap.IsSnapshot {
+		resp.CreatedAt = link.CreatedAt
+	}
 	addLiveRecapMedia(ctx.Tx, link, token, &resp.Recap)
 	return
 }
