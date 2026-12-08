@@ -380,38 +380,122 @@ block(`
 block(`
 .recap-videos {
   display: grid;
-  gap: 10px;
-  margin-top: 10px;
+  gap: 12px;
+  margin-top: 16px;
 }
 `);
 
 block(`
 .recap-video {
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
   overflow: hidden;
-  background: #000;
+  background: var(--recap-ink);
 }
 `);
 
 block(`
 .recap-video video,
 .recap-video img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  max-height: 70vh;
-  object-fit: contain;
+  height: 100%;
+  object-fit: cover;
 }
 `);
 
 block(`
-.recap-video-soon {
-  display: grid;
-  gap: 4px;
-  padding: 24px 16px;
-  background: var(--surface);
-  color: var(--muted);
+.recap-video video[controls] {
+  object-fit: contain;
+  background: #000;
+}
+`);
+
+block(`
+.recap-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 72px;
+  height: 72px;
+  margin: -36px 0 0 -36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--recap-mint);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+`);
+
+block(`
+.recap-play::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: -14px 0 0 -8px;
+  border-style: solid;
+  border-width: 14px 0 14px 24px;
+  border-color: transparent transparent transparent var(--recap-ink);
+}
+`);
+
+block(`
+.recap-play:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+`);
+
+block(`
+.recap-play:focus-visible {
+  outline: 3px solid var(--recap-paper);
+  outline-offset: 3px;
+}
+`);
+
+block(`
+.recap-video-soon img {
+  opacity: 0.25;
+}
+`);
+
+block(`
+.recap-video-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  color: var(--recap-paper);
   text-align: center;
+}
+`);
+
+block(`
+.recap-video-message span {
+  color: rgba(251, 248, 243, 0.8);
+}
+`);
+
+block(`
+.recap-try-again {
+  margin-top: 4px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--recap-mint);
+  color: var(--recap-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 `);
 
@@ -419,23 +503,25 @@ block(`
 .recap-photos {
   display: flex;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 12px;
   overflow-x: auto;
   padding-bottom: 4px;
+  scroll-snap-type: x proximity;
 }
 `);
 
 block(`
 .recap-photo {
   flex: 0 0 auto;
-  width: 96px;
-  height: 96px;
+  width: 104px;
+  aspect-ratio: 4 / 5;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 8px;
   overflow: hidden;
-  background: var(--surface);
+  background: var(--recap-rule);
   cursor: zoom-in;
+  scroll-snap-align: start;
 }
 `);
 
@@ -445,6 +531,13 @@ block(`
   height: 100%;
   object-fit: cover;
   display: block;
+}
+`);
+
+block(`
+.recap-photo:focus-visible {
+  outline: 2px solid var(--recap-green);
+  outline-offset: 2px;
 }
 `);
 
