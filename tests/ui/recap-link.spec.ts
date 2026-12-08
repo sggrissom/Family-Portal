@@ -167,8 +167,8 @@ test("a recap link opens signed out with its preview card, event and performance
   });
 
   await test.step("they see the results, then the video, then the picked photo", async () => {
-    const videos = phone.locator(".recap-results + .recap-videos");
-    const row = phone.locator(".recap-results + .recap-videos + .recap-photos");
+    const videos = phone.locator(".recap-performance > h3 + .recap-videos");
+    const row = phone.locator(".recap-performance > h3 + .recap-videos + .recap-photos");
     await expect(async () => {
       await phone.reload();
       await expect(videos.locator("video")).toHaveCount(1, { timeout: 2000 });
