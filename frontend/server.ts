@@ -2488,6 +2488,8 @@ export interface RecapInput {
     routines: RecapRoutineInput[]
     mediaIds: number[]
     previewMediaId: number
+    groupBy: string
+    sortByPlacement: boolean
 }
 
 export interface RecapLinkView {
@@ -2511,6 +2513,9 @@ export interface PublishedRecap {
     host: string
     isSnapshot: boolean
     routines: PublishedRoutine[]
+    groupBy: string
+    sortByPlacement: boolean
+    cover: RecapMedia | null
     media: RecapMedia[]
 }
 

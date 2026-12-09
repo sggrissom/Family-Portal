@@ -287,7 +287,11 @@ export function competitionShareText(share: CompetitionShare): string {
 /** The sender's choices for a hosted link; the server builds the snapshot from the records. Revisions let it refuse results that changed since the sender saw them. */
 export function recapLinkInput(
   share: CompetitionShare,
-  appearances: server.AppearanceDetail[]
+  appearances: server.AppearanceDetail[],
+  layout: Pick<server.RecapInput, "groupBy" | "sortByPlacement"> = {
+    groupBy: "",
+    sortByPlacement: false,
+  }
 ): server.RecapInput {
   const revisions = new Map(appearances.map(d => [d.appearance.id, d.appearance.revision]));
   return {
@@ -303,6 +307,7 @@ export function recapLinkInput(
     })),
     mediaIds: includedIds(share.media),
     previewMediaId: share.preview ?? 0,
+    ...layout,
   };
 }
 

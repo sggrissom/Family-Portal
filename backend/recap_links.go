@@ -52,13 +52,24 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 	}
 
 	recap := PublishedRecap{
-		EventName:  event.Name,
-		SeasonName: GetSeasonById(tx, event.SeasonId).Name,
-		StartDay:   event.StartDate,
-		EndDay:     event.EndDate,
-		Location:   event.Location,
-		Host:       event.Host,
-		IsSnapshot: in.IsSnapshot,
+		EventName:       event.Name,
+		SeasonName:      GetSeasonById(tx, event.SeasonId).Name,
+		StartDay:        event.StartDate,
+		EndDay:          event.EndDate,
+		Location:        event.Location,
+		Host:            event.Host,
+		IsSnapshot:      in.IsSnapshot,
+		SortByPlacement: in.SortByPlacement,
+	}
+	switch in.GroupBy {
+	case "day", "none":
+		recap.GroupBy = in.GroupBy
+	case "dancer":
+		if in.ShowsNames {
+			recap.GroupBy = "dancer"
+		} else {
+			recap.GroupBy = "day"
+		}
 	}
 	names := familyNames(tx, event.FamilyId)
 

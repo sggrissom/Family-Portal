@@ -234,6 +234,21 @@ block(`
 `);
 
 block(`
+.recap-index-title {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+`);
+
+block(`
+.recap-index-group {
+  margin: 12px 0 2px;
+  color: var(--recap-muted);
+  font-size: 0.8125rem;
+}
+`);
+
+block(`
 .recap-index ol {
   display: grid;
   grid-template-columns: fit-content(50%) minmax(0, 1fr);
@@ -273,6 +288,33 @@ block(`
 `);
 
 block(`
+.recap-index-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  color: var(--recap-muted);
+  font-size: 0.875rem;
+}
+`);
+
+block(`
+.recap-index-result {
+  color: var(--recap-ink);
+  font-variant-numeric: tabular-nums;
+}
+`);
+
+block(`
+.recap-index-media {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+`);
+
+block(`
 .recap-index-dancers {
   overflow: hidden;
   color: var(--recap-muted);
@@ -293,6 +335,7 @@ block(`
   .recap-index a {
     padding: 4px 0;
   }
+  .recap-index-details,
   .recap-index-dancers {
     font-size: 0.8125rem;
   }
@@ -678,6 +721,20 @@ block(`
   background: rgba(255, 255, 255, 0.9);
   color: #111;
   font: inherit;
+  cursor: pointer;
+}
+`);
+
+block(`
+.recap-more-photos {
+  margin-top: 8px;
+}
+`);
+
+block(`
+.recap-more-photos > summary {
+  color: var(--recap-green);
+  font-size: 0.875rem;
   cursor: pointer;
 }
 `);

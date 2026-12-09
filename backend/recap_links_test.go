@@ -112,7 +112,7 @@ func TestRecapLinkServesTheApprovedSnapshotWithoutSigningIn(t *testing.T) {
 		`"routines":[{"name":"Rise Up","format":"group","style":"","division":"","level":"","dancers":["Alice","Bob"],` +
 		`"performances":[{"day":"0001-01-01T00:00:00Z","round":"","opponent":"","outcome":"","results":[` +
 		`{"kind":"placement","label":"","rank":1,"outOf":12,"category":"","dancerName":"","individual":false},` +
-		`{"kind":"award","label":"Judges' Choice","category":"","dancerName":"Alice","individual":true}],"media":[]}]}],"media":[]}`
+		`{"kind":"award","label":"Judges' Choice","category":"","dancerName":"Alice","individual":true}],"media":[]}]}],"groupBy":"","sortByPlacement":false,"cover":null,"media":[]}`
 	if string(body) != want {
 		t.Errorf("public recap = %s\nwant            %s", body, want)
 	}
@@ -194,7 +194,7 @@ func TestRecapLinkBuildsEveryFieldFromTheRecords(t *testing.T) {
 		`{"kind":"adjudication","label":"Elite","category":"","dancerName":"","individual":false},` +
 		`{"kind":"award","label":"Choreography Award","category":"","dancerName":"","individual":false},` +
 		`{"kind":"award","label":"Category Winner","category":"Open","dancerName":"Carol","individual":true},` +
-		`{"kind":"score","label":"","category":"","score":287.5,"dancerName":"","individual":false}],"media":[]}]}],"media":[]}`
+		`{"kind":"score","label":"","category":"","score":287.5,"dancerName":"","individual":false}],"media":[]}]}],"groupBy":"","sortByPlacement":false,"cover":null,"media":[]}`
 	if string(body) != want {
 		t.Errorf("public recap = %s\nwant            %s", body, want)
 	}
