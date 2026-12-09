@@ -89,6 +89,7 @@ test("a weekend recap reads as a program: day headers, a jump index, and routine
       const name = await link.locator(".recap-index-name").boundingBox();
       const crew = await link.locator(".recap-index-dancers").boundingBox();
       expect(crew!.x, "dancers sit beside the routine name").toBeGreaterThan(name!.x + name!.width);
+      expect(crew!.height, "dancers stay on one line").toBeLessThan(24);
     }
 
     const thunder = phone.locator(".recap-routine", {

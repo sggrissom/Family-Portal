@@ -3,6 +3,7 @@ package backend
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"family/cfg"
 	"time"
@@ -28,6 +29,9 @@ type RecapLink struct {
 	// PreviewImageId is the picked photo or video shown in social preview
 	// cards, or 0 for none.
 	PreviewImageId int
+	// SnapshotLabel is the text an older iOS app sent with a snapshot and
+	// still shows in its list of links; empty for everything else.
+	SnapshotLabel string
 }
 
 // A RecapMediaPick is one photo or video the sender chose, kept server-side
@@ -55,6 +59,8 @@ type PublishedRecap struct {
 	Routines   []PublishedRoutine `json:"routines"`
 	// Media is the event's own picks, filled on each read and never stored.
 	Media []RecapMedia `json:"media"`
+
+	legacySnapshotLabel string `json:"-"`
 }
 
 type PublishedRoutine struct {
@@ -112,13 +118,13 @@ type PublishedResult struct {
 }
 
 // Version 1 of each snapshot type held composed text. It still decodes, as
-// the event name, routine names and result labels (ADR 0004).
+// the event name, routine names, matchup lines (as rounds), result labels and
+// result details (as categories) (ADR 0004).
 func PackPublishedResult(self *PublishedResult, buf *vpack.Buffer) {
 	if vpack.Version(2, buf) < 2 {
-		var detail string
 		vpack.String(&self.Kind, buf)
 		vpack.String(&self.Label, buf)
-		vpack.String(&detail, buf)
+		vpack.String(&self.Category, buf)
 		return
 	}
 	vpack.String(&self.Kind, buf)
@@ -133,9 +139,9 @@ func PackPublishedResult(self *PublishedResult, buf *vpack.Buffer) {
 
 func PackPublishedPerformance(self *PublishedPerformance, buf *vpack.Buffer) {
 	if vpack.Version(2, buf) < 2 {
-		var when, matchup string
+		var when string
 		vpack.String(&when, buf)
-		vpack.String(&matchup, buf)
+		vpack.String(&self.Round, buf)
 		vpack.Slice(&self.Results, PackPublishedResult, buf)
 		return
 	}
@@ -176,6 +182,7 @@ func PackPublishedRecap(self *PublishedRecap, buf *vpack.Buffer) {
 		vpack.String(&snapshotLabel, buf)
 		vpack.Slice(&self.Routines, PackPublishedRoutine, buf)
 		self.IsSnapshot = snapshotLabel != ""
+		self.legacySnapshotLabel = snapshotLabel
 		return
 	}
 	vpack.String(&self.EventName, buf)
@@ -197,7 +204,7 @@ func PackRecapMediaPick(self *RecapMediaPick, buf *vpack.Buffer) {
 }
 
 func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
-	version := vpack.Version(3, buf)
+	version := vpack.Version(4, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Int(&self.EventId, buf)
@@ -211,6 +218,11 @@ func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
 	}
 	if version >= 3 {
 		vpack.Int(&self.PreviewImageId, buf)
+	}
+	if version >= 4 {
+		vpack.String(&self.SnapshotLabel, buf)
+	} else {
+		self.SnapshotLabel = self.Recap.legacySnapshotLabel
 	}
 }
 
@@ -308,6 +320,37 @@ type RecapInput struct {
 	// PreviewMediaId is one of the picked photos or ready videos, or 0 for no
 	// preview picture.
 	PreviewMediaId int `json:"previewMediaId"`
+
+	legacySnapshotLabel string `json:"-"`
+}
+
+// UnmarshalJSON also takes the request older iOS apps send: composed text with
+// no showsNames or isSnapshot. A routine roster there means names were shown,
+// and a snapshot label means a snapshot.
+func (in *RecapInput) UnmarshalJSON(data []byte) error {
+	type plain RecapInput
+	if err := json.Unmarshal(data, (*plain)(in)); err != nil {
+		return err
+	}
+	var legacy struct {
+		SnapshotLabel string `json:"snapshotLabel"`
+		Routines      []struct {
+			Roster string `json:"roster"`
+		} `json:"routines"`
+	}
+	if err := json.Unmarshal(data, &legacy); err != nil {
+		return err
+	}
+	if legacy.SnapshotLabel != "" {
+		in.IsSnapshot = true
+		in.legacySnapshotLabel = legacy.SnapshotLabel
+	}
+	for _, routine := range legacy.Routines {
+		if routine.Roster != "" {
+			in.ShowsNames = true
+		}
+	}
+	return nil
 }
 
 type RecapRoutineInput struct {
@@ -336,6 +379,8 @@ type RecapLinkView struct {
 	CanRevoke     bool       `json:"canRevoke"`
 	RoutineCount  int        `json:"routineCount"`
 	IsSnapshot    bool       `json:"isSnapshot"`
+	// SnapshotLabel is for older iOS apps, which show it in the list.
+	SnapshotLabel string `json:"snapshotLabel"`
 }
 
 type CreateRecapLinkResponse struct {

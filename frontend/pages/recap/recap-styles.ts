@@ -236,7 +236,7 @@ block(`
 block(`
 .recap-index ol {
   display: grid;
-  grid-template-columns: fit-content(50%) 1fr;
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
   gap: 2px;
   margin: 0;
   padding: 0;
@@ -274,8 +274,28 @@ block(`
 
 block(`
 .recap-index-dancers {
+  overflow: hidden;
   color: var(--recap-muted);
   font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+`);
+
+block(`
+@media (max-width: 600px) {
+  .recap-index {
+    padding: 6px 0;
+  }
+  .recap-index ol {
+    gap: 0;
+  }
+  .recap-index a {
+    padding: 4px 0;
+  }
+  .recap-index-dancers {
+    font-size: 0.8125rem;
+  }
 }
 `);
 
@@ -325,7 +345,7 @@ block(`
 
 block(`
 .recap-byline {
-  margin-top: 4px;
+  margin-top: 8px;
   color: var(--recap-muted);
 }
 `);
@@ -400,10 +420,21 @@ block(`
 
 block(`
 .recap-page .recap-adjudication {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
   margin-top: 10px;
   color: var(--recap-green);
   font-size: 1.125rem;
   font-weight: 700;
+}
+`);
+
+block(`
+.recap-adjudication .recap-detail {
+  font-size: 1rem;
+  font-weight: 400;
 }
 `);
 
