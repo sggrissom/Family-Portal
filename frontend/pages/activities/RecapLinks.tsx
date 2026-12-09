@@ -15,6 +15,8 @@ import "./recap-links-styles";
 
 const text = copy.share.recapLink;
 
+type GroupBy = "dancer" | "day" | "none";
+
 export type RecapLinksState = {
   eventId: number;
   links: server.RecapLinkView[];
@@ -29,6 +31,8 @@ export type RecapLinksState = {
   /** Keys of the media the sender unticked for the next link. */
   unpicked: Set<string>;
   preview: RecapPreviewChoice;
+  groupBy: GroupBy | null;
+  sortByPlacement: boolean;
 };
 
 export function newRecapLinks(): RecapLinksState {
@@ -45,6 +49,8 @@ export function newRecapLinks(): RecapLinksState {
     busyId: 0,
     unpicked: new Set(),
     preview: "default",
+    groupBy: null,
+    sortByPlacement: false,
   };
 }
 
@@ -59,6 +65,8 @@ export async function openRecapLinks(state: RecapLinksState, eventId: number) {
   state.loadError = "";
   state.unpicked = new Set();
   state.preview = "default";
+  state.groupBy = null;
+  state.sortByPlacement = false;
   const [resp, err] = await server.ListRecapLinks({ eventId });
   if (state.eventId !== eventId) return;
   if (err || !resp) state.loadError = text.loadFailed;
@@ -77,6 +85,21 @@ function setConfirming(state: RecapLinksState, confirming: boolean) {
   vlens.scheduleRedraw();
 }
 
+function recapGrouping(state: RecapLinksState, showsNames: boolean): GroupBy {
+  const requested = state.groupBy ?? (showsNames ? "dancer" : "day");
+  return requested === "dancer" && !showsNames ? "day" : requested;
+}
+
+function onGroupChange(state: RecapLinksState, event: Event) {
+  state.groupBy = (event.target as HTMLSelectElement).value as GroupBy;
+  vlens.scheduleRedraw();
+}
+
+function onSortChange(state: RecapLinksState, event: Event) {
+  state.sortByPlacement = (event.target as HTMLInputElement).checked;
+  vlens.scheduleRedraw();
+}
+
 async function onPublish(
   state: RecapLinksState,
   recap: CompetitionShare,
@@ -91,7 +114,10 @@ async function onPublish(
   const [resp, err] = await server.CreateRecapLink({
     eventId,
     expiresInDays: state.expiresInDays,
-    recap: recapLinkInput(recap, appearances),
+    recap: recapLinkInput(recap, appearances, {
+      groupBy: recapGrouping(state, recap.showsNames),
+      sortByPlacement: state.sortByPlacement,
+    }),
   });
   state.publishing = false;
   if (state.eventId !== eventId) return;
@@ -213,6 +239,13 @@ export const RecapLinks = ({
       ) : state.confirming ? (
         <div className="recap-link-confirm">
           <p>{text.confirm(included, showsNames, lastsText(state.expiresInDays))}</p>
+          {recap.preview !== null && (
+            <img
+              className="recap-link-cover-preview"
+              src={`/api/photo/${recap.preview}/thumb`}
+              alt={text.previewTitle}
+            />
+          )}
           <div className="recap-link-row">
             <button
               type="button"
@@ -233,7 +266,30 @@ export const RecapLinks = ({
           </div>
         </div>
       ) : (
-        <RecapMediaPicker state={state} recap={recap} />
+        <>
+          <div className="recap-link-row">
+            <label className="recap-link-expiry">
+              <span>{text.groupBy}</span>
+              <select
+                value={recapGrouping(state, showsNames)}
+                onChange={vlens.cachePartial(onGroupChange, state)}
+              >
+                {showsNames && <option value="dancer">{labels.roster}</option>}
+                <option value="day">{text.groupByDay}</option>
+                <option value="none">{text.groupByNone}</option>
+              </select>
+            </label>
+            <label className="recap-link-expiry">
+              <input
+                type="checkbox"
+                checked={state.sortByPlacement}
+                onChange={vlens.cachePartial(onSortChange, state)}
+              />
+              <span>{text.sortByPlacement}</span>
+            </label>
+          </div>
+          <RecapMediaPicker state={state} recap={recap} />
+        </>
       )}
 
       {!state.created && !state.confirming && (

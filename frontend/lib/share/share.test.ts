@@ -301,6 +301,8 @@ describe("competition share", () => {
       routines: [{ entryId: 1, performances: [{ appearanceId: 10, revision: 4, mediaIds: [] }] }],
       mediaIds: [],
       previewMediaId: 0,
+      groupBy: "",
+      sortByPlacement: false,
     });
     const shown = choose({ showsNames: true, isSnapshot: true });
     expect([shown.showsNames, shown.isSnapshot]).toEqual([true, true]);

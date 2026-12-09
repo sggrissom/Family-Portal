@@ -49,14 +49,18 @@ type RecapMediaPick struct {
 // the records when the link was created; the page writes all display text
 // (ADR 0004). Days are UTC midnight; a zero day is no date.
 type PublishedRecap struct {
-	EventName  string             `json:"eventName"`
-	SeasonName string             `json:"seasonName"`
-	StartDay   time.Time          `json:"startDay"`
-	EndDay     time.Time          `json:"endDay"`
-	Location   string             `json:"location"`
-	Host       string             `json:"host"`
-	IsSnapshot bool               `json:"isSnapshot"`
-	Routines   []PublishedRoutine `json:"routines"`
+	EventName       string             `json:"eventName"`
+	SeasonName      string             `json:"seasonName"`
+	StartDay        time.Time          `json:"startDay"`
+	EndDay          time.Time          `json:"endDay"`
+	Location        string             `json:"location"`
+	Host            string             `json:"host"`
+	IsSnapshot      bool               `json:"isSnapshot"`
+	Routines        []PublishedRoutine `json:"routines"`
+	GroupBy         string             `json:"groupBy"`
+	SortByPlacement bool               `json:"sortByPlacement"`
+	// Cover is the selected preview media, resolved alongside the live picks and never stored.
+	Cover *RecapMedia `json:"cover"`
 	// Media is the event's own picks, filled on each read and never stored.
 	Media []RecapMedia `json:"media"`
 
@@ -174,7 +178,8 @@ func PackPublishedRoutine(self *PublishedRoutine, buf *vpack.Buffer) {
 }
 
 func PackPublishedRecap(self *PublishedRecap, buf *vpack.Buffer) {
-	if vpack.Version(2, buf) < 2 {
+	version := vpack.Version(3, buf)
+	if version < 2 {
 		var subtitle, place, snapshotLabel string
 		vpack.String(&self.EventName, buf)
 		vpack.String(&subtitle, buf)
@@ -193,6 +198,10 @@ func PackPublishedRecap(self *PublishedRecap, buf *vpack.Buffer) {
 	vpack.String(&self.Host, buf)
 	vpack.Bool(&self.IsSnapshot, buf)
 	vpack.Slice(&self.Routines, PackPublishedRoutine, buf)
+	if version >= 3 {
+		vpack.String(&self.GroupBy, buf)
+		vpack.Bool(&self.SortByPlacement, buf)
+	}
 }
 
 func PackRecapMediaPick(self *RecapMediaPick, buf *vpack.Buffer) {
@@ -319,7 +328,9 @@ type RecapInput struct {
 	MediaIds   []int               `json:"mediaIds"`
 	// PreviewMediaId is one of the picked photos or ready videos, or 0 for no
 	// preview picture.
-	PreviewMediaId int `json:"previewMediaId"`
+	PreviewMediaId  int    `json:"previewMediaId"`
+	GroupBy         string `json:"groupBy,omitempty"`
+	SortByPlacement bool   `json:"sortByPlacement,omitempty"`
 
 	legacySnapshotLabel string `json:"-"`
 }

@@ -79,25 +79,26 @@ func liveRecapMedia(tx *vbolt.Tx, link RecapLink, pick RecapMediaPick) (Image, b
 
 func addLiveRecapMedia(tx *vbolt.Tx, link RecapLink, token string, recap *PublishedRecap) {
 	for i, pick := range link.Media {
-		if pick.Routine == recapEventMedia {
-			if image, ok := liveRecapMedia(tx, link, pick); ok {
-				recap.Media = append(recap.Media, recapMediaView(image, token, i))
+		dst := &recap.Media
+		if pick.Routine != recapEventMedia {
+			if pick.Routine < 0 || pick.Routine >= len(recap.Routines) {
+				continue
 			}
-			continue
-		}
-		if pick.Routine < 0 || pick.Routine >= len(recap.Routines) {
-			continue
-		}
-		performances := recap.Routines[pick.Routine].Performances
-		if pick.Performance < 0 || pick.Performance >= len(performances) {
-			continue
+			performances := recap.Routines[pick.Routine].Performances
+			if pick.Performance < 0 || pick.Performance >= len(performances) {
+				continue
+			}
+			dst = &performances[pick.Performance].Media
 		}
 		image, ok := liveRecapMedia(tx, link, pick)
 		if !ok {
 			continue
 		}
-		performance := &performances[pick.Performance]
-		performance.Media = append(performance.Media, recapMediaView(image, token, i))
+		media := recapMediaView(image, token, i)
+		*dst = append(*dst, media)
+		if recap.Cover == nil && pick.ImageId == link.PreviewImageId && image.Status == PhotoReady {
+			recap.Cover = &media
+		}
 	}
 }
 

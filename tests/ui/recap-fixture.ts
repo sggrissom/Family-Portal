@@ -291,6 +291,7 @@ export async function publishRecap(page: Page, include: string[]): Promise<strin
   }
   await dialog.getByRole("checkbox", { name: "Show names", exact: true }).setChecked(true);
   await dialog.getByRole("checkbox", { name: "Results so far", exact: true }).setChecked(false);
+  await dialog.getByLabel("Group by").selectOption("day");
   await dialog.getByRole("button", { name: "Create recap link" }).click();
   await dialog.getByRole("button", { name: "Publish link" }).click();
   const url = await dialog.getByRole("textbox", { name: "Recap link" }).inputValue();
