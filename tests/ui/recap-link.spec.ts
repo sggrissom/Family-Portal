@@ -167,8 +167,8 @@ test("a recap link opens signed out with its preview card, event and performance
   });
 
   await test.step("they see the results, then the video, then the picked photo", async () => {
-    const videos = phone.locator(".recap-results + .recap-videos");
-    const row = phone.locator(".recap-results + .recap-videos + .recap-photos");
+    const videos = phone.locator(".recap-performance > h3 + .recap-videos");
+    const row = phone.locator(".recap-performance > h3 + .recap-videos + .recap-photos");
     await expect(async () => {
       await phone.reload();
       await expect(videos.locator("video")).toHaveCount(1, { timeout: 2000 });
@@ -201,6 +201,20 @@ test("a recap link opens signed out with its preview card, event and performance
     expect(stream.headers()["content-type"]).toBe("video/mp4");
   });
 
+  await test.step("one tap on the poster's play button starts the video on native controls", async () => {
+    const videos = phone.locator(".recap-performance .recap-videos");
+    const play = videos.getByRole("button", { name: "Play video 1" });
+    const video = videos.locator("video");
+    await expect(play).toBeEnabled();
+    expect(await video.getAttribute("controls")).toBeNull();
+
+    await play.click();
+    await expect(play).toHaveCount(0);
+    await expect(video).toHaveAttribute("controls", "");
+    await expect.poll(() => video.evaluate(v => (v as HTMLVideoElement).paused)).toBe(false);
+    await video.evaluate(v => (v as HTMLVideoElement).pause());
+  });
+
   await test.step("they can open the picked photo full-screen", async () => {
     const row = phone.locator(".recap-videos + .recap-photos");
     const thumb = row.locator("img");
@@ -224,22 +238,24 @@ test("a recap link opens signed out with its preview card, event and performance
     expect((await phone.request.get(`${recapPath}/media/3`)).status()).toBe(404);
   });
 
-  await test.step("the event photo sits above the routines and opens full-screen", async () => {
-    const row = phone.locator(".recap-event-photos");
+  await test.step("the event photo is the cover, the first routine still shows, and it opens full-screen", async () => {
+    const cover = phone.locator(".recap-cover");
     await expect(async () => {
       await phone.reload();
-      await expect(row.getByRole("button", { name: /^Open photo/ })).toHaveCount(1, {
+      await expect(cover.getByRole("button", { name: "Open photo 1" })).toHaveCount(1, {
         timeout: 2000,
       });
     }).toPass();
-    const thumb = row.locator("img");
     eventPhotoUrl = `${recapPath}/media/0`;
-    await expect(thumb).toHaveAttribute("src", `${eventPhotoUrl}?size=medium`);
-    const rowBox = await row.boundingBox();
+    await expect(cover.locator("img")).toHaveAttribute("src", eventPhotoUrl);
+    await expect(cover.getByRole("heading", { name: "Recap Classic", level: 1 })).toBeVisible();
+    await expect(phone.locator(".recap-event-photos")).toHaveCount(0);
+    await expect(phone.locator(".site-header")).toHaveCount(0);
+    await expect(phone.getByText("Shared from Family Record")).toHaveCount(1);
     const routineBox = await phone.getByRole("heading", { name: "Crew Battle" }).boundingBox();
-    expect(rowBox!.y).toBeLessThan(routineBox!.y);
+    expect(routineBox!.y + routineBox!.height).toBeLessThan(844);
 
-    await row.getByRole("button", { name: "Open photo 1" }).click();
+    await cover.getByRole("button", { name: "Open photo 1" }).click();
     const viewer = phone.getByRole("dialog", { name: "Photo" });
     await expect(viewer.locator("img")).toHaveAttribute("src", eventPhotoUrl);
     await viewer.getByRole("button", { name: "Close" }).click();

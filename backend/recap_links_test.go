@@ -42,19 +42,12 @@ func (fx resultsFixture) recapInput(t *testing.T, appearance Appearance) RecapIn
 
 	current := fx.currentAppearance(t, appearance.Id)
 	return RecapInput{
-		EventName: fx.event.Name,
-		Subtitle:  "2025-26 · Feb 7, 2026",
-		Place:     "Nuvo",
+		ShowsNames: true,
 		Routines: []RecapRoutineInput{{
 			EntryId: fx.entry.Id,
-			Name:    fx.entry.Name,
 			Performances: []RecapPerformanceInput{{
 				AppearanceId: current.Id,
 				Revision:     current.Revision,
-				Results: []PublishedResult{
-					{Kind: ResultKindPlacement, Text: "1st of 12"},
-					{Kind: ResultKindAward, Text: "Judges' Choice", Detail: "Individual"},
-				},
 			}},
 		}},
 	}
@@ -115,9 +108,109 @@ func TestRecapLinkServesTheApprovedSnapshotWithoutSigningIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"eventName":"Nuvo Nashville","subtitle":"2025-26 · Feb 7, 2026","place":"Nuvo","snapshotLabel":"","routines":[{"name":"Rise Up","descriptors":"","roster":"","summary":"","performances":[{"when":"","matchup":"","results":[{"kind":"placement","text":"1st of 12","detail":""},{"kind":"award","text":"Judges' Choice","detail":"Individual"}],"media":[]}]}],"media":[]}`
+	want := `{"eventName":"Nuvo Nashville","seasonName":"2025-26","startDay":"2026-02-07T00:00:00Z","endDay":"0001-01-01T00:00:00Z","location":"","host":"Nuvo","isSnapshot":false,` +
+		`"routines":[{"name":"Rise Up","format":"group","style":"","division":"","level":"","dancers":["Alice","Bob"],` +
+		`"performances":[{"day":"0001-01-01T00:00:00Z","round":"","opponent":"","outcome":"","results":[` +
+		`{"kind":"placement","label":"","rank":1,"outOf":12,"category":"","dancerName":"","individual":false},` +
+		`{"kind":"award","label":"Judges' Choice","category":"","dancerName":"Alice","individual":true}],"media":[]}]}],"media":[]}`
 	if string(body) != want {
-		t.Errorf("public recap = %s, want %s", body, want)
+		t.Errorf("public recap = %s\nwant            %s", body, want)
+	}
+}
+
+func TestRecapLinkBuildsEveryFieldFromTheRecords(t *testing.T) {
+	fx := setupResultsFixture(t)
+	start, end := "2026-11-14", "2026-11-15"
+	var event Event
+	fx.as(t, func(ctx *vbeam.Context) {
+		resp, err := CreateEvent(ctx, CreateEventRequest{
+			SeasonId: fx.season.Id, Name: "Starlight Regionals", Host: "Starlight Dance", Location: "Maple Hall, Riverton",
+			StartDate: &start, EndDate: &end,
+		})
+		if err != nil {
+			t.Fatalf("CreateEvent() error = %v", err)
+		}
+		event = resp.Event
+	})
+	solo := fx.createEntry(t, fx.season.Id, CreateEntryRequest{
+		Name: "Paper Wings", Format: "Solo", Style: "Contemporary", Division: "Teen", Level: "Competitive",
+		PersonIds: []int{fx.carol.Id},
+	})
+	duo := fx.createEntry(t, fx.season.Id, CreateEntryRequest{
+		Name: "Head to Head", Format: "Duo", PersonIds: []int{fx.bob.Id, fx.alice.Id},
+	})
+	heats := fx.createAppearance(t, event.Id, solo.Id, "2026-11-14")
+	finals := fx.createAppearance(t, event.Id, solo.Id, "2026-11-15")
+	battle := fx.createAppearance(t, event.Id, duo.Id, "")
+	scoreFor, scoreAgainst := 3, 1
+	fx.as(t, func(ctx *vbeam.Context) {
+		if _, err := UpdateAppearance(ctx, UpdateAppearanceRequest{Id: battle.Id, Matchup: &MatchupInput{
+			Round: "Semifinal", Opponent: "The Comets", Outcome: "win", ScoreFor: &scoreFor, ScoreAgainst: &scoreAgainst,
+		}}); err != nil {
+			t.Fatalf("UpdateAppearance() error = %v", err)
+		}
+	})
+	second, field, points := 2, 22, 287.5
+	fx.setResults(t, finals.Id, []ResultInput{
+		{Kind: ResultKindAward, Label: "Choreography Award"},
+		{Kind: ResultKindScore, Score: &points},
+		{Kind: ResultKindAward, Label: "Category Winner", Category: "Open", PersonId: &fx.carol.Id},
+		{Kind: ResultKindAdjudication, Label: "Elite"},
+		{Kind: ResultKindPlacement, Rank: &second, OutOf: &field, Category: "Teen Solo"},
+	})
+
+	input := func(showsNames bool) RecapInput {
+		return RecapInput{
+			ShowsNames: showsNames,
+			IsSnapshot: true,
+			Routines: []RecapRoutineInput{
+				{EntryId: duo.Id, Performances: []RecapPerformanceInput{
+					{AppearanceId: battle.Id, Revision: fx.currentAppearance(t, battle.Id).Revision},
+				}},
+				{EntryId: solo.Id, Performances: []RecapPerformanceInput{
+					{AppearanceId: heats.Id, Revision: fx.currentAppearance(t, heats.Id).Revision},
+					{AppearanceId: finals.Id, Revision: fx.currentAppearance(t, finals.Id).Revision},
+				}},
+			},
+		}
+	}
+
+	shown := fx.publishRecap(t, CreateRecapLinkRequest{EventId: event.Id, Recap: input(true)})
+	read, err := fx.readRecap(recapTokenFromURL(t, shown.URL))
+	if err != nil {
+		t.Fatalf("GetRecap() error = %v", err)
+	}
+	if !read.CreatedAt.Equal(shown.Link.CreatedAt) || read.CreatedAt.IsZero() {
+		t.Errorf("GetRecap().CreatedAt = %v, want the link's creation time %v", read.CreatedAt, shown.Link.CreatedAt)
+	}
+	body, _ := json.Marshal(read.Recap)
+	want := `{"eventName":"Starlight Regionals","seasonName":"2025-26","startDay":"2026-11-14T00:00:00Z","endDay":"2026-11-15T00:00:00Z","location":"Maple Hall, Riverton","host":"Starlight Dance","isSnapshot":true,"routines":[` +
+		`{"name":"Head to Head","format":"Duo","style":"","division":"","level":"","dancers":["Bob","Alice"],"performances":[` +
+		`{"day":"0001-01-01T00:00:00Z","round":"Semifinal","opponent":"The Comets","outcome":"win","scoreFor":3,"scoreAgainst":1,"results":[],"media":[]}]},` +
+		`{"name":"Paper Wings","format":"Solo","style":"Contemporary","division":"Teen","level":"Competitive","dancers":["Carol"],"performances":[` +
+		`{"day":"2026-11-14T00:00:00Z","round":"","opponent":"","outcome":"","results":[],"media":[]},` +
+		`{"day":"2026-11-15T00:00:00Z","round":"","opponent":"","outcome":"","results":[` +
+		`{"kind":"placement","label":"","rank":2,"outOf":22,"category":"Teen Solo","dancerName":"","individual":false},` +
+		`{"kind":"adjudication","label":"Elite","category":"","dancerName":"","individual":false},` +
+		`{"kind":"award","label":"Choreography Award","category":"","dancerName":"","individual":false},` +
+		`{"kind":"award","label":"Category Winner","category":"Open","dancerName":"Carol","individual":true},` +
+		`{"kind":"score","label":"","category":"","score":287.5,"dancerName":"","individual":false}],"media":[]}]}],"media":[]}`
+	if string(body) != want {
+		t.Errorf("public recap = %s\nwant            %s", body, want)
+	}
+
+	hidden := fx.publishRecap(t, CreateRecapLinkRequest{EventId: event.Id, Recap: input(false)})
+	read, err = fx.readRecap(recapTokenFromURL(t, hidden.URL))
+	if err != nil {
+		t.Fatalf("GetRecap(hidden names) error = %v", err)
+	}
+	solo0 := read.Recap.Routines[1]
+	if len(read.Recap.Routines[0].Dancers) != 0 || len(solo0.Dancers) != 0 {
+		t.Errorf("hidden names: dancers = %v / %v, want none", read.Recap.Routines[0].Dancers, solo0.Dancers)
+	}
+	winner := solo0.Performances[1].Results[3]
+	if winner.Label != "Category Winner" || !winner.Individual || winner.DancerName != "" {
+		t.Errorf("hidden names: per-dancer result = %+v, want individual with no name", winner)
 	}
 }
 
@@ -220,8 +313,8 @@ func TestCreateRecapLinkChecksEveryIncludedRecord(t *testing.T) {
 	duplicated := fx.recapInput(t, appearance)
 	duplicated.Routines = append(duplicated.Routines, duplicated.Routines[0])
 
-	badKind := fx.recapInput(t, appearance)
-	badKind.Routines[0].Performances[0].Results[0].Kind = "note"
+	appearanceTwice := fx.recapInput(t, appearance)
+	appearanceTwice.Routines[0].Performances = append(appearanceTwice.Routines[0].Performances, appearanceTwice.Routines[0].Performances[0])
 
 	empty := fx.recapInput(t, appearance)
 	empty.Routines = nil
@@ -235,7 +328,7 @@ func TestCreateRecapLinkChecksEveryIncludedRecord(t *testing.T) {
 		{"appearance from another event", CreateRecapLinkRequest{EventId: fx.event.Id, Recap: foreignAppearance}, ErrRecapNotThisEvent},
 		{"entry from another season", CreateRecapLinkRequest{EventId: fx.event.Id, Recap: foreignEntry}, ErrRecapNotThisEvent},
 		{"routine twice", CreateRecapLinkRequest{EventId: fx.event.Id, Recap: duplicated}, ErrRecapNotThisEvent},
-		{"unknown result kind", CreateRecapLinkRequest{EventId: fx.event.Id, Recap: badKind}, ErrInvalidResultKind},
+		{"performance twice", CreateRecapLinkRequest{EventId: fx.event.Id, Recap: appearanceTwice}, ErrRecapNotThisEvent},
 		{"no routines", CreateRecapLinkRequest{EventId: fx.event.Id, Recap: empty}, ErrRecapEmpty},
 		{"expiry over a year", CreateRecapLinkRequest{EventId: fx.event.Id, ExpiresInDays: 400, Recap: fx.recapInput(t, appearance)}, ErrRecapExpiry},
 	}

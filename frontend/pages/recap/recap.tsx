@@ -2,13 +2,20 @@ import * as preact from "preact";
 import * as vlens from "vlens";
 import * as rpc from "vlens/rpc";
 import * as server from "../../server";
-import { Header, Footer } from "../../layout";
 import { copy } from "../../lib/copy";
 import { classifyPlaybackError } from "../../lib/videoPlayback";
 import { uploadUrl } from "../../lib/videoUpload";
+import { isRealDate, naturalDayRange, naturalWeekday, toDateInputValue } from "../../lib/dateUtils";
+import { matchupParts, runSummary } from "../../lib/matchups";
+import {
+  ordinal,
+  resultText,
+  ResultKindAdjudication,
+  ResultKindPlacement,
+} from "../../lib/activityResults";
 import "./recap-styles";
 
-type Data = { recap: server.PublishedRecap | null };
+type Data = { recap: server.PublishedRecap | null; createdAt: string };
 
 /** The server's single answer for an unknown, expired or revoked token (ErrRecapUnavailable). */
 const unavailableError = "This link isn't available";
@@ -22,10 +29,10 @@ export function recapToken(route: string): string {
 
 export async function fetch(route: string, prefix: string): Promise<rpc.Response<Data>> {
   const token = recapToken(route);
-  if (!token) return rpc.ok<Data>({ recap: null });
+  if (!token) return rpc.ok<Data>({ recap: null, createdAt: "" });
   const [resp, err] = await server.GetRecap({ token });
-  if (resp) return rpc.ok<Data>({ recap: resp.recap });
-  if (err === unavailableError) return rpc.ok<Data>({ recap: null });
+  if (resp) return rpc.ok<Data>({ recap: resp.recap, createdAt: resp.createdAt });
+  if (err === unavailableError) return rpc.ok<Data>({ recap: null, createdAt: "" });
   return [null, err || "Couldn't load these results"];
 }
 
@@ -50,17 +57,21 @@ function onViewerKey(viewer: Viewer, event: KeyboardEvent) {
 export function view(route: string, prefix: string, data: Data): preact.ComponentChild {
   const viewer = useViewer();
   return (
-    <div>
-      <Header isHome={false} />
+    <div className="recap-shell">
       <main id="app" className="recap-container">
         {data.recap ? (
-          <Recap recap={data.recap} token={recapToken(route)} viewer={viewer} />
+          <Recap
+            recap={data.recap}
+            createdAt={data.createdAt}
+            token={recapToken(route)}
+            viewer={viewer}
+          />
         ) : (
           <Unavailable />
         )}
       </main>
-      <Footer />
-      {viewer.url && <PhotoViewer viewer={viewer} />}
+      <footer className="recap-footer">{copy.share.recapPage.sharedFrom}</footer>
+      {viewer.url !== "" && <PhotoViewer viewer={viewer} />}
     </div>
   );
 }
@@ -87,75 +98,293 @@ const PhotoViewer = ({ viewer }: { viewer: Viewer }) => (
 );
 
 const Unavailable = () => (
-  <article className="recap-page">
-    <h1>{copy.share.recapPage.unavailableTitle}</h1>
+  <article className="recap-page recap-unavailable">
+    <h1 className="recap-title">{copy.share.recapPage.unavailableTitle}</h1>
     <p className="recap-meta">{copy.share.recapPage.unavailable}</p>
   </article>
 );
 
+function localDay(timestamp: string): string {
+  const date = new Date(timestamp);
+  return isNaN(date.getTime()) ? "" : date.toLocaleDateString();
+}
+
+const joined = (parts: (string | null | undefined)[], separator = " · ") =>
+  parts.filter(Boolean).join(separator);
+
+type DayGroup = { day: string; routines: number[] };
+
+/** Day headers only when every performance has a day and there are at least two; a routine sits under its first performance's day. */
+function dayGroups(routines: server.PublishedRoutine[]): DayGroup[] | null {
+  const days = routines.flatMap(routine =>
+    routine.performances.length === 0
+      ? [""]
+      : routine.performances.map(performance => toDateInputValue(performance.day))
+  );
+  if (days.includes("") || new Set(days).size < 2) return null;
+  const groups = new Map<string, number[]>();
+  routines.forEach((routine, i) => {
+    const day = toDateInputValue(routine.performances[0].day);
+    groups.set(day, [...(groups.get(day) ?? []), i]);
+  });
+  return [...groups]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, members]) => ({ day, routines: members }));
+}
+
+function resultDetail(result: server.PublishedResult): string {
+  const who = result.dancerName || (result.individual ? copy.share.individual : "");
+  return joined([result.category, who]);
+}
+
 const Recap = ({
   recap,
+  createdAt,
   token,
   viewer,
 }: {
   recap: server.PublishedRecap;
+  createdAt: string;
   token: string;
   viewer: Viewer;
-}) => (
-  <article className="recap-page">
-    <header>
-      <h1>{recap.eventName}</h1>
-      {[recap.subtitle, recap.place].filter(Boolean).map(line => (
-        <p key={line} className="recap-meta">
-          {line}
+}) => {
+  const routine = (i: number, day: string, datesEach = false) => (
+    <Routine
+      key={i}
+      id={routineAnchor(i)}
+      routine={recap.routines[i]}
+      day={day}
+      datesEach={datesEach}
+      token={token}
+      viewer={viewer}
+    />
+  );
+  const groups = dayGroups(recap.routines);
+  const spansDays =
+    isRealDate(recap.endDay) && toDateInputValue(recap.startDay) !== toDateInputValue(recap.endDay);
+  return (
+    <article className="recap-page">
+      <Cover recap={recap} createdAt={createdAt} viewer={viewer} />
+      <JumpIndex routines={recap.routines} />
+      <EventMedia media={recap.media ?? []} token={token} viewer={viewer} />
+      {groups
+        ? groups.map(group => (
+            <preact.Fragment key={group.day}>
+              <h2 className="recap-day">{naturalWeekday(group.day)}</h2>
+              {group.routines.map(i => routine(i, group.day))}
+            </preact.Fragment>
+          ))
+        : recap.routines.map((_, i) => routine(i, "", spansDays))}
+    </article>
+  );
+};
+
+const JUMP_INDEX_AFTER = 5;
+
+/** Scrolls in place: a hash change would make the router fetch and redraw the page. */
+function jumpTo(id: string, event: Event) {
+  const target = document.getElementById(id);
+  if (!target) return;
+  event.preventDefault();
+  target.scrollIntoView({ behavior: "smooth" });
+}
+
+const JumpIndex = ({ routines }: { routines: server.PublishedRoutine[] }) => {
+  if (routines.length <= JUMP_INDEX_AFTER) return null;
+  return (
+    <nav className="recap-index" aria-label={copy.share.recapPage.routines}>
+      <ol>
+        {routines.map((routine, i) => {
+          const dancers = joined(routine.dancers ?? [], ", ");
+          return (
+            <li key={i}>
+              <a
+                href={`#${routineAnchor(i)}`}
+                onClick={vlens.cachePartial(jumpTo, routineAnchor(i))}
+              >
+                <span className="recap-index-name">{routine.name}</span>
+                {dancers && <span className="recap-index-dancers">{dancers}</span>}
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+};
+
+/** The stable in-page anchor for the routine at this position in the recap. */
+export const routineAnchor = (index: number) => `routine-${index + 1}`;
+
+/** Under a day header, only a performance on another day shows its own day; with no headers, a multi-day event dates every performance. */
+const Routine = ({
+  id,
+  routine,
+  day,
+  datesEach,
+  token,
+  viewer,
+}: {
+  id: string;
+  routine: server.PublishedRoutine;
+  day: string;
+  datesEach: boolean;
+  token: string;
+  viewer: Viewer;
+}) => {
+  const dancers = joined(routine.dancers ?? [], ", ");
+  const style = joined([routine.format, routine.style, routine.division, routine.level]);
+  const run = routine.performances.length > 1 ? runSummary(routine.performances) : "";
+  const when = (performance: server.PublishedPerformance) => {
+    if (day)
+      return toDateInputValue(performance.day) !== day ? naturalWeekday(performance.day) : "";
+    return datesEach ? naturalWeekday(performance.day) : "";
+  };
+  return (
+    <section id={id} className="recap-routine">
+      <h2 className="recap-routine-title">{routine.name}</h2>
+      {(dancers || style) && (
+        <p className="recap-byline">
+          {dancers && <strong className="recap-dancers">{dancers}</strong>}
+          {dancers && style && " · "}
+          {style}
         </p>
+      )}
+      {run && <p className="recap-run">{run}</p>}
+      {routine.performances.map((performance, j) => (
+        <Performance
+          key={j}
+          performance={performance}
+          when={when(performance)}
+          token={token}
+          viewer={viewer}
+        />
       ))}
-      {recap.snapshotLabel && <p className="recap-snapshot">{recap.snapshotLabel}</p>}
+    </section>
+  );
+};
+
+const Cover = ({
+  recap,
+  createdAt,
+  viewer,
+}: {
+  recap: server.PublishedRecap;
+  createdAt: string;
+  viewer: Viewer;
+}) => {
+  const photo = (recap.media ?? []).find(item => item.kind === "photo");
+  return (
+    <header className={photo ? "recap-cover recap-cover-photo" : "recap-cover"}>
+      {photo && (
+        <button
+          type="button"
+          className="recap-cover-image"
+          aria-label={copy.share.recapPage.openPhoto(1)}
+          onClick={vlens.cachePartial(openPhoto, viewer, photo.url)}
+        >
+          <img src={photo.url} alt="" />
+        </button>
+      )}
+      <div className="recap-cover-text">
+        {recap.seasonName && <p className="recap-season">{recap.seasonName}</p>}
+        <h1 className="recap-title">{recap.eventName}</h1>
+        {[naturalDayRange(recap.startDay, recap.endDay), joined([recap.location, recap.host])]
+          .filter(Boolean)
+          .map(line => (
+            <p key={line} className="recap-cover-line">
+              {line}
+            </p>
+          ))}
+        {recap.isSnapshot && createdAt && (
+          <p className="recap-snapshot">{copy.share.asOf(localDay(createdAt))}</p>
+        )}
+      </div>
     </header>
-    <VideoList media={recap.media ?? []} token={token} />
-    <PhotoRow media={recap.media ?? []} viewer={viewer} className="recap-event-photos" />
-    {recap.routines.map((routine, i) => (
-      <section key={i} className="recap-routine">
-        <h2>{routine.name}</h2>
-        {[routine.descriptors, routine.roster, routine.summary].filter(Boolean).map(line => (
-          <p key={line} className="recap-meta">
-            {line}
-          </p>
-        ))}
-        {routine.performances.map((performance, j) => (
-          <Performance key={j} performance={performance} token={token} viewer={viewer} />
-        ))}
-      </section>
-    ))}
-    <p className="recap-footer-note">{copy.share.recapPage.sharedFrom}</p>
-  </article>
-);
+  );
+};
+
+const EventMedia = ({
+  media,
+  token,
+  viewer,
+}: {
+  media: server.RecapMedia[];
+  token: string;
+  viewer: Viewer;
+}) => {
+  const cover = media.find(item => item.kind === "photo");
+  const rest = media.filter(item => item !== cover);
+  if (rest.length === 0) return null;
+  return (
+    <div className="recap-event-media">
+      <VideoList media={rest} token={token} />
+      <PhotoRow media={rest} viewer={viewer} className="recap-event-photos" firstNumber={2} />
+    </div>
+  );
+};
 
 const Performance = ({
   performance,
+  when,
   token,
   viewer,
 }: {
   performance: server.PublishedPerformance;
+  when: string;
   token: string;
   viewer: Viewer;
 }) => {
-  const heading = [performance.when, performance.matchup].filter(Boolean).join(" · ");
-  const empty = performance.results.length === 0 && !performance.matchup;
+  const matchup = matchupParts(performance).join(" · ");
+  const heading = joined([when, matchup]);
+  const results = performance.results ?? [];
+  const place = results.find(r => r.kind === ResultKindPlacement && r.rank != null);
+  const adjudications = results.filter(r => r.kind === ResultKindAdjudication);
+  const rows = results.filter(r => r !== place && r.kind !== ResultKindAdjudication);
   return (
     <div className="recap-performance">
       {heading && <h3>{heading}</h3>}
-      <ul className="recap-results">
-        {empty && <li className="recap-detail">{copy.share.recapPage.noResults}</li>}
-        {performance.results.map((result, k) => (
-          <li key={k}>
-            <span className="recap-result">{result.text}</span>
-            {result.detail && <span className="recap-detail"> ({result.detail})</span>}
-          </li>
-        ))}
-      </ul>
+      {results.length === 0 && !matchup && (
+        <p className="recap-no-results">{copy.share.recapPage.noResults}</p>
+      )}
+      {place && <LargePlacement result={place} />}
+      {adjudications.map((result, k) => {
+        const detail = resultDetail(result);
+        return (
+          <p key={k} className="recap-adjudication">
+            <span className="recap-adjudication-label">{result.label}</span>
+            {detail && <span className="recap-detail">{detail}</span>}
+          </p>
+        );
+      })}
+      {rows.length > 0 && (
+        <ul className="recap-results">
+          {rows.map((result, k) => {
+            const detail = resultDetail(result);
+            return (
+              <li key={k} className="recap-result-row">
+                <span className="recap-result">{resultText(result)}</span>
+                {detail && <span className="recap-detail">{detail}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <VideoList media={performance.media ?? []} token={token} />
       <PhotoRow media={performance.media ?? []} viewer={viewer} />
+    </div>
+  );
+};
+
+const LargePlacement = ({ result }: { result: server.PublishedResult }) => {
+  const detail = resultDetail(result);
+  return (
+    <div className="recap-place">
+      <span className="recap-place-rank">{ordinal(result.rank ?? 0)}</span>
+      {result.outOf != null && (
+        <span className="recap-place-field">{copy.share.recapPage.outOf(result.outOf)}</span>
+      )}
+      {detail && <span className="recap-place-detail">{detail}</span>}
     </div>
   );
 };
@@ -166,12 +395,7 @@ const VideoList = ({ media, token }: { media: server.RecapMedia[]; token: string
   return (
     <div className="recap-videos">
       {videos.map((video, n) => (
-        <RecapVideo
-          key={video.url}
-          video={video}
-          token={token}
-          label={copy.share.recapPage.video(n + 1)}
-        />
+        <RecapVideo key={video.url} video={video} token={token} number={n + 1} />
       ))}
     </div>
   );
@@ -181,8 +405,10 @@ type VideoState = {
   playback: server.GetRecapVideoPlaybackResponse | null;
   requested: boolean;
   failed: boolean;
+  posterBroken: boolean;
   renewals: number;
   playing: boolean;
+  started: boolean;
   resumeAt: number;
   resumePlaying: boolean;
 };
@@ -194,8 +420,10 @@ const useVideoState = vlens.declareHook(
     playback: null,
     requested: false,
     failed: false,
+    posterBroken: false,
     renewals: 0,
     playing: false,
+    started: false,
     resumeAt: 0,
     resumePlaying: false,
   })
@@ -238,6 +466,7 @@ function onVideoError(state: VideoState, token: string, index: number, event: Ev
 function onTryAgain(state: VideoState, token: string, index: number) {
   state.renewals = 0;
   state.failed = false;
+  state.posterBroken = false;
   renew(state, token, index, null);
 }
 
@@ -251,26 +480,46 @@ function onLoadedMetadata(state: VideoState, event: Event) {
 
 function onPlayState(state: VideoState, event: Event) {
   state.playing = !(event.currentTarget as HTMLVideoElement).paused;
+  if (state.playing) state.started = true;
+}
+
+function onPosterError(state: VideoState) {
+  state.posterBroken = true;
+  vlens.scheduleRedraw();
+}
+
+/** Plays inside the tap itself, which iOS Safari requires, then hands off to native controls. */
+function onPlayTap(state: VideoState, event: Event) {
+  const frame = (event.currentTarget as HTMLElement).parentElement;
+  frame
+    ?.querySelector("video")
+    ?.play()
+    .catch(() => {});
+  state.started = true;
+  vlens.scheduleRedraw();
 }
 
 const RecapVideo = ({
   video,
   token,
-  label,
+  number,
 }: {
   video: server.RecapMedia;
   token: string;
-  label: string;
+  number: number;
 }) => {
   const text = copy.share.recapPage;
+  const label = text.video(number);
   const state = useVideoState(video.url);
   const processing =
     video.status === "processing" || (state.playback !== null && !state.playback.playbackUrl);
   if (processing) {
     return (
       <div className="recap-video recap-video-soon" role="status" aria-label={label}>
-        <strong>{text.videoComingSoon}</strong>
-        <span>{text.videoComingSoonNote}</span>
+        <div className="recap-video-message">
+          <strong>{text.videoComingSoon}</strong>
+          <span>{text.videoComingSoonNote}</span>
+        </div>
       </div>
     );
   }
@@ -278,14 +527,19 @@ const RecapVideo = ({
   if (state.failed) {
     return (
       <div className="recap-video recap-video-soon" role="alert" aria-label={label}>
-        <span>{text.videoUnavailable}</span>
-        <button
-          type="button"
-          className="link-button"
-          onClick={vlens.cachePartial(onTryAgain, state, token, video.index)}
-        >
-          {text.tryAgain}
-        </button>
+        {!state.posterBroken && (
+          <img src={video.url} alt="" onError={vlens.cachePartial(onPosterError, state)} />
+        )}
+        <div className="recap-video-message">
+          <span>{text.videoUnavailable}</span>
+          <button
+            type="button"
+            className="recap-try-again"
+            onClick={vlens.cachePartial(onTryAgain, state, token, video.index)}
+          >
+            {text.tryAgain}
+          </button>
+        </div>
       </div>
     );
   }
@@ -293,7 +547,10 @@ const RecapVideo = ({
   if (!playback) {
     return (
       <div className="recap-video">
-        <img src={video.url} alt={label} />
+        {!state.posterBroken && (
+          <img src={video.url} alt={label} onError={vlens.cachePartial(onPosterError, state)} />
+        )}
+        <button type="button" className="recap-play" aria-label={text.playVideo(number)} disabled />
       </div>
     );
   }
@@ -304,7 +561,7 @@ const RecapVideo = ({
         src={uploadUrl(playback.playbackUrl)}
         poster={video.url}
         aria-label={label}
-        controls
+        controls={state.started}
         playsInline
         preload="none"
         onError={vlens.cachePartial(onVideoError, state, token, video.index)}
@@ -312,6 +569,14 @@ const RecapVideo = ({
         onPlay={vlens.cachePartial(onPlayState, state)}
         onPause={vlens.cachePartial(onPlayState, state)}
       />
+      {!state.started && (
+        <button
+          type="button"
+          className="recap-play"
+          aria-label={text.playVideo(number)}
+          onClick={vlens.cachePartial(onPlayTap, state)}
+        />
+      )}
     </div>
   );
 };
@@ -320,10 +585,12 @@ const PhotoRow = ({
   media,
   viewer,
   className = "",
+  firstNumber = 1,
 }: {
   media: server.RecapMedia[];
   viewer: Viewer;
   className?: string;
+  firstNumber?: number;
 }) => {
   const photos = media.filter(item => item.kind === "photo");
   if (photos.length === 0) return null;
@@ -334,7 +601,7 @@ const PhotoRow = ({
           key={photo.url}
           type="button"
           className="recap-photo"
-          aria-label={copy.share.recapPage.openPhoto(n + 1)}
+          aria-label={copy.share.recapPage.openPhoto(n + firstNumber)}
           onClick={vlens.cachePartial(openPhoto, viewer, photo.url)}
         >
           <img src={`${photo.url}?size=medium`} alt="" loading="lazy" />

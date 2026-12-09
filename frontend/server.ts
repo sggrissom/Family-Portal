@@ -1050,6 +1050,7 @@ export interface GetRecapRequest {
 
 export interface GetRecapResponse {
     recap: PublishedRecap
+    createdAt: string
 }
 
 export interface GetRecapVideoPlaybackRequest {
@@ -2482,10 +2483,8 @@ export interface HomeSeason {
 }
 
 export interface RecapInput {
-    eventName: string
-    subtitle: string
-    place: string
-    snapshotLabel: string
+    showsNames: boolean
+    isSnapshot: boolean
     routines: RecapRoutineInput[]
     mediaIds: number[]
     previewMediaId: number
@@ -2499,14 +2498,18 @@ export interface RecapLinkView {
     createdByName: string
     canRevoke: boolean
     routineCount: number
+    isSnapshot: boolean
     snapshotLabel: string
 }
 
 export interface PublishedRecap {
     eventName: string
-    subtitle: string
-    place: string
-    snapshotLabel: string
+    seasonName: string
+    startDay: string
+    endDay: string
+    location: string
+    host: string
+    isSnapshot: boolean
     routines: PublishedRoutine[]
     media: RecapMedia[]
 }
@@ -3243,18 +3246,16 @@ export interface HomeEvent {
 
 export interface RecapRoutineInput {
     entryId: number
-    name: string
-    descriptors: string
-    roster: string
-    summary: string
     performances: RecapPerformanceInput[]
 }
 
 export interface PublishedRoutine {
     name: string
-    descriptors: string
-    roster: string
-    summary: string
+    format: string
+    style: string
+    division: string
+    level: string
+    dancers: string[]
     performances: PublishedPerformance[]
 }
 
@@ -3406,15 +3407,16 @@ export interface HostRelease {
 export interface RecapPerformanceInput {
     appearanceId: number
     revision: number
-    when: string
-    matchup: string
-    results: PublishedResult[]
     mediaIds: number[]
 }
 
 export interface PublishedPerformance {
-    when: string
-    matchup: string
+    day: string
+    round: string
+    opponent: string
+    outcome: string
+    scoreFor: number | null
+    scoreAgainst: number | null
     results: PublishedResult[]
     media: RecapMedia[]
 }
@@ -3445,8 +3447,13 @@ export interface RequestLatencyStats {
 
 export interface PublishedResult {
     kind: string
-    text: string
-    detail: string
+    label: string
+    rank: number | null
+    outOf: number | null
+    category: string
+    score: number | null
+    dancerName: string
+    individual: boolean
 }
 
 export interface ResponseTimingStats {

@@ -79,6 +79,33 @@ export const formatDateRange = (startDate: string, endDate: string): string => {
   return start || end;
 };
 
+const naturalDay = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** Record days as a reader would write them: "Nov 14–15, 2026", "Nov 30 – Dec 1, 2026". */
+export const naturalDayRange = (startDay: string, endDay: string): string => {
+  const start = isRealDate(startDay) ? new Date(startDay) : null;
+  const end = isRealDate(endDay) ? new Date(endDay) : null;
+  if (start && end && end > start) return naturalDay.formatRange(start, end);
+  const day = start ?? end;
+  return day ? naturalDay.format(day) : "";
+};
+
+const weekdayDay = new Intl.DateTimeFormat(undefined, {
+  weekday: "long",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+/** A record day with its weekday, for headings within one event: "Saturday, Nov 14". */
+export const naturalWeekday = (day: string): string =>
+  isRealDate(day) ? weekdayDay.format(new Date(day)) : "";
+
 export const formatDateTime = (dateString: string): string => {
   if (!dateString) return "";
   const date = new Date(dateString);
