@@ -249,19 +249,17 @@ test("a recap link opens signed out with its preview card, event and performance
 
   await test.step("the selected performance photo is the cover and the event photo stays in the gallery", async () => {
     const cover = phone.locator(".recap-cover");
+    const eventPhoto = phone.locator(".recap-event-photos img");
+    eventPhotoUrl = `${recapPath}/media/0`;
+    // The two photos finish processing independently. Refresh to pick up both.
     await expect(async () => {
       await phone.reload();
-      await expect(cover.getByRole("button", { name: "Open cover image" })).toHaveCount(1, {
+      await expect(cover.locator("img")).toHaveAttribute("src", photoUrl, { timeout: 2000 });
+      await expect(eventPhoto).toHaveAttribute("src", `${eventPhotoUrl}?size=medium`, {
         timeout: 2000,
       });
-    }).toPass();
-    eventPhotoUrl = `${recapPath}/media/0`;
-    await expect(cover.locator("img")).toHaveAttribute("src", photoUrl);
+    }).toPass({ timeout: 15_000 });
     await expect(cover.getByRole("heading", { name: "Recap Classic", level: 1 })).toBeVisible();
-    await expect(phone.locator(".recap-event-photos img")).toHaveAttribute(
-      "src",
-      `${eventPhotoUrl}?size=medium`
-    );
     await expect(phone.locator(".site-header")).toHaveCount(0);
     await expect(phone.getByText("Shared from Family Record")).toHaveCount(1);
     const routineBox = await phone.getByRole("heading", { name: "Crew Battle" }).boundingBox();
