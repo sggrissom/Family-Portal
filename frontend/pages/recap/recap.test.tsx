@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { VNode } from "preact";
 import type * as server from "../../server";
 
+vi.mock("lucide-preact", () => ({ Camera: () => null, Play: () => null }));
 vi.mock("vlens/css", () => ({ block: () => {} }));
 const hookStates = vi.hoisted(() => [] as Map<string, unknown>[]);
 vi.mock("vlens", () => ({
@@ -56,6 +57,9 @@ const recap = (media: server.RecapMedia[]): server.PublishedRecap => ({
   location: "",
   host: "",
   isSnapshot: false,
+  groupBy: "",
+  sortByPlacement: false,
+  cover: null,
   media,
   routines: [
     {
@@ -101,6 +105,9 @@ const weekend: server.PublishedRecap = {
   location: "Maple Hall, Riverton",
   host: "Starlight Dance",
   isSnapshot: true,
+  groupBy: "",
+  sortByPlacement: false,
+  cover: null,
   media: [],
   routines: [
     {
@@ -312,9 +319,19 @@ describe("recap cover photo", () => {
     expect(texts(cover)).toContain("Starlight Regionals");
   });
 
+  it("uses the selected performance photo and honors a link with no cover", () => {
+    const shown = recap([media(0)]);
+    const selected = media(1);
+    shown.routines[0].performances[0].media = [selected];
+    const coverImages = (recap: server.PublishedRecap) =>
+      images(findAll(page(recap), n => n.type === "header")[0]);
+    expect(coverImages({ ...shown, groupBy: "none", cover: selected })).toEqual([selected.url]);
+    expect(coverImages({ ...shown, groupBy: "none" })).toEqual([]);
+  });
+
   it("opens the cover photo full-screen when tapped", () => {
     const shown = page({ ...weekend, media: [media(0)] });
-    const open = findAll(shown, n => n.props?.["aria-label"] === "Open photo 1")[0];
+    const open = findAll(shown, n => n.props?.["aria-label"] === "Open cover image")[0];
     expect(images(open)).toEqual([`/recap/${token}/media/0`]);
   });
 
@@ -605,6 +622,57 @@ describe("recap days", () => {
     const children = [article.props.children].flat(Infinity).filter(Boolean);
     expect(children[0].type).toBe("header");
     expect(children[1].props.className).toBe("recap-index");
+  });
+  it("groups dancers once, sorts placements within each group, and mirrors the body in the index", () => {
+    const named = (name: string, dancers: string[], rank: number | null) => {
+      const row = { ...routine(name, on("14")), dancers };
+      row.performances[0].results =
+        rank === null
+          ? [result({ kind: "adjudication", label: "Gold" })]
+          : [result({ kind: "placement", rank, outOf: 16 })];
+      return row;
+    };
+    const conga = named("Conga", ["Maia"], 1);
+    conga.performances[0].media = [{ kind: "video", url: "/video", index: 0, status: "ready" }];
+    const shown = page({
+      ...program(
+        named("Blindfolded", ["Maia"], 2),
+        named("On Broadway", ["Avlyn"], null),
+        conga,
+        named("Duet A", ["Maia", "Avlyn"], 3),
+        named("Duet B", ["Avlyn", "Maia"], 2),
+        named("Solo", ["Avlyn"], 1)
+      ),
+      groupBy: "dancer",
+      sortByPlacement: true,
+    });
+    expect(outline(shown)).toEqual([
+      "Maia",
+      "Conga",
+      "Blindfolded",
+      "Avlyn",
+      "Solo",
+      "On Broadway",
+      "Avlyn & Maia",
+      "Duet B",
+      "Duet A",
+    ]);
+    expect(indexLinks(shown)).toEqual([
+      ["#routine-3", "Conga · 1st of 16 · Video"],
+      ["#routine-1", "Blindfolded · 2nd of 16"],
+      ["#routine-6", "Solo · 1st of 16"],
+      ["#routine-2", "On Broadway · Gold"],
+      ["#routine-5", "Duet B · 2nd of 16"],
+      ["#routine-4", "Duet A · 3rd of 16"],
+    ]);
+  });
+
+  it("keeps dated routines in day groups and lists undated routines last when Day is selected", () => {
+    const shown = page({
+      ...program(routine("Unknown", noDay), routine("First", on("14"))),
+      groupBy: "day",
+    });
+    expect(outline(shown)).toEqual(["Saturday, Nov 14", "First", "Date not recorded", "Unknown"]);
   });
 });
 

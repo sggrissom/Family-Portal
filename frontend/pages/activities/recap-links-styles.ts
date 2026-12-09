@@ -218,3 +218,14 @@ block(`
   margin: 0;
 }
 `);
+
+block(`
+.recap-link-cover-preview {
+  display: block;
+  width: min(100%, 220px);
+  aspect-ratio: 4 / 3;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+`);

@@ -36,9 +36,22 @@ func TestRecapPageShellCarriesTheEventNameAndPreviewPicture(t *testing.T) {
 	})
 	input := fx.recapWithMedia(t, appearance, photo.Id)
 	input.PreviewMediaId = photo.Id
+	input.GroupBy = "day"
+	input.SortByPlacement = true
 
 	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input})
 	token := recapTokenFromURL(t, resp.URL)
+
+	public, err := fx.readRecap(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if public.Recap.GroupBy != "day" || !public.Recap.SortByPlacement {
+		t.Fatalf("stored recap did not preserve layout choices: %+v", public.Recap)
+	}
+	if cover := public.Recap.Cover; cover == nil || cover.URL != recapMediaURL(token, 0) {
+		t.Fatalf("public cover = %+v, want the selected performance photo", cover)
+	}
 
 	rec := fx.getRecapSite(RecapPathPrefix + token)
 	if rec.Code != http.StatusOK {
@@ -284,6 +297,11 @@ func TestRecapPreviewThatDropsOutLeavesNoImage(t *testing.T) {
 	}
 
 	fx.attachPhotos(t, appearance.Id, other.Id)
+
+	public, err := fx.readRecap(token)
+	if err != nil || public.Recap.Cover != nil {
+		t.Fatalf("detached cover = %+v, error = %v", public.Recap.Cover, err)
+	}
 
 	body := fx.getRecapSite(RecapPathPrefix + token).Body.String()
 	if strings.Contains(body, "og:image") || !strings.Contains(body, "Nuvo Nashville") {

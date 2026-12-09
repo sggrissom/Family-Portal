@@ -115,11 +115,18 @@ test("a recap link opens signed out with its preview card, event and performance
     await expect(eventPhoto).toBeChecked();
     await expect(dialog.getByRole("radio", { name: "Photo 1, Recap Classic" })).toBeChecked();
     await expect(dialog.getByRole("radio", { name: "No image" })).not.toBeChecked();
+    await dialog.getByRole("radio", { name: /^Photo 1, Crew Battle/ }).check();
+    await expect(
+      dialog.getByLabel("Group by").getByRole("option", { name: "Dancers" })
+    ).toHaveCount(0);
+    await dialog.getByLabel("Group by").selectOption("none");
+    await dialog.getByLabel("Sort by placement").check();
     await dialog.getByLabel("Link works for").selectOption({ label: "7 days" });
     await dialog.getByRole("button", { name: "Create recap link" }).click();
     await expect(
       dialog.getByText("Publish 1 routine, 1 video and 2 photos without names, working for 7 days?")
     ).toBeVisible();
+    await expect(dialog.getByRole("img", { name: "Cover image" })).toBeVisible();
     await dialog.getByRole("button", { name: "Publish link" }).click();
 
     const url = await dialog.getByRole("textbox", { name: "Recap link" }).inputValue();
@@ -150,7 +157,7 @@ test("a recap link opens signed out with its preview card, event and performance
   });
 
   let previewUrl = "";
-  await test.step("a link preview shows the event name and the event photo", async () => {
+  await test.step("a link preview shows the event name and the selected cover", async () => {
     await expect(async () => {
       const shell = await phone.request.get(recapPath);
       expect(shell.headers()["cache-control"]).toBe("no-store");
@@ -164,6 +171,8 @@ test("a recap link opens signed out with its preview card, event and performance
     expect(preview.status()).toBe(200);
     expect(preview.headers()["content-type"]).toMatch(/^image\//);
     expect(preview.headers()["cache-control"]).toBe("no-store");
+    const picked = await phone.request.get(`${recapPath}/media/1`);
+    expect(await preview.body()).toEqual(await picked.body());
   });
 
   await test.step("they see the results, then the video, then the picked photo", async () => {
@@ -238,26 +247,29 @@ test("a recap link opens signed out with its preview card, event and performance
     expect((await phone.request.get(`${recapPath}/media/3`)).status()).toBe(404);
   });
 
-  await test.step("the event photo is the cover, the first routine still shows, and it opens full-screen", async () => {
+  await test.step("the selected performance photo is the cover and the event photo stays in the gallery", async () => {
     const cover = phone.locator(".recap-cover");
     await expect(async () => {
       await phone.reload();
-      await expect(cover.getByRole("button", { name: "Open photo 1" })).toHaveCount(1, {
+      await expect(cover.getByRole("button", { name: "Open cover image" })).toHaveCount(1, {
         timeout: 2000,
       });
     }).toPass();
     eventPhotoUrl = `${recapPath}/media/0`;
-    await expect(cover.locator("img")).toHaveAttribute("src", eventPhotoUrl);
+    await expect(cover.locator("img")).toHaveAttribute("src", photoUrl);
     await expect(cover.getByRole("heading", { name: "Recap Classic", level: 1 })).toBeVisible();
-    await expect(phone.locator(".recap-event-photos")).toHaveCount(0);
+    await expect(phone.locator(".recap-event-photos img")).toHaveAttribute(
+      "src",
+      `${eventPhotoUrl}?size=medium`
+    );
     await expect(phone.locator(".site-header")).toHaveCount(0);
     await expect(phone.getByText("Shared from Family Record")).toHaveCount(1);
     const routineBox = await phone.getByRole("heading", { name: "Crew Battle" }).boundingBox();
     expect(routineBox!.y + routineBox!.height).toBeLessThan(844);
 
-    await cover.getByRole("button", { name: "Open photo 1" }).click();
+    await cover.getByRole("button", { name: "Open cover image" }).click();
     const viewer = phone.getByRole("dialog", { name: "Photo" });
-    await expect(viewer.locator("img")).toHaveAttribute("src", eventPhotoUrl);
+    await expect(viewer.locator("img")).toHaveAttribute("src", photoUrl);
     await viewer.getByRole("button", { name: "Close" }).click();
     await expect(viewer).toHaveCount(0);
     expect((await phone.request.get(eventPhotoUrl)).status()).toBe(200);
