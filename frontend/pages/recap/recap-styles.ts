@@ -236,6 +236,7 @@ block(`
 block(`
 .recap-index ol {
   display: grid;
+  grid-template-columns: fit-content(50%) 1fr;
   gap: 2px;
   margin: 0;
   padding: 0;
@@ -244,11 +245,18 @@ block(`
 `);
 
 block(`
+.recap-index li,
 .recap-index a {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
-  column-gap: 8px;
+}
+`);
+
+block(`
+.recap-index a {
+  column-gap: 10px;
   padding: 6px 0;
   color: var(--recap-ink);
   text-decoration: none;
