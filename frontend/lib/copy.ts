@@ -707,6 +707,7 @@ export const copy = {
       unavailableTitle: "This link isn't available",
       unavailable: "It may have expired or been turned off. Ask whoever sent it for a new one.",
       noResults: "No results recorded",
+      routines: "Routines",
       outOf: (n: number) => `of ${n}`,
       sharedFrom: "Shared from Family Record",
       openPhoto: (n: number) => `Open photo ${n}`,
