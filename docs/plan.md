@@ -9,14 +9,6 @@ Nothing here is a release commitment. Household management (calendars, chores
 and allowance, meals, location tracking) is deliberately out of scope; those
 proposals are kept in [Not planned](not-planned.md).
 
-## Planned
-
-Video follow-ups, worth doing if they stay simple:
-
-- Resumable S3 multipart uploads above ~100 MB.
-- Use the transcript: suggest a title, tags or people mentioned, for the family
-  to accept or edit.
-
 ## Ideas
 
 Not scoped and not planned for now; kept in case we return to them. "New

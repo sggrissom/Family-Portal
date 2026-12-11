@@ -1176,6 +1176,8 @@ export interface UpdatePhotoRequest {
     id: number
     title: string
     description: string
+    tagIds: number[] | null
+    addPersonIds: number[]
     recordTime: RecordTime | null
 }
 
@@ -1259,12 +1261,14 @@ export interface GetVideoSupportResponse {
     maxBytes: number
     maxDurationSeconds: number
     contentTypes: string[]
+    multipartThreshold: number
 }
 
 export interface BeginVideoUploadRequest {
     familyId: number
     personIds: number[]
     filename: string
+    preferMultipart: boolean
     contentType: string
     size: number
     title: string
@@ -1275,10 +1279,16 @@ export interface BeginVideoUploadRequest {
 export interface BeginVideoUploadResponse {
     uploadId: number
     upload: UploadInstructions
+    multipart: boolean
 }
 
 export interface CompleteVideoUploadRequest {
     uploadId: number
+}
+
+export interface ResumeVideoUploadResponse {
+    partBytes: number
+    missing: VideoUploadPart[]
 }
 
 export interface CompleteVideoUploadResponse {
@@ -1338,6 +1348,12 @@ export interface GetVideoTranscriptResponse {
     segments: TranscriptSegment[]
     canEdit: boolean
     captionUrl: string
+}
+
+export interface VideoMetadataSuggestions {
+    title: string
+    tagIds: number[]
+    people: VideoPersonSuggestion[]
 }
 
 export interface UpdateVideoTranscriptRequest {
@@ -2592,6 +2608,11 @@ export interface UploadInstructions {
     expiresAt: string
 }
 
+export interface VideoUploadPart {
+    number: number
+    url: string
+}
+
 export interface VideoAttempt {
     time: string
     imageId: number
@@ -2605,6 +2626,11 @@ export interface TranscriptSegment {
     endMs: number
     text: string
     confidence: number
+}
+
+export interface VideoPersonSuggestion {
+    id: number
+    name: string
 }
 
 export interface FaceGroup {
@@ -3947,6 +3973,10 @@ export async function BeginVideoUpload(data: BeginVideoUploadRequest): Promise<r
     return await rpc.call<BeginVideoUploadResponse>('BeginVideoUpload', JSON.stringify(data));
 }
 
+export async function ResumeVideoUpload(data: CompleteVideoUploadRequest): Promise<rpc.Response<ResumeVideoUploadResponse>> {
+    return await rpc.call<ResumeVideoUploadResponse>('ResumeVideoUpload', JSON.stringify(data));
+}
+
 export async function CompleteVideoUpload(data: CompleteVideoUploadRequest): Promise<rpc.Response<CompleteVideoUploadResponse>> {
     return await rpc.call<CompleteVideoUploadResponse>('CompleteVideoUpload', JSON.stringify(data));
 }
@@ -3973,6 +4003,10 @@ export async function RetryFailedVideos(data: Empty): Promise<rpc.Response<Retry
 
 export async function GetVideoTranscript(data: GetVideoTranscriptRequest): Promise<rpc.Response<GetVideoTranscriptResponse>> {
     return await rpc.call<GetVideoTranscriptResponse>('GetVideoTranscript', JSON.stringify(data));
+}
+
+export async function GetVideoMetadataSuggestions(data: GetVideoTranscriptRequest): Promise<rpc.Response<VideoMetadataSuggestions>> {
+    return await rpc.call<VideoMetadataSuggestions>('GetVideoMetadataSuggestions', JSON.stringify(data));
 }
 
 export async function UpdateVideoTranscript(data: UpdateVideoTranscriptRequest): Promise<rpc.Response<GetVideoTranscriptResponse>> {

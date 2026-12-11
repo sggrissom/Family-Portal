@@ -393,6 +393,7 @@ func serveVideoCaptions(w http.ResponseWriter, image Image) {
 
 func RegisterVideoTranscriptMethods(app *vbeam.Application) {
 	vbeam.RegisterProc(app, GetVideoTranscript)
+	vbeam.RegisterProc(app, GetVideoMetadataSuggestions)
 	vbeam.RegisterProc(app, UpdateVideoTranscript)
 	vbeam.RegisterProc(app, RemoveVideoTranscript)
 }

@@ -63,6 +63,9 @@ type UpdatePhotoRequest struct {
 	Id          int    `json:"id"`
 	Title       string `json:"title"`
 	Description string `json:"description"`
+	// Omitted tags leave the existing set alone. An empty array clears it.
+	TagIds       []int `json:"tagIds,omitempty" ts:"number[] | null"`
+	AddPersonIds []int `json:"addPersonIds,omitempty"`
 	// RecordTime, when absent, leaves the date alone.
 	RecordTime *RecordTime `json:"recordTime,omitempty"`
 }
@@ -916,43 +919,40 @@ func UpdatePhotoTags(ctx *vbeam.Context, req UpdatePhotoTagsRequest) (resp Updat
 		return
 	}
 
-	tagIds := req.TagIds
-	if tagIds == nil {
-		tagIds = []int{}
+	if err = replacePhotoTags(ctx.Tx, photo, req.TagIds); err != nil {
+		return
 	}
-	for _, tagId := range tagIds {
-		tag := getTagById(ctx.Tx, tagId)
-		if tag.Id == 0 || !CanFamilyAccess(ctx.Tx, photo.FamilyId, tag.FamilyId, AccessContribute) {
-			err = errors.New("Tag not found or access denied")
-			return
-		}
-	}
-
-	existingTagIds := GetPhotoTagIds(ctx.Tx, req.PhotoId)
-	existingSet := make(map[int]struct{}, len(existingTagIds))
-	for _, tagId := range existingTagIds {
-		existingSet[tagId] = struct{}{}
-	}
-
-	desiredSet := make(map[int]struct{}, len(tagIds))
-	for _, tagId := range tagIds {
-		desiredSet[tagId] = struct{}{}
-	}
-
-	for tagId := range existingSet {
-		if _, keep := desiredSet[tagId]; !keep {
-			removeTagFromPhoto(ctx.Tx, req.PhotoId, tagId)
-		}
-	}
-
-	for tagId := range desiredSet {
-		if _, exists := existingSet[tagId]; !exists {
-			addTagToPhoto(ctx.Tx, req.PhotoId, tagId, photo.FamilyId)
-		}
-	}
-
 	vbolt.TxCommit(ctx.Tx)
 	return
+}
+
+func replacePhotoTags(tx *vbolt.Tx, photo Image, tagIds []int) error {
+	for _, tagId := range tagIds {
+		tag := getTagById(tx, tagId)
+		if tag.Id == 0 || !CanFamilyAccess(tx, photo.FamilyId, tag.FamilyId, AccessContribute) {
+			return errors.New("Tag not found or access denied")
+		}
+	}
+
+	existingSet := make(map[int]bool)
+	for _, tagId := range GetPhotoTagIds(tx, photo.Id) {
+		existingSet[tagId] = true
+	}
+	desiredSet := make(map[int]bool)
+	for _, tagId := range tagIds {
+		desiredSet[tagId] = true
+	}
+	for tagId := range existingSet {
+		if !desiredSet[tagId] {
+			removeTagFromPhoto(tx, photo.Id, tagId)
+		}
+	}
+	for tagId := range desiredSet {
+		if !existingSet[tagId] {
+			addTagToPhoto(tx, photo.Id, tagId, photo.FamilyId)
+		}
+	}
+	return nil
 }
 
 func GetPhoto(ctx *vbeam.Context, req GetPhotoRequest) (resp GetPhotoResponse, err error) {
@@ -1007,6 +1007,29 @@ func UpdatePhoto(ctx *vbeam.Context, req UpdatePhotoRequest) (resp UpdatePhotoRe
 	if photo.Id == 0 || !CanAccessFamily(ctx.Tx, user, photo.FamilyId, AccessContribute) {
 		err = errors.New("Photo not found or access denied")
 		return
+	}
+
+	if req.TagIds != nil {
+		if err = replacePhotoTags(ctx.Tx, photo, req.TagIds); err != nil {
+			return
+		}
+	}
+	if len(req.AddPersonIds) > 0 {
+		existing := make(map[int]bool)
+		for _, person := range GetPhotoPeople(ctx.Tx, photo.Id) {
+			existing[person.Id] = true
+		}
+		for _, id := range req.AddPersonIds {
+			if existing[id] {
+				continue
+			}
+			person := GetPersonById(ctx.Tx, id)
+			if person.Id == 0 || !CanFamilyAccess(ctx.Tx, photo.FamilyId, person.FamilyId, AccessContribute) {
+				return resp, errors.New("One of the tagged people is not in your family.")
+			}
+			AddPersonToPhoto(ctx.Tx, photo.Id, id, photo.FamilyId)
+			existing[id] = true
+		}
 	}
 
 	oldDefault := defaultMediaTitle(photo)

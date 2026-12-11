@@ -11,7 +11,7 @@ import { ViewOnlyPage } from "../../components/ErrorPage";
 import "./edit-photo-styles";
 import "../../components/entry-form-styles";
 import { copy } from "../../lib/copy";
-import { TagPicker } from "../../components/TagPicker";
+import { TagPicker, toggleId } from "../../components/TagPicker";
 
 import { getIdFromRoute } from "../../lib/routeHelpers";
 import { recordDateLabel } from "../../lib/recordTime";
@@ -21,14 +21,20 @@ import { RecordWhenControl } from "../../components/RecordWhenControl";
 type EditPhotoData = {
   photo: server.GetPhotoResponse;
   tags: server.Tag[];
+  suggestions: server.VideoMetadataSuggestions | null;
 };
 
 export async function fetch(route: string, prefix: string): Promise<rpc.Response<EditPhotoData>> {
   const photoId = getIdFromRoute(route) || 0;
   const [photo, photoErr] = await server.GetPhoto({ id: photoId });
   if (photoErr) return [null, photoErr];
-  const [tagsResp] = await server.ListTags({});
-  return [{ photo: photo!, tags: tagsResp?.tags ?? [] }, ""];
+  const [[tagsResp], [suggestions]] = await Promise.all([
+    server.ListTags({}),
+    photo?.image.mediaKind === server.MediaVideo
+      ? server.GetVideoMetadataSuggestions({ id: photoId })
+      : Promise.resolve([null] as const),
+  ]);
+  return [{ photo: photo!, tags: tagsResp?.tags ?? [], suggestions }, ""];
 }
 
 type EditPhotoForm = {
@@ -36,6 +42,7 @@ type EditPhotoForm = {
   description: string;
   when: WhenField;
   tagIds: number[];
+  addPersonIds: number[];
   loading: boolean;
   error: string;
 };
@@ -48,6 +55,7 @@ const useEditPhotoForm = vlens.declareHook(
         description: "",
         when: newWhenField("photo", people),
         tagIds: [],
+        addPersonIds: [],
         loading: false,
         error: "",
       };
@@ -57,7 +65,8 @@ const useEditPhotoForm = vlens.declareHook(
       title: photo.title || "",
       description: photo.description || "",
       when: whenFieldFrom("photo", photo.recordTime, photo.photoDate, people),
-      tagIds: photo.tagIds ?? [],
+      tagIds: [...(photo.tagIds ?? [])],
+      addPersonIds: [],
       loading: false,
       error: "",
     };
@@ -100,7 +109,12 @@ export function view(route: string, prefix: string, data: EditPhotoData): preact
     <div>
       <Header isHome={false} />
       <main id="app" className="entry-container">
-        <EditPhotoPage form={form} photo={data.photo.image} allTags={data.tags} />
+        <EditPhotoPage
+          form={form}
+          photo={data.photo.image}
+          allTags={data.tags}
+          suggestions={data.suggestions}
+        />
       </main>
       <Footer />
     </div>
@@ -129,6 +143,8 @@ async function saveEdit(form: EditPhotoForm, photo: server.Image, recordTime: se
       title: form.title.trim(),
       description: form.description.trim(),
       recordTime,
+      tagIds: form.tagIds,
+      addPersonIds: form.addPersonIds,
     };
 
     const [resp, err] = await server.UpdatePhoto(updateRequest);
@@ -141,7 +157,6 @@ async function saveEdit(form: EditPhotoForm, photo: server.Image, recordTime: se
     }
 
     if (resp && resp.image) {
-      await server.UpdatePhotoTags({ photoId: photo.id, tagIds: form.tagIds });
       navigate(`/view-photo/${photo.id}`);
     } else {
       form.error = copy.photos.saveFailed;
@@ -159,9 +174,11 @@ interface EditPhotoPageProps {
   form: EditPhotoForm;
   photo: server.Image;
   allTags: server.Tag[];
+  suggestions: server.VideoMetadataSuggestions | null;
 }
 
-const EditPhotoPage = ({ form, photo, allTags }: EditPhotoPageProps) => {
+const EditPhotoPage = ({ form, photo, allTags, suggestions }: EditPhotoPageProps) => {
+  const suggestedTags = allTags.filter(tag => suggestions?.tagIds.includes(tag.id));
   return (
     <div className="entry-card">
       <h1 className="entry-title">{copy.photos.editTitle}</h1>
@@ -186,6 +203,57 @@ const EditPhotoPage = ({ form, photo, allTags }: EditPhotoPageProps) => {
             {form.error}
           </div>
         )}
+
+        {suggestions &&
+          (suggestions.title || suggestedTags.length > 0 || suggestions.people.length > 0) && (
+            <fieldset className="entry-field" disabled={form.loading}>
+              <legend className="entry-label">Suggestions from the transcript</legend>
+              {suggestions.title && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    form.title = suggestions.title;
+                    vlens.scheduleRedraw();
+                  }}
+                >
+                  Use as title: {suggestions.title}
+                </button>
+              )}
+              {suggestedTags.length > 0 && (
+                <TagPicker
+                  label="Suggested tags"
+                  tags={suggestedTags}
+                  selected={form.tagIds}
+                  disabled={form.loading}
+                />
+              )}
+              {suggestions.people.length > 0 && (
+                <div className="entry-field">
+                  <span className="entry-label" id="transcript-people-label">
+                    People mentioned
+                  </span>
+                  <div
+                    className="tag-picker"
+                    role="group"
+                    aria-labelledby="transcript-people-label"
+                  >
+                    {suggestions.people.map(person => (
+                      <button
+                        key={person.id}
+                        type="button"
+                        className={`tag-pill${form.addPersonIds.includes(person.id) ? " selected" : ""}`}
+                        aria-pressed={form.addPersonIds.includes(person.id)}
+                        onClick={() => toggleId(form.addPersonIds, person.id)}
+                      >
+                        {person.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </fieldset>
+          )}
 
         <div className="entry-field">
           <label htmlFor="title">{copy.photos.caption}</label>

@@ -167,10 +167,14 @@ async function addFiles(
   }
   form.error = problems.length > 0 ? `Skipped: ${problems.join("; ")}` : "";
   vlens.scheduleRedraw();
-  pump(form, people);
+  pump(form, people, video);
 }
 
-async function pump(form: AddPhotoForm, people: server.Person[]) {
+async function pump(
+  form: AddPhotoForm,
+  people: server.Person[],
+  video: server.GetVideoSupportResponse
+) {
   if (form.pumping) return;
   form.pumping = true;
 
@@ -183,10 +187,16 @@ async function pump(form: AddPhotoForm, people: server.Person[]) {
 
     const familyId = people.find(p => item.savedPersonIds.includes(p.id))?.familyId;
     try {
-      item.image = await uploadMedia(item.file, item.savedPersonIds, familyId, fraction => {
-        item.progress = fraction;
-        vlens.scheduleRedraw();
-      });
+      item.image = await uploadMedia(
+        item.file,
+        item.savedPersonIds,
+        familyId,
+        fraction => {
+          item.progress = fraction;
+          vlens.scheduleRedraw();
+        },
+        video.multipartThreshold
+      );
       item.state = "done";
     } catch (error) {
       item.state = "failed";
@@ -238,12 +248,17 @@ function onDrop(
   vlens.scheduleRedraw();
 }
 
-function retry(form: AddPhotoForm, people: server.Person[], item: UploadItem) {
+function retry(
+  form: AddPhotoForm,
+  people: server.Person[],
+  video: server.GetVideoSupportResponse,
+  item: UploadItem
+) {
   item.state = "queued";
   item.error = "";
   item.progress = 0;
   form.error = "";
-  pump(form, people);
+  pump(form, people, video);
 }
 
 function remove(form: AddPhotoForm, item: UploadItem) {
@@ -328,6 +343,8 @@ async function finish(form: AddPhotoForm) {
           title: caption || (form.editingDate ? "" : image.title),
           description: image.description,
           recordTime,
+          tagIds: null,
+          addPersonIds: [],
         });
         if (resp) item.image = resp.image;
         else problems.push(err || "Couldn't save the photo details.");
@@ -433,7 +450,7 @@ const AddPhotoPage = ({ form, people, tags, video }: AddPhotoPageProps) => {
                     <button
                       type="button"
                       disabled={form.finishing}
-                      onClick={() => retry(form, people, item)}
+                      onClick={() => retry(form, people, video, item)}
                     >
                       Retry
                     </button>
