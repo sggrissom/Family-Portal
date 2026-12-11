@@ -46,10 +46,16 @@ async function onFilesChosen(
     }
     state.uploadProgress = 0;
     try {
-      const image = await uploadMedia(file, target.personIds, target.familyId, fraction => {
-        state.uploadProgress = fraction;
-        vlens.scheduleRedraw();
-      });
+      const image = await uploadMedia(
+        file,
+        target.personIds,
+        target.familyId,
+        fraction => {
+          state.uploadProgress = fraction;
+          vlens.scheduleRedraw();
+        },
+        video.multipartThreshold
+      );
       target.onUploaded(image, file);
     } catch (err) {
       problems.push(`${file.name}: ${err instanceof Error ? err.message : String(err)}`);

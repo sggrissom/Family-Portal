@@ -10,6 +10,7 @@ export const noVideo: server.GetVideoSupportResponse = {
   maxBytes: 0,
   maxDurationSeconds: 0,
   contentTypes: [],
+  multipartThreshold: 0,
 };
 
 export function mediaAccept(video: { enabled: boolean }): string {
@@ -31,9 +32,10 @@ export function uploadMedia(
   file: File,
   personIds: number[],
   familyId: number | undefined,
-  onProgress: (fraction: number) => void
+  onProgress: (fraction: number) => void,
+  multipartThreshold?: number
 ): Promise<server.Image> {
   return isVideoFile(file)
-    ? uploadVideo(file, personIds, familyId, onProgress)
+    ? uploadVideo(file, personIds, familyId, onProgress, multipartThreshold)
     : uploadPhoto(file, personIds, familyId);
 }

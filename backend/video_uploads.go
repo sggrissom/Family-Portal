@@ -38,10 +38,11 @@ type VideoUpload struct {
 	ImageId          int
 	CreatedAt        time.Time
 	ExpiresAt        time.Time
+	MultipartId      string
 }
 
 func PackVideoUpload(self *VideoUpload, buf *vpack.Buffer) {
-	vpack.Version(1, buf)
+	version := vpack.Version(2, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Int(&self.UserId, buf)
@@ -57,6 +58,9 @@ func PackVideoUpload(self *VideoUpload, buf *vpack.Buffer) {
 	vpack.Int(&self.ImageId, buf)
 	vpack.Time(&self.CreatedAt, buf)
 	vpack.Time(&self.ExpiresAt, buf)
+	if version >= 2 {
+		vpack.String(&self.MultipartId, buf)
+	}
 }
 
 var VideoUploadBkt = vbolt.Bucket(&cfg.Info, "video_uploads", vpack.FInt, PackVideoUpload)
@@ -168,6 +172,7 @@ type GetVideoSupportResponse struct {
 	MaxBytes           int      `json:"maxBytes"`
 	MaxDurationSeconds int      `json:"maxDurationSeconds"`
 	ContentTypes       []string `json:"contentTypes"`
+	MultipartThreshold int      `json:"multipartThreshold"`
 }
 
 func GetVideoSupport(ctx *vbeam.Context, req GetVideoSupportRequest) (resp GetVideoSupportResponse, err error) {
@@ -189,26 +194,31 @@ func GetVideoSupport(ctx *vbeam.Context, req GetVideoSupportRequest) (resp GetVi
 		resp.Reason = reason.Error()
 		return
 	}
+	if _, ok := activeMediaStore().(*s3MediaStore); ok {
+		resp.MultipartThreshold = videoMultipartThreshold
+	}
 	resp.Enabled = true
 	return
 }
 
 type BeginVideoUploadRequest struct {
-	FamilyId    int    `json:"familyId,omitempty"`
-	PersonIds   []int  `json:"personIds"`
-	Filename    string `json:"filename"`
-	ContentType string `json:"contentType"`
-	Size        int    `json:"size"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
+	FamilyId        int    `json:"familyId,omitempty"`
+	PersonIds       []int  `json:"personIds"`
+	Filename        string `json:"filename"`
+	PreferMultipart bool   `json:"preferMultipart,omitempty"`
+	ContentType     string `json:"contentType"`
+	Size            int    `json:"size"`
+	Title           string `json:"title"`
+	Description     string `json:"description"`
 	// FallbackDate is the uploader's local day, used when the file carries no
 	// creation date.
 	FallbackDate string `json:"fallbackDate"`
 }
 
 type BeginVideoUploadResponse struct {
-	UploadId int                `json:"uploadId"`
-	Upload   UploadInstructions `json:"upload"`
+	UploadId  int                `json:"uploadId"`
+	Upload    UploadInstructions `json:"upload"`
+	Multipart bool               `json:"multipart"`
 }
 
 func BeginVideoUpload(ctx *vbeam.Context, req BeginVideoUploadRequest) (resp BeginVideoUploadResponse, err error) {
@@ -289,15 +299,24 @@ func BeginVideoUpload(ctx *vbeam.Context, req BeginVideoUploadRequest) (resp Beg
 		ExpiresAt:        now.Add(mediaUploadTTL),
 	}
 
-	inst, urlErr := store.UploadURL(upload.Key, int64(upload.DeclaredBytes), contentType, mediaUploadTTL)
-	if urlErr != nil {
-		err = urlErr
-		return
+	s3, isBucket := store.(*s3MediaStore)
+	resp.Multipart = isBucket && req.PreferMultipart && req.Size > videoMultipartThreshold
+	if !resp.Multipart {
+		resp.Upload, err = store.UploadURL(upload.Key, int64(upload.DeclaredBytes), contentType, mediaUploadTTL)
+		if err != nil {
+			return
+		}
 	}
+
+	db := ctx.Tx.DB()
 	writeVideoUpload(ctx.Tx, &upload)
-	resp.UploadId = upload.Id
-	resp.Upload = inst
 	vbolt.TxCommit(ctx.Tx)
+	if resp.Multipart {
+		if err = startVideoMultipart(db, s3, upload); err != nil {
+			return
+		}
+	}
+	resp.UploadId = upload.Id
 
 	LogInfo(LogCategoryPhoto, "Video upload started", map[string]interface{}{
 		"userId": user.Id, "familyId": familyId, "uploadId": upload.Id, "bytes": req.Size,
@@ -365,8 +384,37 @@ func CompleteVideoUpload(ctx *vbeam.Context, req CompleteVideoUploadRequest) (re
 		err = ErrVideoUnavailable
 		return
 	}
-	obj, statErr := store.Stat(context.Background(), upload.Key)
-	if errors.Is(statErr, ErrMediaNotFound) {
+	if upload.MultipartId != "" && !CanAccessFamily(ctx.Tx, user, upload.FamilyId, AccessContribute) {
+		return resp, ErrVideoUploadNotFound
+	}
+	var obj MediaObject
+	var statErr error
+	if upload.MultipartId != "" {
+		s3, ok := store.(*s3MediaStore)
+		if !ok {
+			return resp, ErrVideoUnavailable
+		}
+		bucketCtx, cancel := context.WithTimeout(context.Background(), videoBucketTimeout)
+		obj, statErr = s3.finishVideoMultipart(bucketCtx, upload)
+		cancel()
+	} else {
+		obj, statErr = store.Stat(context.Background(), upload.Key)
+	}
+
+	vbeam.UseWriteTx(ctx)
+	upload = getVideoUpload(ctx.Tx, req.UploadId)
+	if upload.Id == 0 || upload.UserId != user.Id {
+		return resp, ErrVideoUploadNotFound
+	}
+	if done, doneErr := completedVideoUpload(ctx.Tx, upload); done {
+		resp.Image, err = doneErr.image, doneErr.err
+		return
+	}
+	if upload.MultipartId != "" && !CanAccessFamily(ctx.Tx, user, upload.FamilyId, AccessContribute) {
+		return resp, ErrVideoUploadNotFound
+	}
+
+	if errors.Is(statErr, ErrMediaNotFound) || errors.Is(statErr, ErrVideoUploadMissing) {
 		err = ErrVideoUploadMissing
 		return
 	}
@@ -375,13 +423,6 @@ func CompleteVideoUpload(ctx *vbeam.Context, req CompleteVideoUploadRequest) (re
 			"uploadId": upload.Id, "error": statErr.Error(),
 		})
 		err = ErrVideoUnavailable
-		return
-	}
-
-	vbeam.UseWriteTx(ctx)
-	upload = getVideoUpload(ctx.Tx, req.UploadId)
-	if done, doneErr := completedVideoUpload(ctx.Tx, upload); done {
-		resp.Image, err = doneErr.image, doneErr.err
 		return
 	}
 
@@ -513,6 +554,7 @@ func SetFamilyVideoEnabled(ctx *vbeam.Context, req SetFamilyVideoEnabledRequest)
 func RegisterVideoUploadMethods(app *vbeam.Application) {
 	vbeam.RegisterProc(app, GetVideoSupport)
 	vbeam.RegisterProc(app, BeginVideoUpload)
+	vbeam.RegisterProc(app, ResumeVideoUpload)
 	vbeam.RegisterProc(app, CompleteVideoUpload)
 	vbeam.RegisterProc(app, CancelVideoUpload)
 	vbeam.RegisterProc(app, SetFamilyVideoEnabled)

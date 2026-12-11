@@ -154,6 +154,13 @@ func sweepMedia(db *vbolt.DB, store MediaStore, now time.Time) (result mediaSwee
 
 		switch u.State {
 		case VideoUploadAbandoned:
+			if s3, ok := store.(*s3MediaStore); ok && u.MultipartId != "" {
+				if err := s3.abortVideoMultipart(ctx, u); err != nil {
+					logMediaDeleteFailure(u.Key, err)
+					result.DeleteFailed++
+					continue
+				}
+			}
 			if err := store.Delete(ctx, u.Key); err != nil {
 				logMediaDeleteFailure(u.Key, err)
 				result.DeleteFailed++

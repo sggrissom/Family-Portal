@@ -531,6 +531,14 @@ only through presigned URLs, so it needs a CORS rule for the site's origins:
 }]
 ```
 
+Web videos over 100 MiB use multipart uploads. The bucket key needs permission
+to create, list parts, complete, and abort multipart uploads, in addition to the
+existing object access. The browser uses the existing PUT CORS rule and does
+not need access to part ETags. Users can retry with the same local file in the
+same browser and upload target during the two-hour session. The app aborts expired or
+cancelled sessions. A bucket lifecycle rule for incomplete multipart uploads
+also covers a server crash between creating an upload and saving its ID.
+
 The content security policy adds the endpoint to `media-src` and `connect-src`
 automatically. Moving existing files:
 
