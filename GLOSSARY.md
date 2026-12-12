@@ -33,7 +33,7 @@ A family archive with no media: every person, moment, measurement, activity, int
 _Avoid_: Data only, metadata, JSON export
 
 **Everything archive**:
-A family archive that holds the records plus every photo and video file.
+A family archive that holds the records plus every photo and video file, with the photo records and the video clips that only make sense alongside those files.
 _Avoid_: Bundle, full backup, with-photos export
 
 **Section**:

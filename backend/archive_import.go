@@ -265,6 +265,9 @@ func importFamilyArchive(tx *vbolt.Tx, user User, familyId int, archive familyAr
 		counts, done.Videos, warnings = importVideos(tx, familyId, user.Id, archive.Videos, l, archive.staged, req.DryRun)
 		resp.Warnings = append(resp.Warnings, warnings...)
 		resp.report("videos", counts)
+		counts, warnings = importClips(tx, user.Id, archive.Clips, l)
+		resp.Warnings = append(resp.Warnings, warnings...)
+		resp.report("clips", counts)
 	} else {
 		resp.report("photos", ImportSection{Skipped: missingPhotoFiles(archive, l)})
 		resp.report("videos", ImportSection{Skipped: missingVideoFiles(archive, l)})

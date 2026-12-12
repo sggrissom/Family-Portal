@@ -135,6 +135,11 @@ func seedArchiveFamily(t *testing.T, tx *vbolt.Tx, fx *archiveFixture) {
 		Segments: []TranscriptSegment{{StartMs: 0, EndMs: 1500, Text: "Look at the waves", Confidence: 0.9}},
 		EditedBy: fx.owner.Id, EditedAt: archiveSeedTime, CreatedAt: archiveSeedTime,
 	})
+	writeVideoClipTx(tx, VideoClip{
+		Id: vbolt.NextIntId(tx, VideoClipBkt), FamilyId: familyId, SourceImageId: video.Id,
+		StartMs: 200, EndMs: 1200, PosterMs: 700, Title: "The big wave", CreatedBy: fx.owner.Id,
+		CreatedAt: archiveSeedTime, UpdatedAt: archiveSeedTime.Add(time.Hour), Revision: 1,
+	})
 
 	rt := exactRecordTime(time.Date(2024, 7, 1, 0, 0, 0, 0, time.UTC), SourceFamily)
 	firstSwim, err := AddMilestoneTx(tx, AddMilestoneRequest{
