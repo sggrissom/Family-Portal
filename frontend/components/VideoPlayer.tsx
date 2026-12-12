@@ -30,6 +30,7 @@ type PlayerState = {
   clip: ClipBounds | null;
   loop: boolean;
   ticking: boolean;
+  onTime: ((seconds: number) => void) | null;
 };
 
 const usePlayerState = vlens.declareHook(
@@ -50,6 +51,7 @@ const usePlayerState = vlens.declareHook(
     clip: null,
     loop: false,
     ticking: false,
+    onTime: null,
   })
 );
 
@@ -128,6 +130,7 @@ function onProgress(state: PlayerState, event: Event) {
   holdInside(state, video);
   state.position = video.currentTime;
   state.playing = !video.paused;
+  state.onTime?.(video.currentTime);
   if (state.clip) vlens.scheduleRedraw();
 }
 
@@ -258,7 +261,7 @@ function seek(state: PlayerState, seconds: number) {
   video.play().catch(() => {});
 }
 
-function applyBounds(state: PlayerState, clip: ClipBounds | null) {
+function applyBounds(state: PlayerState, clip: ClipBounds | null, play: boolean) {
   const changed = clip?.startMs !== state.clip?.startMs || clip?.endMs !== state.clip?.endMs;
   state.clip = clip;
   if (!changed || !clip) return;
@@ -266,8 +269,10 @@ function applyBounds(state: PlayerState, clip: ClipBounds | null) {
   if (video && video.readyState >= 1) {
     video.currentTime = clip.startMs / 1000;
     state.position = video.currentTime;
+    if (play && video.paused) video.play().catch(() => {});
   } else {
     state.resumeAt = clip.startMs / 1000;
+    if (play) state.resumePlaying = true;
   }
 }
 
@@ -321,6 +326,8 @@ export const VideoPlayer = ({
   startAt = 0,
   endAt,
   loop = false,
+  playOnChange = false,
+  onTime,
   transcript = null,
 }: {
   photo: server.Image;
@@ -328,6 +335,8 @@ export const VideoPlayer = ({
   startAt?: number;
   endAt?: number;
   loop?: boolean;
+  playOnChange?: boolean;
+  onTime?: (seconds: number) => void;
   transcript?: server.GetVideoTranscriptResponse | null;
 }) => {
   const state = usePlayerState();
@@ -354,8 +363,9 @@ export const VideoPlayer = ({
       ticking: false,
     });
   }
-  applyBounds(state, clip);
+  applyBounds(state, clip, playOnChange);
   state.loop = loop;
+  state.onTime = onTime ?? null;
   const transcriptPanel = (
     <VideoTranscript
       photoId={photo.id}

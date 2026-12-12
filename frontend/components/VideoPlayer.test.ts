@@ -136,7 +136,14 @@ describe("clip bounds", () => {
     for (const cb of pending) cb(0);
   }
 
-  type Props = { startAt?: number; endAt?: number; loop?: boolean; id?: number };
+  type Props = {
+    startAt?: number;
+    endAt?: number;
+    loop?: boolean;
+    id?: number;
+    playOnChange?: boolean;
+    onTime?: (seconds: number) => void;
+  };
 
   function renderClip({ id = 1, ...props }: Props = {}, pb = playback) {
     return VideoPlayer({ photo: { id, status: 0 } as Image, playback: pb, ...props });
@@ -313,6 +320,34 @@ describe("clip bounds", () => {
     const transcript = find(renderClip({ startAt: 24 }), VideoTranscript)!;
     transcript.props.onSeek(5);
     expect(video.currentTime).toBe(5);
+  });
+
+  it("plays a newly chosen clip from its start when asked to", () => {
+    const { vnode, video } = mount({ startAt: 0 });
+    video.currentTime = 12;
+    renderClip({ ...clip, playOnChange: true });
+    expect(video.currentTime).toBe(24);
+    expect(video.paused).toBe(false);
+    fire(vnode, video, "onPlay");
+    renderClip({ ...clip, playOnChange: true });
+    expect(video.play).toHaveBeenCalledOnce();
+  });
+
+  it("leaves play state alone on new bounds unless asked to", () => {
+    const { video } = mount(clip);
+    renderClip({ startAt: 40, endAt: 45 });
+    expect(video.paused).toBe(true);
+  });
+
+  it("reports the playhead in video time", () => {
+    const onTime = vi.fn();
+    const { vnode, video } = mount({ startAt: 0, onTime });
+    video.currentTime = 7.5;
+    fire(vnode, video, "onTimeUpdate");
+    expect(onTime).toHaveBeenLastCalledWith(7.5);
+    video.currentTime = 3;
+    fire(vnode, video, "onSeeked");
+    expect(onTime).toHaveBeenLastCalledWith(3);
   });
 
   it("returns to the full video at the same moment when the end time goes away", () => {
