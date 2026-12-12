@@ -2,13 +2,13 @@ name: CI + Deploy
 
 # main deploys to staging, release deploys to production. Each deploy target is
 # a GitHub environment holding its own DEPLOY_* and SMOKE_* secrets.
-# PRs into main run only build/type/lint checks. Release PRs and all pushes
+# PRs run build/type/lint checks for every target, including stacked branches.
+# Release PRs and all pushes
 # run the full suite. Staging deploys as soon as the build passes, with the
 # full suite running alongside it; production deploys only after everything
 # passes. A failed post-merge run never holds up later PRs.
 on:
   pull_request:
-    branches: [main, release]
   push:
     branches: [main, release]
 

@@ -13,7 +13,7 @@ with its export and import side by side. `archive.go` classifies every bucket.
 | download | what it is | how it's made |
 | --- | --- | --- |
 | **Records** | one JSON file, `family-records-<date>.json`: every person, moment, measurement, relation, tag, activity, interview, book, place and transcript, and the video records, with no media files | `GET /api/archive?kind=records` |
-| **Everything archive** | a zip: `data.json` (the same records plus the photo records, with their people, tags and faces) plus `photos/<original>` and `videos/<date>_<id>_<name>` | `GET /api/archive?kind=everything` |
+| **Everything archive** | a zip: `data.json` (the same records plus the photo records, with their people, tags and faces, and the video clips) plus `photos/<original>` and `videos/<date>_<id>_<name>` | `GET /api/archive?kind=everything` |
 
 Both take an optional `familyId`. Any other `kind` is refused. One module,
 `archive_export.go`, plans an archive from a read transaction and then
@@ -67,6 +67,9 @@ Everything a person entered or decided:
   plus the photo's analysis version
 - **videos** and their files, with **transcripts** as a person left them
   (edited or removed included)
+- **clips**: each clip's bounds, poster frame and title, keyed to its video.
+  Only the Everything archive carries them, since only it carries the video
+  files; each video file is still exported once
 - **places**
 - **activities**, with their seasons, entries and rosters, events,
   performances, results and photos
@@ -84,7 +87,7 @@ with that field stamped at import time.
 
 Search indexes, moment and photo embeddings, vision analysis output
 (`photo_features`), transcript embeddings (`speech_vectors`), sampled video
-frames and face descriptors, plus the fields of archived rows listed in
+frames, clip thumbnails and face descriptors, plus the fields of archived rows listed in
 `archiveDerivedFields` (a photo's status, size and codecs, for example). These
 are recomputed from the carried data:
 
@@ -211,6 +214,7 @@ An import always merges into the chosen family. There is one merge behaviour
 | activity, season, entry, event | same name, ignoring case, within its parent |
 | performance | same event, entry, time, round and opponent |
 | book | same subject, preset, title and start date |
+| clip | same video, start and end |
 
 - The family name is set only while the family still has the default name
   its creator was given.
@@ -218,6 +222,10 @@ An import always merges into the chosen family. There is one merge behaviour
   present are skipped, along with the links that point at them, and the result
   says how many were skipped. Importing the Everything archive later fills
   them in.
+- A clip goes onto the video its archive id maps to, and is checked against
+  that video's duration. A clip whose video didn't come in, or that doesn't
+  fit it, is skipped and counted in the `clips` section. An archive from
+  before clips imports with none.
 
 An import never reads or writes another family's data: the target family is
 resolved from the importer's own memberships, and people are matched only
@@ -248,3 +256,10 @@ To check a real restore by hand, as in the 2026-11-04 drill:
    Only the export date should differ.
 5. Import the same archive again and check that the result reports only merged
    people and skipped records.
+
+Clip exports retain saved bounds even if reprocessing shortened the source. Such
+records carry `sourceShortened: true`; import validates their saved interval and
+poster, retains the record, and clamps playback to the restored video's duration.
+Other out-of-range clips are skipped. Re-import matches the complete saved clip
+(title, poster, bounds and timestamps), preserving multiple independent picks
+with the same interval and the number of otherwise identical picks.

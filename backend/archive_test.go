@@ -339,6 +339,7 @@ func TestImportReportsEverySection(t *testing.T) {
 		{Section: "milestones", Imported: 1},
 		{Section: "photos", Imported: 2},
 		{Section: "videos", Imported: 1},
+		{Section: "clips", Imported: 1},
 		{Section: "interviews", Imported: interviews},
 		{Section: "activities", Imported: 1},
 		{Section: "seasons", Imported: 1},

@@ -94,6 +94,9 @@ export const ErrCannotRemoveHomeRoster = "Cannot remove a person from their home
 export const ErrFaceNotFound = "Face not found or access denied";
 export const ErrArchiveImportNotFound = "That import could not be found.";
 export const ErrArchiveImportUnavailable = "Archive imports are not available on this server right now.";
+export const ErrClipNotFound = "Clip not found or access denied";
+export const ErrClipVideoNotReady = "Clips can only be made once the video is ready to play";
+export const ErrClipChanged = "Someone else changed this clip after you opened it. Reload to see their changes.";
 
 export interface CreateAccountRequest {
     name: string
@@ -1637,6 +1640,43 @@ export interface DeleteBookRequest {
 export interface DeleteBookResponse {
 }
 
+export interface ListVideoClipsRequest {
+    videoId: number
+}
+
+export interface ListVideoClipsResponse {
+    clips: VideoClip[]
+}
+
+export interface CreateVideoClipRequest {
+    videoId: number
+    startMs: number
+    endMs: number
+    posterMs: number
+    title: string
+}
+
+export interface VideoClipResponse {
+    clip: VideoClip
+}
+
+export interface UpdateVideoClipRequest {
+    id: number
+    revision: number
+    startMs: number
+    endMs: number
+    posterMs: number
+    title: string
+}
+
+export interface DeleteVideoClipRequest {
+    id: number
+    revision: number
+}
+
+export interface DeleteVideoClipResponse {
+}
+
 export interface ImportDataRequest {
     jsonData: string
     filterFamilyIds: number[]
@@ -2618,6 +2658,7 @@ export interface PhotoWithPeople {
     people: Person[]
     similar: number[]
     match: MediaMatch | null
+    clipCount: number
 }
 
 export interface UploadInstructions {
@@ -2881,6 +2922,23 @@ export interface BookContent {
     items: BookItem[]
     excluded: BookItem[]
     reviewedAt: string
+}
+
+export interface VideoClip {
+    id: number
+    familyId: number
+    sourceImageId: number
+    startMs: number
+    endMs: number
+    posterMs: number
+    title: string
+    createdBy: number
+    createdAt: string
+    updatedAt: string
+    revision: number
+    createdByName: string
+    thumbUrl: string
+    unplayable: boolean
 }
 
 export interface ImportSection {
@@ -4153,6 +4211,22 @@ export async function UpdateBook(data: UpdateBookRequest): Promise<rpc.Response<
 
 export async function DeleteBook(data: DeleteBookRequest): Promise<rpc.Response<DeleteBookResponse>> {
     return await rpc.call<DeleteBookResponse>('DeleteBook', JSON.stringify(data));
+}
+
+export async function ListVideoClips(data: ListVideoClipsRequest): Promise<rpc.Response<ListVideoClipsResponse>> {
+    return await rpc.call<ListVideoClipsResponse>('ListVideoClips', JSON.stringify(data));
+}
+
+export async function CreateVideoClip(data: CreateVideoClipRequest): Promise<rpc.Response<VideoClipResponse>> {
+    return await rpc.call<VideoClipResponse>('CreateVideoClip', JSON.stringify(data));
+}
+
+export async function UpdateVideoClip(data: UpdateVideoClipRequest): Promise<rpc.Response<VideoClipResponse>> {
+    return await rpc.call<VideoClipResponse>('UpdateVideoClip', JSON.stringify(data));
+}
+
+export async function DeleteVideoClip(data: DeleteVideoClipRequest): Promise<rpc.Response<DeleteVideoClipResponse>> {
+    return await rpc.call<DeleteVideoClipResponse>('DeleteVideoClip', JSON.stringify(data));
 }
 
 export async function ImportData(data: ImportDataRequest): Promise<rpc.Response<ImportDataResponse>> {

@@ -89,6 +89,7 @@ func deleteAccountHandler(w http.ResponseWriter, r *http.Request) {
 		orphanedPhotos, destroyedFamilies = deleteAccountTx(tx, user)
 		vbolt.TxCommit(tx)
 	})
+	kickMediaJanitor()
 
 	for _, photo := range orphanedPhotos {
 		if err := deletePhotoFiles(photo); err != nil {
