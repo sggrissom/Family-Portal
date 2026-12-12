@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   choosePoster,
   clipLabel,
+  clipTime,
   clipLastSeconds,
   clipLengthMs,
   defaultPosterMs,
@@ -172,5 +173,24 @@ describe("choosing the poster frame", () => {
     expect(choosePoster(clip, 1_000)).toBe(4_000);
     expect(choosePoster(clip, 6_000)).toBe(5_999);
     expect(choosePoster(clip, 9_000)).toBe(5_999);
+  });
+});
+
+describe("clipTime", () => {
+  it("shows tenths of a second so a nudge is visible", () => {
+    expect(clipTime(0)).toBe("0:00.0");
+    expect(clipTime(24_300)).toBe("0:24.3");
+    expect(clipTime(24_400)).toBe("0:24.4");
+    expect(clipTime(65_000)).toBe("1:05.0");
+  });
+
+  it("rounds to the nearest tenth without showing 60 seconds", () => {
+    expect(clipTime(24_349)).toBe("0:24.3");
+    expect(clipTime(24_350)).toBe("0:24.4");
+    expect(clipTime(59_960)).toBe("1:00.0");
+  });
+
+  it("adds hours for long videos", () => {
+    expect(clipTime(3_725_100)).toBe("1:02:05.1");
   });
 });

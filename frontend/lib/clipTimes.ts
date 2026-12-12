@@ -28,6 +28,16 @@ export const toClipMs = (clip: ClipBounds, videoMs: number) =>
 export const clipLabel = (clip: ClipBounds & { title: string }) =>
   clip.title.trim() || `${formatDuration(clip.startMs)}–${formatDuration(clip.endMs)}`;
 
+export function clipTime(ms: number): string {
+  const tenths = Math.round(ms / 100);
+  const seconds = Math.floor(tenths / 10);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor(seconds / 60) % 60;
+  const rest = `${pad(seconds % 60)}.${tenths % 10}`;
+  return h > 0 ? `${h}:${pad(m)}:${rest}` : `${m}:${rest}`;
+}
+
 export const defaultPosterMs = (clip: ClipBounds) =>
   clip.startMs + Math.floor(clipLengthMs(clip) / 2);
 
