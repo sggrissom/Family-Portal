@@ -1,0 +1,39 @@
+name: Deploy to production now
+
+on:
+  workflow_dispatch:
+    inputs:
+      skip_ci:
+        description: Deploy the selected release commit without waiting for CI checks
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  confirm:
+    name: Verify release branch and confirmation
+    runs-on: ubuntu-24.04
+    env:
+      SKIP_CI: ${{ inputs.skip_ci }}
+    steps:
+      - name: Verify deployment request
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/release" ]]; then
+            echo "::error::Select the release branch when running this workflow."
+            exit 1
+          fi
+          if [[ "$SKIP_CI" != "true" ]]; then
+            echo "::error::Confirm that this deployment should skip CI checks."
+            exit 1
+          fi
+
+  deploy-production:
+    name: Deploy to production
+    needs: confirm
+    uses: ./.github/workflows/deploy.yml
+    with:
+      target: production
+      smoke_url: https://familyrecord.app

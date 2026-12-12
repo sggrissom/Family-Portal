@@ -248,103 +248,21 @@ jobs:
           exit 1
 
   # Staging takes anything that builds and passes lint and typecheck. The deploy
-  # script's health check and the smoke check below are its only runtime gate;
-  # full-tests and security report on the same commit after the fact.
+  # script's health check and smoke check are its only runtime gate.
   deploy-staging:
     name: Deploy to staging
-    runs-on: ubuntu-24.04
     needs: [build-test]
     if: github.event_name == 'push' && github.ref_name == 'main'
-    environment:
-      name: staging
-      url: https://staging.familyrecord.app
-    # Two quick pushes must not interleave two deploys to the same box.
-    concurrency:
-      group: deploy-${{ github.ref_name }}
-      cancel-in-progress: false
-    env:
-      SMOKE_URL: https://staging.familyrecord.app
-
-    steps: &deploy_steps
-      - name: Checkout repo
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Set up Go
-        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-
-      - name: Install Node dependencies
-        run: npm ci
-
-      - name: Check environment secrets
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-        run: |
-          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ]; then
-            echo "::error::DEPLOY_HOST and DEPLOY_USER must be set on the '${{ github.job == 'deploy-production' && 'production' || 'staging' }}' environment. See docs/deployment.md."
-            exit 1
-          fi
-
-      - name: Start SSH agent and add deploy key
-        uses: webfactory/ssh-agent@dc588b651fe13675774614f8e6a936a468676387 # v0.9.0
-        with:
-          ssh-private-key: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
-
-      - name: Add VPS host key
-        run: |
-          mkdir -p ~/.ssh
-          ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts
-
-      - name: Checkout deploy tool
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: sggrissom/tiny-server-helper
-          path: .tiny-server-helper
-
-      - name: Install deploy tool
-        run: sudo cp .tiny-server-helper/bin/deploy /usr/local/bin/deploy
-
-      - name: Deploy
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-        run: make deploy DEPLOY_HOST="$DEPLOY_USER@$DEPLOY_HOST"
-
-      # The deploy script already rolled back if /healthz went quiet. This asks
-      # the questions that survive a healthy process: does the site render, does
-      # a real account get in, does a photo come back, does chat connect.
-      - name: Post-deploy smoke check
-        env:
-          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
-          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
-        run: |
-          if [ -z "$SMOKE_EMAIL" ] || [ -z "$SMOKE_PASSWORD" ]; then
-            echo "::warning::SMOKE_EMAIL and SMOKE_PASSWORD are unset, so this deploy went out unverified. See docs/deployment.md."
-            exit 0
-          fi
-          make smoke SMOKE_URL="$SMOKE_URL"
+    uses: ./.github/workflows/deploy.yml
+    with:
+      target: staging
+      smoke_url: https://staging.familyrecord.app
 
   deploy-production:
     name: Deploy to production
-    runs-on: ubuntu-24.04
     needs: [build-test, full-tests, security]
     if: github.event_name == 'push' && github.ref_name == 'release'
-    environment:
-      name: production
-      url: https://familyrecord.app
-    concurrency:
-      group: deploy-${{ github.ref_name }}
-      cancel-in-progress: false
-    env:
-      SMOKE_URL: https://familyrecord.app
-
-    steps: *deploy_steps
+    uses: ./.github/workflows/deploy.yml
+    with:
+      target: production
+      smoke_url: https://familyrecord.app
