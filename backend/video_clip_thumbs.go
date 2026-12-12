@@ -62,6 +62,21 @@ func removeClipThumbTx(tx *vbolt.Tx, clip VideoClip) {
 	queueMediaDeletionTx(tx, clip.ThumbKey)
 }
 
+func queueClipThumbsFor(db *vbolt.DB, videoId int) {
+	if globalClipThumbWorker == nil {
+		return
+	}
+	var ids []int
+	vbolt.WithReadTx(db, func(tx *vbolt.Tx) {
+		for _, clip := range GetVideoClips(tx, videoId) {
+			if clipThumbStale(clip) {
+				ids = append(ids, clip.Id)
+			}
+		}
+	})
+	globalClipThumbWorker.add(ids...)
+}
+
 func clipThumbStale(clip VideoClip) bool {
 	return clip.ThumbKey == "" || clip.ThumbMs != clip.PosterMs
 }

@@ -355,6 +355,7 @@ func (w *videoWorker) process(imageId int) error {
 	}
 
 	mediaStepDone(videoProcessed, image)
+	queueClipThumbsFor(w.db, imageId)
 	w.record(imageId, start, "ready", "")
 	return nil
 }

@@ -166,6 +166,31 @@ func TestClipThumbnailWaitsForAMovedPoster(t *testing.T) {
 	}
 }
 
+func TestClipsGetThumbnailsOnceTheirVideoIsReady(t *testing.T) {
+	fx := setupVideoWorker(t)
+	waiting := newClipThumbWorker(fx.db, fx.worker.tools, t.TempDir())
+	previous := globalClipThumbWorker
+	globalClipThumbWorker = waiting
+	t.Cleanup(func() { globalClipThumbWorker = previous })
+
+	data := makeClip(t, fx.worker.tools, "restored.mp4",
+		"-f", "lavfi", "-i", "testsrc=size=320x240:rate=30", "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-f", "mp4")
+	video := fx.upload(t, "restored.mp4", "video/mp4", data)
+	clip := VideoClip{FamilyId: fx.familyId, SourceImageId: video.Id, StartMs: 0, EndMs: 1000, PosterMs: 500, Revision: 1}
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		clip.Id = vbolt.NextIntId(tx, VideoClipBkt)
+		writeVideoClipTx(tx, clip)
+		vbolt.TxCommit(tx)
+	})
+
+	if err := fx.worker.process(video.Id); err != nil {
+		t.Fatal(err)
+	}
+	if !waiting.has(clip.Id) {
+		t.Fatal("clip of a newly ready video was not queued for a thumbnail")
+	}
+}
+
 func TestClipThumbnailFollowsVideoAccess(t *testing.T) {
 	fx := setupClipThumbs(t)
 	clip := fx.createClip(t, CreateVideoClipRequest{VideoId: fx.video.Id, StartMs: 500, EndMs: 2500, PosterMs: 1500})
