@@ -9,6 +9,11 @@ Nothing here is a release commitment. Household management (calendars, chores
 and allowance, meals, location tracking) is deliberately out of scope; those
 proposals are kept in [Not planned](not-planned.md).
 
+## Feature proposals
+
+- [Video clips](plans/video-clips.md) — save multiple highlights from one
+  recording, starting with manual selection on web and iOS.
+
 ## Ideas
 
 Not scoped and not planned for now; kept in case we return to them. "New
