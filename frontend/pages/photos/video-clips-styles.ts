@@ -214,3 +214,23 @@ block(`
   font-variant-numeric: tabular-nums;
 }
 `);
+
+block(`
+.video-clip-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+`);
+
+block(`
+.video-clip-manage {
+  display: flex;
+  gap: 0.75rem;
+  margin-left: auto;
+}
+`);

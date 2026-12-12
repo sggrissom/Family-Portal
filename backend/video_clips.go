@@ -15,6 +15,8 @@ import (
 func RegisterVideoClipMethods(app *vbeam.Application) {
 	vbeam.RegisterProc(app, ListVideoClips)
 	vbeam.RegisterProc(app, CreateVideoClip)
+	vbeam.RegisterProc(app, UpdateVideoClip)
+	vbeam.RegisterProc(app, DeleteVideoClip)
 }
 
 const (
@@ -23,6 +25,7 @@ const (
 )
 
 var ErrClipNotFound = errors.New("Clip not found or access denied")
+var ErrClipChanged = errors.New("Someone else changed this clip after you opened it. Reload to see their changes.")
 var ErrClipVideoNotReady = errors.New("Clips can only be made once the video is ready to play")
 
 // VideoClip is a named stretch of one video: StartMs inclusive, EndMs
@@ -39,6 +42,8 @@ type VideoClip struct {
 	CreatedAt     time.Time `json:"createdAt"`
 	UpdatedAt     time.Time `json:"updatedAt"`
 	Revision      int       `json:"revision"`
+
+	CreatedByName string `json:"createdByName"`
 }
 
 func PackVideoClip(self *VideoClip, buf *vpack.Buffer) {
@@ -135,6 +140,14 @@ func ListVideoClips(ctx *vbeam.Context, req ListVideoClipsRequest) (resp ListVid
 		return
 	}
 	resp.Clips = GetVideoClips(ctx.Tx, video.Id)
+	names := map[int]string{}
+	for i := range resp.Clips {
+		id := resp.Clips[i].CreatedBy
+		if _, ok := names[id]; !ok {
+			names[id] = GetUser(ctx.Tx, id).Name
+		}
+		resp.Clips[i].CreatedByName = names[id]
+	}
 	return
 }
 
@@ -184,7 +197,95 @@ func CreateVideoClip(ctx *vbeam.Context, req CreateVideoClipRequest) (resp Video
 		Revision:      1,
 	}
 	writeVideoClipTx(ctx.Tx, clip)
+	clip.CreatedByName = GetUser(ctx.Tx, clip.CreatedBy).Name
 	resp.Clip = clip
+	vbolt.TxCommit(ctx.Tx)
+	return
+}
+
+func clipFor(tx *vbolt.Tx, user User, clipId int, need AccessLevel) (clip VideoClip, video Image, err error) {
+	vbolt.Read(tx, VideoClipBkt, clipId, &clip)
+	if clip.Id == 0 {
+		err = ErrClipNotFound
+		return
+	}
+	video, err = clipSourceFor(tx, user, clip.SourceImageId, need)
+	return
+}
+
+type UpdateVideoClipRequest struct {
+	Id       int    `json:"id"`
+	Revision int    `json:"revision"`
+	StartMs  int    `json:"startMs"`
+	EndMs    int    `json:"endMs"`
+	PosterMs int    `json:"posterMs"`
+	Title    string `json:"title"`
+}
+
+func UpdateVideoClip(ctx *vbeam.Context, req UpdateVideoClipRequest) (resp VideoClipResponse, err error) {
+	user, authErr := GetAuthUser(ctx)
+	if authErr != nil {
+		err = ErrAuthFailure
+		return
+	}
+	title, err := cleanClipTitle(req.Title)
+	if err != nil {
+		return
+	}
+
+	vbeam.UseWriteTx(ctx)
+	clip, video, err := clipFor(ctx.Tx, user, req.Id, AccessContribute)
+	if err != nil {
+		return
+	}
+	if req.Revision != clip.Revision {
+		err = ErrClipChanged
+		return
+	}
+	if err = checkClipBounds(video, req.StartMs, req.EndMs, req.PosterMs); err != nil {
+		return
+	}
+	clip.StartMs = req.StartMs
+	clip.EndMs = req.EndMs
+	clip.PosterMs = req.PosterMs
+	clip.Title = title
+	clip.Revision++
+	clip.UpdatedAt = time.Now()
+	writeVideoClipTx(ctx.Tx, clip)
+	clip.CreatedByName = GetUser(ctx.Tx, clip.CreatedBy).Name
+	resp.Clip = clip
+	vbolt.TxCommit(ctx.Tx)
+	return
+}
+
+func deleteVideoClipTx(tx *vbolt.Tx, clipId int) {
+	vbolt.Delete(tx, VideoClipBkt, clipId)
+	vbolt.SetTargetSingleTerm(tx, VideoClipBySourceIndex, clipId, -1)
+}
+
+type DeleteVideoClipRequest struct {
+	Id       int `json:"id"`
+	Revision int `json:"revision"`
+}
+
+type DeleteVideoClipResponse struct{}
+
+func DeleteVideoClip(ctx *vbeam.Context, req DeleteVideoClipRequest) (resp DeleteVideoClipResponse, err error) {
+	user, authErr := GetAuthUser(ctx)
+	if authErr != nil {
+		err = ErrAuthFailure
+		return
+	}
+	vbeam.UseWriteTx(ctx)
+	clip, _, err := clipFor(ctx.Tx, user, req.Id, AccessContribute)
+	if err != nil {
+		return
+	}
+	if req.Revision != clip.Revision {
+		err = ErrClipChanged
+		return
+	}
+	deleteVideoClipTx(ctx.Tx, clip.Id)
 	vbolt.TxCommit(ctx.Tx)
 	return
 }
