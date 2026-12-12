@@ -13,6 +13,7 @@ import {
   toClipMs,
   toVideoMs,
   videoDeleteWarning,
+  thumbPending,
 } from "./clipTimes";
 
 describe("seedClip", () => {
@@ -210,5 +211,25 @@ describe("deleting a video", () => {
     expect(videoDeleteWarning("Party", 3)).toBe(
       'Are you sure you want to delete "Party"? Its 3 clips will be deleted too. This action cannot be undone.'
     );
+  });
+});
+
+describe("thumbPending", () => {
+  const clip = { posterMs: 4200, unplayable: false };
+
+  it("waits for a thumbnail that hasn't been made", () => {
+    expect(thumbPending({ ...clip, thumbUrl: "" })).toBe(true);
+  });
+
+  it("waits for a thumbnail made at an old poster time", () => {
+    expect(thumbPending({ ...clip, thumbUrl: "/api/photo/9/clip/4/5000" })).toBe(true);
+  });
+
+  it("is done once the thumbnail matches the poster", () => {
+    expect(thumbPending({ ...clip, thumbUrl: "/api/photo/9/clip/4/4200" })).toBe(false);
+  });
+
+  it("doesn't wait on an unplayable clip", () => {
+    expect(thumbPending({ ...clip, thumbUrl: "", unplayable: true })).toBe(false);
   });
 });

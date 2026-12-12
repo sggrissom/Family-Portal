@@ -9,6 +9,7 @@ import {
   routeStartSeconds,
   clipRoute,
   routeClipId,
+  linkedClipMissing,
 } from "./photoSequence";
 
 describe("sequencePosition", () => {
@@ -75,5 +76,17 @@ describe("swipeDirection", () => {
   it("ignores short or mostly vertical movement", () => {
     expect(swipeDirection(30, 0)).toBeNull();
     expect(swipeDirection(80, 70)).toBeNull();
+  });
+});
+
+describe("linkedClipMissing", () => {
+  it("is missing only when the clip list loaded without the linked clip", () => {
+    expect(linkedClipMissing(7, [{ id: 3 }])).toBe(true);
+    expect(linkedClipMissing(7, [{ id: 3 }, { id: 7 }])).toBe(false);
+    expect(linkedClipMissing(0, [])).toBe(false);
+  });
+
+  it("isn't missing when the clip list couldn't be loaded", () => {
+    expect(linkedClipMissing(7, null)).toBe(false);
   });
 });

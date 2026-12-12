@@ -78,6 +78,9 @@ export function videoDeleteWarning(title: string, clipCount: number) {
   return `Are you sure you want to delete "${title}"?${clips} This action cannot be undone.`;
 }
 
+export const thumbPending = (clip: { thumbUrl: string; posterMs: number; unplayable: boolean }) =>
+  !clip.unplayable && !clip.thumbUrl.endsWith(`/${clip.posterMs}`);
+
 export function clipLastSeconds(playheadMs: number): ClipBounds | null {
   const end = Math.round(playheadMs);
   if (end < MIN_CLIP_MS) return null;

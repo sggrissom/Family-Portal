@@ -1,7 +1,7 @@
 import * as preact from "preact";
 import * as vlens from "vlens";
 import * as core from "vlens/core";
-import { Download, Pause, Play, RotateCcw } from "lucide-preact";
+import { Download, Maximize, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-preact";
 import * as server from "../server";
 import { Icon } from "./Icon";
 import { FullImage } from "./ResponsiveImage";
@@ -29,7 +29,8 @@ type PlayerState = {
   renewing: boolean;
   clip: ClipBounds | null;
   loop: boolean;
-  ticking: boolean;
+  ticking: HTMLVideoElement | null;
+  stage: HTMLElement | null;
   onTime: ((seconds: number) => void) | null;
 };
 
@@ -50,7 +51,8 @@ const usePlayerState = vlens.declareHook(
     renewing: false,
     clip: null,
     loop: false,
-    ticking: false,
+    ticking: null,
+    stage: null,
     onTime: null,
   })
 );
@@ -134,33 +136,39 @@ function onProgress(state: PlayerState, event: Event) {
   if (state.clip) vlens.scheduleRedraw();
 }
 
+// Seconds don't round-trip to whole milliseconds (32.3 s reads back as
+// 32299.999… ms), so edges are compared with a millisecond of slack.
+const SLACK_MS = 1;
+const beforeStart = (clip: ClipBounds, ms: number) => ms < clip.startMs - SLACK_MS;
+const atEnd = (clip: ClipBounds, ms: number) => ms >= clip.endMs - SLACK_MS;
+
 function insideClip(clip: ClipBounds, seconds: number): number {
   const ms = seconds * 1000;
-  return (ms >= clip.startMs && ms < clip.endMs ? ms : clip.startMs) / 1000;
+  return beforeStart(clip, ms) || atEnd(clip, ms) ? clip.startMs / 1000 : seconds;
 }
 
 function holdInside(state: PlayerState, video: HTMLVideoElement) {
   const clip = state.clip;
   if (!clip) return;
   const ms = video.currentTime * 1000;
-  if (ms < clip.startMs) {
+  if (beforeStart(clip, ms)) {
     video.currentTime = clip.startMs / 1000;
-  } else if (ms >= clip.endMs) {
+  } else if (atEnd(clip, ms)) {
     if (state.loop && !video.paused) {
       video.currentTime = clip.startMs / 1000;
     } else {
       video.pause();
-      if (video.currentTime !== clip.endMs / 1000) video.currentTime = clip.endMs / 1000;
+      if (Math.abs(ms - clip.endMs) > SLACK_MS) video.currentTime = clip.endMs / 1000;
     }
   }
 }
 
 function watchClock(state: PlayerState, video: HTMLVideoElement) {
-  if (state.ticking) return;
-  state.ticking = true;
+  if (state.ticking === video) return;
+  state.ticking = video;
   const tick = () => {
     if (state.element !== video || video.paused || !state.clip) {
-      state.ticking = false;
+      if (state.ticking === video) state.ticking = null;
       return;
     }
     holdInside(state, video);
@@ -200,29 +208,37 @@ function onLoadedMetadata(state: PlayerState, event: Event) {
 // the video at all, so captions are built from the transcript in script.
 const captionTracks = new WeakMap<
   HTMLVideoElement,
-  { track: TextTrack; segments: server.TranscriptSegment[] }
+  { track: TextTrack; segments: server.TranscriptSegment[]; bounds: string }
 >();
 
 function syncCaptions(
   video: HTMLVideoElement,
-  transcript: server.GetVideoTranscriptResponse | null
+  transcript: server.GetVideoTranscriptResponse | null,
+  clip: ClipBounds | null
 ) {
   const segments = transcript?.captionUrl ? transcript.segments : [];
+  const bounds = clip ? `${clip.startMs}-${clip.endMs}` : "";
   let entry = captionTracks.get(video);
-  if (entry?.segments === segments) return;
+  if (entry?.segments === segments && entry.bounds === bounds) return;
   if (!entry) {
     if (segments.length === 0) return;
     const label = transcript?.automatic ? "English (automatic)" : "English";
     entry = {
       track: video.addTextTrack("captions", label, transcript?.language || "en"),
       segments,
+      bounds,
     };
     captionTracks.set(video, entry);
   }
   entry.segments = segments;
+  entry.bounds = bounds;
   const track = entry.track;
   for (const cue of Array.from(track.cues ?? [])) track.removeCue(cue);
-  for (const s of segments) track.addCue(new VTTCue(s.startMs / 1000, s.endMs / 1000, s.text));
+  for (const s of segments) {
+    const startMs = clip ? Math.max(s.startMs, clip.startMs) : s.startMs;
+    const endMs = clip ? Math.min(s.endMs, clip.endMs) : s.endMs;
+    if (endMs > startMs) track.addCue(new VTTCue(startMs / 1000, endMs / 1000, s.text));
+  }
 }
 
 function retry(state: PlayerState) {
@@ -270,6 +286,7 @@ function applyBounds(state: PlayerState, clip: ClipBounds | null, play: boolean)
     video.currentTime = clip.startMs / 1000;
     state.position = video.currentTime;
     if (play && video.paused) video.play().catch(() => {});
+    else if (!video.paused) watchClock(state, video);
   } else {
     state.resumeAt = clip.startMs / 1000;
     if (play) state.resumePlaying = true;
@@ -292,9 +309,41 @@ function togglePlay(state: PlayerState) {
   else video.pause();
 }
 
+function toggleMute(state: PlayerState) {
+  const video = state.element;
+  if (!video) return;
+  video.muted = !video.muted;
+  vlens.scheduleRedraw();
+}
+
+function setVolume(state: PlayerState, event: Event) {
+  const video = state.element;
+  if (!video) return;
+  const volume = Number((event.currentTarget as HTMLInputElement).value);
+  video.volume = volume;
+  video.muted = volume === 0;
+  vlens.scheduleRedraw();
+}
+
+function toggleFullscreen(state: PlayerState) {
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+    return;
+  }
+  const stage = state.stage;
+  if (stage?.requestFullscreen) {
+    stage.requestFullscreen().catch(() => {});
+    return;
+  }
+  const video = state.element as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+  video?.webkitEnterFullscreen?.();
+}
+
 function clipControls(state: PlayerState, clip: ClipBounds) {
   const lengthMs = clipLengthMs(clip);
   const atMs = toClipMs(clip, state.position * 1000);
+  const muted = state.element?.muted ?? false;
+  const volume = muted ? 0 : (state.element?.volume ?? 1);
   return (
     <div className="video-clip-controls">
       <button
@@ -316,6 +365,30 @@ function clipControls(state: PlayerState, clip: ClipBounds) {
       <span className="video-clip-time">
         {formatDuration(atMs)} / {formatDuration(lengthMs)}
       </span>
+      <button
+        className="btn btn-outline"
+        aria-label={muted ? "Unmute" : "Mute"}
+        onClick={() => toggleMute(state)}
+      >
+        <Icon symbol={muted ? VolumeX : Volume2} />
+      </button>
+      <input
+        type="range"
+        className="video-clip-volume"
+        aria-label="Volume"
+        min={0}
+        max={1}
+        step={0.05}
+        value={volume}
+        onInput={e => setVolume(state, e)}
+      />
+      <button
+        className="btn btn-outline"
+        aria-label="Full screen"
+        onClick={() => toggleFullscreen(state)}
+      >
+        <Icon symbol={Maximize} />
+      </button>
     </div>
   );
 }
@@ -360,7 +433,7 @@ export const VideoPlayer = ({
       element: null,
       renewing: false,
       clip,
-      ticking: false,
+      ticking: null,
     });
   }
   applyBounds(state, clip, playOnChange);
@@ -465,28 +538,36 @@ export const VideoPlayer = ({
 
   return (
     <div className="video-player">
-      <video
-        key={`${photo.id}:${state.attempt}:${p.playbackUrl}`}
+      <div
+        className="video-player-stage"
         ref={el => {
-          state.element = el;
-          if (el) syncCaptions(el, transcript);
+          state.stage = el;
         }}
-        src={uploadUrl(p.playbackUrl)}
-        poster={photo.filePath ? `/api/photo/${photo.id}/xlarge` : undefined}
-        controls={!state.clip}
-        playsInline
-        preload="metadata"
-        width={photo.width || undefined}
-        height={photo.height || undefined}
-        onError={e => onPlaybackError(state, e)}
-        onLoadedMetadata={e => onLoadedMetadata(state, e)}
-        onTimeUpdate={e => onProgress(state, e)}
-        onPlay={e => onPlay(state, e)}
-        onPause={e => onProgress(state, e)}
-        onSeeking={e => onProgress(state, e)}
-        onSeeked={e => onProgress(state, e)}
-      />
-      {state.clip && clipControls(state, state.clip)}
+      >
+        <video
+          key={`${photo.id}:${state.attempt}:${p.playbackUrl}`}
+          ref={el => {
+            state.element = el;
+            if (el) syncCaptions(el, transcript, state.clip);
+          }}
+          src={uploadUrl(p.playbackUrl)}
+          poster={photo.filePath ? `/api/photo/${photo.id}/xlarge` : undefined}
+          controls={!state.clip}
+          playsInline
+          preload="metadata"
+          width={photo.width || undefined}
+          height={photo.height || undefined}
+          onError={e => onPlaybackError(state, e)}
+          onLoadedMetadata={e => onLoadedMetadata(state, e)}
+          onTimeUpdate={e => onProgress(state, e)}
+          onPlay={e => onPlay(state, e)}
+          onPause={e => onProgress(state, e)}
+          onSeeking={e => onProgress(state, e)}
+          onSeeked={e => onProgress(state, e)}
+          onVolumeChange={() => state.clip && vlens.scheduleRedraw()}
+        />
+        {state.clip && clipControls(state, state.clip)}
+      </div>
       {state.problem === "network" && (
         <p className="video-player-note" role="alert">
           <strong>Playback stopped</strong>

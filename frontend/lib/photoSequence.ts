@@ -79,6 +79,9 @@ export function routeClipId(route: string): number {
   return Number.isInteger(id) && id > 0 ? id : 0;
 }
 
+export const linkedClipMissing = (linkedId: number, clips: { id: number }[] | null) =>
+  linkedId > 0 && clips !== null && !clips.some(c => c.id === linkedId);
+
 export function matchStartMs(photo: server.PhotoWithPeople): number {
   return photo.match?.offsetMs ?? 0;
 }

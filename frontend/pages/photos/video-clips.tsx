@@ -14,8 +14,10 @@ import {
   defaultPosterMs,
   keepPosterInside,
   nudge,
+  NUDGE_MS,
   seedClip,
   setBoundary,
+  thumbPending,
   type ClipBounds,
   type ClipEdge,
 } from "../../lib/clipTimes";
@@ -266,6 +268,30 @@ async function saveDraft(state: ClipsState, photo: server.Image) {
   state.playOnChange = false;
   state.focus = "selected";
   vlens.scheduleRedraw();
+  if (thumbPending(resp.clip)) waitForThumb(state, photo.id, resp.clip.id);
+}
+
+const THUMB_POLL_MS = 2000;
+const THUMB_POLLS = 15;
+
+async function waitForThumb(state: ClipsState, photoId: number, clipId: number) {
+  for (let i = 0; i < THUMB_POLLS; i++) {
+    await new Promise(resolve => setTimeout(resolve, THUMB_POLL_MS));
+    const current = state.clips.find(c => c.id === clipId);
+    if (state.photoId !== photoId || !current || !thumbPending(current)) return;
+    const [resp] = await server.ListVideoClips({ videoId: photoId });
+    const fresh = resp?.clips.find(c => c.id === clipId);
+    if (state.photoId !== photoId || !fresh) continue;
+    const latest = state.clips.find(c => c.id === clipId);
+    if (!latest || latest.revision !== fresh.revision) return;
+    if (fresh.thumbUrl !== latest.thumbUrl) {
+      state.clips = state.clips.map(c =>
+        c.id === clipId ? { ...c, thumbUrl: fresh.thumbUrl } : c
+      );
+      vlens.scheduleRedraw();
+    }
+    if (!thumbPending(fresh)) return;
+  }
 }
 
 const ReloadButton = ({ state, photo }: { state: ClipsState; photo: server.Image }) => (
@@ -273,6 +299,22 @@ const ReloadButton = ({ state, photo }: { state: ClipsState; photo: server.Image
     <Icon symbol={RotateCcw} size={14} /> Reload clips
   </button>
 );
+
+const ARROW_DIRECTIONS: Record<string, 1 | -1> = {
+  ArrowLeft: -1,
+  ArrowDown: -1,
+  ArrowRight: 1,
+  ArrowUp: 1,
+};
+
+// The sliders step by the millisecond so any edge is reachable; arrow keys
+// still move a tenth of a second.
+function arrowStep(e: KeyboardEvent, move: (direction: 1 | -1) => void) {
+  const direction = ARROW_DIRECTIONS[e.key];
+  if (!direction) return;
+  e.preventDefault();
+  move(direction);
+}
 
 const percent = (ms: number, durationMs: number) => `${(ms / durationMs) * 100}%`;
 
@@ -296,9 +338,14 @@ const ClipEditor = ({
       aria-valuetext={clipTime(edgeMs(edge))}
       min={0}
       max={durationMs / 1000}
-      step={0.1}
+      step={0.001}
       value={edgeMs(edge) / 1000}
       ref={edge === "start" ? focusOnce(state, "editor") : undefined}
+      onKeyDown={e =>
+        arrowStep(e, direction => {
+          if (state.draft) updateBounds(state, nudge(state.draft, edge, direction, durationMs));
+        })
+      }
       onInput={e => {
         const input = e.currentTarget;
         moveEdge(state, photo, edge, Number(input.value) * 1000);
@@ -377,8 +424,13 @@ const ClipEditor = ({
             type="range"
             min={draft.startMs / 1000}
             max={(draft.endMs - 1) / 1000}
-            step={0.1}
+            step={0.001}
             value={draft.posterMs / 1000}
+            onKeyDown={e =>
+              arrowStep(e, direction => {
+                if (state.draft) movePoster(state, state.draft.posterMs + direction * NUDGE_MS);
+              })
+            }
             onInput={e => movePoster(state, Number(e.currentTarget.value) * 1000)}
           />
         </label>

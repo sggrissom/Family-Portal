@@ -56,6 +56,8 @@ test("two overlapping clips are saved from a video, and one plays only its stret
   await test.step("save a titled clip from 0:04 to 0:06", async () => {
     await page.getByRole("button", { name: "Create clip" }).click();
     const editor = page.getByRole("region", { name: "New clip" });
+    await editor.getByLabel("Clip end").fill("6.25");
+    await expect(editor.getByLabel("Clip end")).toHaveValue("6.25");
     await editor.getByLabel("Clip end").fill("6");
     await editor.getByLabel("Clip start").fill("4");
     await expect(editor.getByText("Length 0:02")).toBeVisible();
@@ -69,6 +71,7 @@ test("two overlapping clips are saved from a video, and one plays only its stret
     const joke = clips.getByRole("button", { name: /^The joke/ });
     await expect(joke).toHaveAttribute("aria-pressed", "true");
     await expect(joke).toContainText("0:02");
+    await expect(joke.locator(".video-clip-thumb img")).toHaveCount(1, { timeout: 30_000 });
   });
 
   await test.step("save an untitled clip from 0:05 to 0:08, seeded from the playhead", async () => {
@@ -137,6 +140,13 @@ test("two overlapping clips are saved from a video, and one plays only its stret
     page.once("dialog", dialog => dialog.accept());
     await other.getByRole("button", { name: "Delete clip" }).click();
     await expect(clips.locator(".video-clip-item")).toHaveText([/The setup\s*0:03/]);
+    let warning = "";
+    page.once("dialog", dialog => {
+      warning = dialog.message();
+      return dialog.dismiss();
+    });
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect.poll(() => warning).toContain("Its 1 clip will be deleted too.");
 
     await page.reload();
     await expect(clips.locator(".video-clip-item")).toHaveText([/The setup\s*0:03/]);
@@ -227,6 +237,17 @@ test("a copied clip link opens the video with that clip ready, and plays only it
   await test.step("a link to a clip that doesn't exist shows not-found", async () => {
     await page.goto(link.replace(/clip=\d+$/, "clip=999999"));
     await expect(page.getByText("Photo not found or access denied")).toBeVisible();
+  });
+
+  await test.step("if the clips can't be loaded, the link still opens the video", async () => {
+    await page.route("**/rpc/ListVideoClips", route =>
+      route.fulfill({ status: 500, body: "Internal error" })
+    );
+    await page.goto(link);
+    await expect(page.locator(".video-player video")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".video-player video")).toHaveAttribute("controls", "");
+    await expect(page.getByText("Photo not found or access denied")).toHaveCount(0);
+    await page.unroute("**/rpc/ListVideoClips");
   });
 });
 

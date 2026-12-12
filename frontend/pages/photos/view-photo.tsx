@@ -30,6 +30,7 @@ import {
   routeHasSequence,
   routeStartSeconds,
   routeClipId,
+  linkedClipMissing,
   sequencePosition,
   swipeDirection,
   viewPhotoRoute,
@@ -109,7 +110,7 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
     ]
   );
   const linkedClipId = routeClipId(route);
-  const clipFound = !linkedClipId || !!clips?.clips.some(c => c.id === linkedClipId);
+  const clipFound = !linkedClipMissing(linkedClipId, clips?.clips ?? null);
   return [
     {
       image: clipFound ? (photoResp?.image ?? null) : null,
@@ -829,7 +830,7 @@ const ViewPhotoPage = ({
           {auth.canAdmin(photo.familyId) && (
             <button
               className="btn btn-danger"
-              onClick={() => handleDeletePhoto(photo, clips.length, backRoute)}
+              onClick={() => handleDeletePhoto(photo, clipState.clips.length, backRoute)}
             >
               <Icon symbol={Trash2} /> Delete
             </button>
