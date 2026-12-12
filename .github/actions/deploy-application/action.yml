@@ -1,0 +1,105 @@
+name: Deploy application
+description: Build, deploy, and smoke-test Family Portal
+inputs:
+  target:
+    description: GitHub deployment environment
+    required: true
+  go_version:
+    description: Go version
+    required: true
+  node_version:
+    description: Node.js version
+    required: true
+  smoke_url:
+    description: Site URL for the smoke check
+    required: true
+  deploy_host:
+    description: SSH host
+    required: true
+  deploy_user:
+    description: SSH user
+    required: true
+  deploy_ssh_private_key:
+    description: SSH deploy key
+    required: true
+  smoke_email:
+    description: Smoke test account email
+    required: false
+  smoke_password:
+    description: Smoke test account password
+    required: false
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      with:
+        go-version: ${{ inputs.go_version }}
+        cache: true
+
+    - name: Set up Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: ${{ inputs.node_version }}
+        cache: 'npm'
+
+    - name: Install Node dependencies
+      shell: bash
+      run: npm ci
+
+    - name: Check environment secrets
+      env:
+        DEPLOY_HOST: ${{ inputs.deploy_host }}
+        DEPLOY_USER: ${{ inputs.deploy_user }}
+      shell: bash
+      run: |
+        if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ]; then
+          echo "::error::DEPLOY_HOST and DEPLOY_USER must be set on the '${{ inputs.target }}' environment. See docs/deployment.md."
+          exit 1
+        fi
+
+    - name: Start SSH agent and add deploy key
+      uses: webfactory/ssh-agent@dc588b651fe13675774614f8e6a936a468676387 # v0.9.0
+      with:
+        ssh-private-key: ${{ inputs.deploy_ssh_private_key }}
+
+    - name: Add VPS host key
+      shell: bash
+      env:
+        DEPLOY_HOST: ${{ inputs.deploy_host }}
+      run: |
+        mkdir -p ~/.ssh
+        ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+
+    - name: Checkout deploy tool
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        repository: sggrissom/tiny-server-helper
+        path: .tiny-server-helper
+
+    - name: Install deploy tool
+      shell: bash
+      run: sudo cp .tiny-server-helper/bin/deploy /usr/local/bin/deploy
+
+    - name: Deploy
+      env:
+        DEPLOY_HOST: ${{ inputs.deploy_host }}
+        DEPLOY_USER: ${{ inputs.deploy_user }}
+      shell: bash
+      run: make deploy DEPLOY_HOST="$DEPLOY_USER@$DEPLOY_HOST"
+
+    # The deploy script already rolled back if /healthz went quiet. This asks
+    # the questions that survive a healthy process: does the site render, does
+    # a real account get in, does a photo come back, does chat connect.
+    - name: Post-deploy smoke check
+      env:
+        SMOKE_EMAIL: ${{ inputs.smoke_email }}
+        SMOKE_PASSWORD: ${{ inputs.smoke_password }}
+        SMOKE_URL: ${{ inputs.smoke_url }}
+      shell: bash
+      run: |
+        if [ -z "$SMOKE_EMAIL" ] || [ -z "$SMOKE_PASSWORD" ]; then
+          echo "::warning::SMOKE_EMAIL and SMOKE_PASSWORD are unset, so this deploy went out unverified. See docs/deployment.md."
+          exit 0
+        fi
+        make smoke SMOKE_URL="$SMOKE_URL"

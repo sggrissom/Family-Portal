@@ -253,16 +253,54 @@ jobs:
     name: Deploy to staging
     needs: [build-test]
     if: github.event_name == 'push' && github.ref_name == 'main'
-    uses: ./.github/workflows/deploy.yml
-    with:
-      target: staging
-      smoke_url: https://staging.familyrecord.app
+    runs-on: ubuntu-24.04
+    environment:
+      name: staging
+      url: https://staging.familyrecord.app
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Deploy and smoke-test
+        uses: ./.github/actions/deploy-application
+        with:
+          target: staging
+          go_version: ${{ env.GO_VERSION }}
+          node_version: ${{ env.NODE_VERSION }}
+          smoke_url: https://staging.familyrecord.app
+          deploy_host: ${{ secrets.DEPLOY_HOST }}
+          deploy_user: ${{ secrets.DEPLOY_USER }}
+          deploy_ssh_private_key: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          smoke_email: ${{ secrets.SMOKE_EMAIL }}
+          smoke_password: ${{ secrets.SMOKE_PASSWORD }}
 
   deploy-production:
     name: Deploy to production
     needs: [build-test, full-tests, security]
     if: github.event_name == 'push' && github.ref_name == 'release'
-    uses: ./.github/workflows/deploy.yml
-    with:
-      target: production
-      smoke_url: https://familyrecord.app
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+      url: https://familyrecord.app
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Deploy and smoke-test
+        uses: ./.github/actions/deploy-application
+        with:
+          target: production
+          go_version: ${{ env.GO_VERSION }}
+          node_version: ${{ env.NODE_VERSION }}
+          smoke_url: https://familyrecord.app
+          deploy_host: ${{ secrets.DEPLOY_HOST }}
+          deploy_user: ${{ secrets.DEPLOY_USER }}
+          deploy_ssh_private_key: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          smoke_email: ${{ secrets.SMOKE_EMAIL }}
+          smoke_password: ${{ secrets.SMOKE_PASSWORD }}

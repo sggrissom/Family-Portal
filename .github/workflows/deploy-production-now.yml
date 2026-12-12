@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+# Match the toolchain pins in test.yml.
+env:
+  GO_VERSION: '1.26.12'
+  NODE_VERSION: '20'
+
 jobs:
   confirm:
     name: Verify release branch and confirmation
@@ -33,7 +38,26 @@ jobs:
   deploy-production:
     name: Deploy to production
     needs: confirm
-    uses: ./.github/workflows/deploy.yml
-    with:
-      target: production
-      smoke_url: https://familyrecord.app
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+      url: https://familyrecord.app
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Deploy and smoke-test
+        uses: ./.github/actions/deploy-application
+        with:
+          target: production
+          go_version: ${{ env.GO_VERSION }}
+          node_version: ${{ env.NODE_VERSION }}
+          smoke_url: https://familyrecord.app
+          deploy_host: ${{ secrets.DEPLOY_HOST }}
+          deploy_user: ${{ secrets.DEPLOY_USER }}
+          deploy_ssh_private_key: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          smoke_email: ${{ secrets.SMOKE_EMAIL }}
+          smoke_password: ${{ secrets.SMOKE_PASSWORD }}
