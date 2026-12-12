@@ -15,7 +15,7 @@ import (
 func TestRememberOAuthInvite(t *testing.T) {
 	t.Run("StoresTheCode", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		rememberOAuthInvite(rec, httptest.NewRequest(http.MethodGet, "/api/login/google?code=abcd1234", nil))
+		rememberOAuthInvite(rec, httptest.NewRequest(http.MethodGet, "/api/login/apple?code=abcd1234", nil))
 
 		cookie := findCookie(rec, oauthInviteCookieName)
 		if cookie == nil || cookie.Value != "abcd1234" {
@@ -28,7 +28,7 @@ func TestRememberOAuthInvite(t *testing.T) {
 
 	t.Run("ClearsALeftoverCodeWhenThereIsNone", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		rememberOAuthInvite(rec, httptest.NewRequest(http.MethodGet, "/api/login/google", nil))
+		rememberOAuthInvite(rec, httptest.NewRequest(http.MethodGet, "/api/login/apple", nil))
 
 		cookie := findCookie(rec, oauthInviteCookieName)
 		if cookie == nil || cookie.Value != "" || cookie.Expires.After(time.Unix(1, 0)) {
@@ -38,7 +38,7 @@ func TestRememberOAuthInvite(t *testing.T) {
 }
 
 func TestTakeOAuthInviteClearsTheCookie(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/api/google/callback", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/apple/callback", nil)
 	req.AddCookie(&http.Cookie{Name: oauthInviteCookieName, Value: "abcd1234"})
 	rec := httptest.NewRecorder()
 
