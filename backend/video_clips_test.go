@@ -214,3 +214,117 @@ func TestSavingAClipLeavesTheVideoAlone(t *testing.T) {
 		}
 	})
 }
+
+func TestEditingAClipKeepsItsIdentity(t *testing.T) {
+	fx := setupResultsFixture(t)
+	video := fx.addReadyVideo(t, "party.mov", 60_000)
+	clip := fx.createClip(t, CreateVideoClipRequest{VideoId: video.Id, StartMs: 24_000, EndMs: 29_000, PosterMs: 26_000, Title: "Joke"})
+
+	resp, err := callAs(t, fx, UpdateVideoClip, UpdateVideoClipRequest{Id: clip.Id, Revision: 1, StartMs: 23_000, EndMs: 30_000, PosterMs: 29_000, Title: " Punchline "})
+	if err != nil {
+		t.Fatalf("UpdateVideoClip error = %v", err)
+	}
+	edited := resp.Clip
+	if edited.Id != clip.Id || edited.SourceImageId != video.Id || edited.FamilyId != fx.familyId {
+		t.Fatalf("edited clip identity = %+v", edited)
+	}
+	if edited.StartMs != 23_000 || edited.EndMs != 30_000 || edited.PosterMs != 29_000 || edited.Title != "Punchline" {
+		t.Fatalf("edited clip content = %+v", edited)
+	}
+	if edited.Revision != 2 || edited.CreatedBy != fx.owner.Id || !edited.CreatedAt.Equal(clip.CreatedAt) || edited.UpdatedAt.Before(clip.UpdatedAt) {
+		t.Fatalf("edited clip bookkeeping = %+v", edited)
+	}
+	if clips := fx.listClips(t, video.Id); len(clips) != 1 || clips[0].Title != "Punchline" || clips[0].Revision != 2 {
+		t.Fatalf("listed after edit = %+v", clips)
+	}
+
+	if _, err := callAs(t, fx, UpdateVideoClip, UpdateVideoClipRequest{Id: clip.Id, Revision: 1, StartMs: 0, EndMs: 1_000, PosterMs: 0}); !errors.Is(err, ErrClipChanged) {
+		t.Fatalf("stale edit: %v", err)
+	}
+	if _, err := callAs(t, fx, UpdateVideoClip, UpdateVideoClipRequest{Id: clip.Id, Revision: 2, StartMs: 59_000, EndMs: 61_000, PosterMs: 59_500}); err == nil {
+		t.Fatal("edit past the end of the video saved")
+	}
+	if clips := fx.listClips(t, video.Id); clips[0].StartMs != 23_000 || clips[0].Revision != 2 {
+		t.Fatalf("rejected edits changed the clip: %+v", clips[0])
+	}
+}
+
+func TestDeletingAClipLeavesItsSiblingsAndVideo(t *testing.T) {
+	fx := setupResultsFixture(t)
+	video := fx.addReadyVideo(t, "party.mov", 60_000)
+	doomed := fx.createClip(t, CreateVideoClipRequest{VideoId: video.Id, StartMs: 24_000, EndMs: 29_000, PosterMs: 26_000})
+	sibling := fx.createClip(t, CreateVideoClipRequest{VideoId: video.Id, StartMs: 27_000, EndMs: 36_000, PosterMs: 30_000})
+	before := imageForTest(t, fx.db, video.Id)
+
+	if _, err := callAs(t, fx, DeleteVideoClip, DeleteVideoClipRequest{Id: doomed.Id, Revision: 2}); !errors.Is(err, ErrClipChanged) {
+		t.Fatalf("stale delete: %v", err)
+	}
+	if got := fx.listClips(t, video.Id); len(got) != 2 {
+		t.Fatalf("stale delete left %d clips", len(got))
+	}
+
+	if _, err := callAs(t, fx, DeleteVideoClip, DeleteVideoClipRequest{Id: doomed.Id, Revision: 1}); err != nil {
+		t.Fatalf("DeleteVideoClip error = %v", err)
+	}
+	clips := fx.listClips(t, video.Id)
+	if len(clips) != 1 || clips[0].Id != sibling.Id || clips[0].Revision != 1 {
+		t.Fatalf("after delete = %+v", clips)
+	}
+	if after := imageForTest(t, fx.db, video.Id); !reflect.DeepEqual(after, before) {
+		t.Fatalf("video changed:\n%+v\n%+v", before, after)
+	}
+	if _, err := callAs(t, fx, DeleteVideoClip, DeleteVideoClipRequest{Id: doomed.Id, Revision: 1}); !errors.Is(err, ErrClipNotFound) {
+		t.Fatalf("deleting again: %v", err)
+	}
+	if _, err := callAs(t, fx, UpdateVideoClip, UpdateVideoClipRequest{Id: doomed.Id, Revision: 1, StartMs: 0, EndMs: 1_000}); !errors.Is(err, ErrClipNotFound) {
+		t.Fatalf("editing a deleted clip: %v", err)
+	}
+}
+
+func TestAnyEditorOfTheVideoCanEditOrDeleteItsClips(t *testing.T) {
+	fx := setupResultsFixture(t)
+	video := fx.addReadyVideo(t, "party.mov", 60_000)
+	first := fx.createClip(t, CreateVideoClipRequest{VideoId: video.Id, StartMs: 24_000, EndMs: 29_000, PosterMs: 26_000})
+	second := fx.createClip(t, CreateVideoClipRequest{VideoId: video.Id, StartMs: 27_000, EndMs: 36_000, PosterMs: 30_000})
+	edit := UpdateVideoClipRequest{Id: first.Id, Revision: 1, StartMs: 1_000, EndMs: 2_000, PosterMs: 1_500}
+
+	viewer := fx.member(t, "viewer@example.com", AccessView)
+	if _, err := callAs(t, viewer, UpdateVideoClip, edit); err == nil {
+		t.Fatal("view-only member edited a clip")
+	}
+	if _, err := callAs(t, viewer, DeleteVideoClip, DeleteVideoClipRequest{Id: first.Id, Revision: 1}); err == nil {
+		t.Fatal("view-only member deleted a clip")
+	}
+
+	outsider := fx.outsiderUser(t)
+	stranger := fx
+	stranger.owner = outsider
+	if _, err := callAs(t, stranger, UpdateVideoClip, edit); !errors.Is(err, ErrClipNotFound) {
+		t.Fatalf("other family editing: %v", err)
+	}
+	if _, err := callAs(t, stranger, DeleteVideoClip, DeleteVideoClipRequest{Id: first.Id, Revision: 1}); !errors.Is(err, ErrClipNotFound) {
+		t.Fatalf("other family deleting: %v", err)
+	}
+	if clips := fx.listClips(t, video.Id); len(clips) != 2 || clips[0].Revision != 1 {
+		t.Fatalf("refused callers changed clips: %+v", clips)
+	}
+
+	contributor := fx.member(t, "contributor@example.com", AccessContribute)
+	resp, err := callAs(t, contributor, UpdateVideoClip, edit)
+	if err != nil {
+		t.Fatalf("contributor editing the owner's clip: %v", err)
+	}
+	if resp.Clip.CreatedBy != fx.owner.Id || resp.Clip.CreatedByName != fx.owner.Name {
+		t.Fatalf("edit changed who added the clip: %+v", resp.Clip)
+	}
+	if _, err := callAs(t, contributor, DeleteVideoClip, DeleteVideoClipRequest{Id: second.Id, Revision: 1}); err != nil {
+		t.Fatalf("contributor deleting the owner's clip: %v", err)
+	}
+	clips := viewer.listClips(t, video.Id)
+	if len(clips) != 1 || clips[0].Id != first.Id || clips[0].StartMs != 1_000 {
+		t.Fatalf("after contributor's changes = %+v", clips)
+	}
+	if fx.owner.Name == "" || clips[0].CreatedByName != fx.owner.Name {
+		t.Fatalf("listed clip added by %q, want %q", clips[0].CreatedByName, fx.owner.Name)
+	}
+}
