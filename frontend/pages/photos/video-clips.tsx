@@ -1,15 +1,18 @@
 import * as preact from "preact";
 import * as vlens from "vlens";
-import { Film, RotateCcw, Scissors } from "lucide-preact";
+import { Film, Repeat, Rewind, RotateCcw, Scissors } from "lucide-preact";
 import * as server from "../../server";
 import * as auth from "../../lib/authCache";
 import { Icon } from "../../components/Icon";
 import { formatDuration } from "../../lib/videoFiles";
 import {
   clipLabel,
+  clipLastSeconds,
   clipLengthMs,
+  clipTime,
   defaultPosterMs,
   keepPosterInside,
+  nudge,
   seedClip,
   setBoundary,
   type ClipBounds,
@@ -27,6 +30,8 @@ type ClipsState = {
   playOnChange: boolean;
   playheadMs: number;
   draft: ClipDraft | null;
+  previewing: boolean;
+  focus: "" | "editor" | "selected";
   saving: boolean;
   error: string;
 };
@@ -40,6 +45,8 @@ export const useVideoClips = vlens.declareHook(
     playOnChange: false,
     playheadMs: 0,
     draft: null,
+    previewing: false,
+    focus: "",
     saving: false,
     error: "",
   })
@@ -53,6 +60,8 @@ export function syncClips(state: ClipsState, photoId: number, clips: server.Vide
       playOnChange: false,
       playheadMs: 0,
       draft: null,
+      previewing: false,
+      focus: "",
       saving: false,
       error: "",
     });
@@ -68,6 +77,18 @@ export function selectedClip(state: ClipsState): server.VideoClip | null {
   return state.clips.find(c => c.id === state.selectedId) ?? null;
 }
 
+export function playerBounds(state: ClipsState): { clip: ClipBounds | null; loop: boolean } {
+  if (state.draft)
+    return state.previewing ? { clip: state.draft, loop: true } : { clip: null, loop: false };
+  return { clip: selectedClip(state), loop: false };
+}
+
+export function trackPlayhead(state: ClipsState, seconds: number) {
+  const before = clipLastSeconds(state.playheadMs) !== null;
+  state.playheadMs = seconds * 1000;
+  if ((clipLastSeconds(state.playheadMs) !== null) !== before) vlens.scheduleRedraw();
+}
+
 export const canClip = (photo: server.Image, playback: server.GetVideoPlaybackResponse | null) =>
   auth.canContribute(photo.familyId) &&
   photo.status === 0 &&
@@ -80,26 +101,48 @@ function select(state: ClipsState, clipId: number) {
   vlens.scheduleRedraw();
 }
 
-function startDraft(state: ClipsState, photo: server.Image) {
-  const seed = seedClip(state.playheadMs, photo.durationMs);
+function startDraft(state: ClipsState, seed: ClipBounds | null) {
   if (!seed) return;
   state.draft = { ...seed, posterMs: defaultPosterMs(seed), title: "" };
   state.selectedId = 0;
   state.playOnChange = false;
+  state.previewing = false;
+  state.focus = "editor";
   state.error = "";
   vlens.scheduleRedraw();
 }
 
-function moveEdge(state: ClipsState, photo: server.Image, edge: ClipEdge, videoMs: number) {
+function updateBounds(state: ClipsState, bounds: ClipBounds) {
   const draft = state.draft;
   if (!draft) return;
-  const bounds = setBoundary(draft, edge, videoMs, photo.durationMs);
   state.draft = { ...draft, ...bounds, posterMs: keepPosterInside(bounds, draft.posterMs) };
+  state.playOnChange = state.previewing;
   vlens.scheduleRedraw();
+}
+
+function togglePreview(state: ClipsState) {
+  state.previewing = !state.previewing;
+  state.playOnChange = state.previewing;
+  vlens.scheduleRedraw();
+}
+
+function focusOnce(state: ClipsState, target: ClipsState["focus"]) {
+  return (el: HTMLElement | null) => {
+    if (el && state.focus === target) {
+      state.focus = "";
+      el.focus();
+    }
+  };
+}
+
+function moveEdge(state: ClipsState, photo: server.Image, edge: ClipEdge, videoMs: number) {
+  if (state.draft) updateBounds(state, setBoundary(state.draft, edge, videoMs, photo.durationMs));
 }
 
 function cancelDraft(state: ClipsState) {
   state.draft = null;
+  state.previewing = false;
+  state.playOnChange = false;
   state.error = "";
   vlens.scheduleRedraw();
 }
@@ -128,8 +171,10 @@ async function saveDraft(state: ClipsState, photo: server.Image) {
   }
   state.clips = [...state.clips, resp.clip].sort(byStart);
   state.draft = null;
+  state.previewing = false;
   state.selectedId = resp.clip.id;
   state.playOnChange = false;
+  state.focus = "selected";
   vlens.scheduleRedraw();
 }
 
@@ -145,16 +190,57 @@ const ClipEditor = ({
   draft: ClipDraft;
 }) => {
   const durationMs = photo.durationMs;
-  const edgeInput = (edge: ClipEdge, label: string, ms: number) => (
+  const edgeMs = (edge: ClipEdge, bounds: ClipBounds = draft) =>
+    edge === "start" ? bounds.startMs : bounds.endMs;
+  const edgeInput = (edge: ClipEdge, label: string) => (
     <input
       type="range"
       aria-label={label}
+      aria-valuetext={clipTime(edgeMs(edge))}
       min={0}
       max={durationMs / 1000}
       step={0.1}
-      value={ms / 1000}
-      onInput={e => moveEdge(state, photo, edge, Number(e.currentTarget.value) * 1000)}
+      value={edgeMs(edge) / 1000}
+      ref={edge === "start" ? focusOnce(state, "editor") : undefined}
+      onInput={e => {
+        const input = e.currentTarget;
+        moveEdge(state, photo, edge, Number(input.value) * 1000);
+        if (state.draft) input.value = String(edgeMs(edge, state.draft) / 1000);
+      }}
     />
+  );
+  const name = (edge: ClipEdge) => (edge === "start" ? "Start" : "End");
+  const nudgeButton = (edge: ClipEdge, direction: 1 | -1) => {
+    const moved = nudge(draft, edge, direction, durationMs);
+    const unchanged = moved.startMs === draft.startMs && moved.endMs === draft.endMs;
+    return (
+      <button
+        type="button"
+        className="btn btn-outline btn-small"
+        aria-label={`${name(edge)} 0.1 seconds ${direction < 0 ? "earlier" : "later"}`}
+        disabled={unchanged}
+        onClick={() =>
+          state.draft && updateBounds(state, nudge(state.draft, edge, direction, durationMs))
+        }
+      >
+        {direction < 0 ? "−0.1 s" : "+0.1 s"}
+      </button>
+    );
+  };
+  const edgeControls = (edge: ClipEdge) => (
+    <div className="clip-edge" role="group" aria-label={name(edge)}>
+      <span className="clip-edge-name">{name(edge)}</span>
+      {nudgeButton(edge, -1)}
+      <span className="clip-edge-time">{clipTime(edgeMs(edge))}</span>
+      {nudgeButton(edge, 1)}
+      <button
+        type="button"
+        className="btn btn-outline btn-small"
+        onClick={() => moveEdge(state, photo, edge, state.playheadMs)}
+      >
+        Set {edge} at playhead
+      </button>
+    </div>
   );
   return (
     <section className="clip-editor" aria-label="New clip">
@@ -167,28 +253,24 @@ const ClipEditor = ({
             width: percent(clipLengthMs(draft), durationMs),
           }}
         />
-        {edgeInput("start", "Clip start", draft.startMs)}
-        {edgeInput("end", "Clip end", draft.endMs)}
+        {edgeInput("start", "Clip start")}
+        {edgeInput("end", "Clip end")}
       </div>
-      <div className="clip-readouts">
-        <span>Start {formatDuration(draft.startMs)}</span>
-        <span>End {formatDuration(draft.endMs)}</span>
-        <span>Length {formatDuration(clipLengthMs(draft))}</span>
+      <div className="clip-readouts" aria-live="polite">
+        <span>Start {clipTime(draft.startMs)}</span>
+        <span>End {clipTime(draft.endMs)}</span>
+        <span>Length {clipTime(clipLengthMs(draft))}</span>
       </div>
+      {edgeControls("start")}
+      {edgeControls("end")}
       <div className="clip-editor-row">
         <button
           type="button"
           className="btn btn-outline btn-small"
-          onClick={() => moveEdge(state, photo, "start", state.playheadMs)}
+          aria-pressed={state.previewing}
+          onClick={() => togglePreview(state)}
         >
-          Set start at playhead
-        </button>
-        <button
-          type="button"
-          className="btn btn-outline btn-small"
-          onClick={() => moveEdge(state, photo, "end", state.playheadMs)}
-        >
-          Set end at playhead
+          <Icon symbol={Repeat} /> Loop preview
         </button>
       </div>
       <label className="clip-title-field">
@@ -243,6 +325,7 @@ export const VideoClips = ({
   if (state.draft) return <ClipEditor state={state} photo={photo} draft={state.draft} />;
   const creatable = canClip(photo, playback);
   const selected = selectedClip(state);
+  const lastSeconds = clipLastSeconds(Math.min(state.playheadMs, photo.durationMs));
   if (state.clips.length === 0 && !creatable) return null;
   return (
     <section className="video-clips">
@@ -253,8 +336,20 @@ export const VideoClips = ({
           </button>
         )}
         {creatable && (
-          <button className="btn btn-outline btn-small" onClick={() => startDraft(state, photo)}>
+          <button
+            className="btn btn-outline btn-small"
+            onClick={() => startDraft(state, seedClip(state.playheadMs, photo.durationMs))}
+          >
             <Icon symbol={Scissors} /> Create clip
+          </button>
+        )}
+        {creatable && (
+          <button
+            className="btn btn-outline btn-small"
+            disabled={lastSeconds === null}
+            onClick={() => startDraft(state, lastSeconds)}
+          >
+            <Icon symbol={Rewind} /> Clip last 10 seconds
           </button>
         )}
       </div>
@@ -265,6 +360,7 @@ export const VideoClips = ({
               <button
                 className="video-clip-item"
                 aria-pressed={clip.id === state.selectedId}
+                ref={clip.id === state.selectedId ? focusOnce(state, "selected") : undefined}
                 onClick={() => select(state, clip.id)}
               >
                 <span className="video-clip-thumb" aria-hidden="true">
