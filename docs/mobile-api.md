@@ -628,6 +628,33 @@ To play, call **`GetVideoPlayback`** `{id}` →
   original is still kept — including for a video whose processing failed —
   and absent for one that was rejected.
 
+### Video clips
+
+A clip is a named stretch of one video. It has no file of its own: play it
+from the video's `playbackUrl`, holding the player to the clip's bounds. The
+bounds are a convenience, not access control. Clips are never gallery items;
+a client that ignores them still sees each video as one item.
+
+A clip is `{id, familyId, sourceImageId, startMs, endMs, posterMs, title,
+createdBy, createdAt, updatedAt, revision}`. Times are whole milliseconds from
+the start of the video; `endMs` is exclusive and `posterMs` lies in
+`[startMs, endMs)`. An empty `title` means "show the time range". A clip has
+no record time of its own; show its video's.
+
+**`ListVideoClips`** `{videoId}` → `{clips}`
+
+- Needs view access to the video. Clips come in start order, ties by `id`.
+- A missing video, a photo, or one in another family is `ErrClipNotFound`.
+
+**`CreateVideoClip`** `{videoId, startMs, endMs, posterMs, title}` → `{clip}`
+
+- Needs edit access to the video; view-only members get `ErrClipNotFound`.
+- The video must be ready (`status` 0 with a playback file), else
+  `ErrClipVideoNotReady`.
+- `0 <= startMs`, `endMs - startMs >= 500`, `endMs <= durationMs`, and
+  `posterMs` inside the clip. The title is trimmed, at most 120 characters.
+- Clips do not count toward the upload allowance.
+
 ### Saving every original
 
 The Everything archive (`/api/archive?kind=everything`) carries every

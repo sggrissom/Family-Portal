@@ -63,6 +63,7 @@ var archiveBuckets = map[string]archiveBucket{
 	"interview_questions":      archived(),
 	"interview_question_lists": archived(),
 	"books":                    archived(),
+	"video_clips":              excluded("clips are not archived yet"),
 
 	"milestone_embeddings": derived("text embeddings, recomputed from moments"),
 	"photo_embeddings":     derived("image embeddings, recomputed from photos"),
