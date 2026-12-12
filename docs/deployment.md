@@ -179,6 +179,18 @@ build to the wrong box.
 `make deploy-face-remote` builds it on the VPS, because it needs dlib present at
 build time.
 
+## Manual production deploy
+
+In GitHub Actions, open **Deploy to production now**, select **Run workflow**,
+choose the **release** branch, and check the box to deploy without waiting for CI.
+The workflow builds the selected release commit and deploys it using the production
+environment. It skips the CI validation jobs and runs the usual deployment health
+check and configured smoke test. Manual and automatic production deploys share
+the same concurrency group.
+
+GitHub requires the manual workflow on the default branch to show **Run workflow**.
+The workflow also needs to be on **release** before it can run there.
+
 ## End-to-end check before deploy
 
 `make e2e` runs `cmd/e2e`, which starts the compiled release binary on a
