@@ -404,13 +404,14 @@ func DeleteSeason(ctx *vbeam.Context, req SeasonIdRequest) (resp DeleteResponse,
 }
 
 type CreateEventRequest struct {
-	SeasonId  int     `json:"seasonId"`
-	Name      string  `json:"name"`
-	Host      string  `json:"host"`
-	Location  string  `json:"location"`
-	StartDate *string `json:"startDate,omitempty"`
-	EndDate   *string `json:"endDate,omitempty"`
-	Notes     string  `json:"notes"`
+	Noncompetitive *bool   `json:"noncompetitive,omitempty"`
+	SeasonId       int     `json:"seasonId"`
+	Name           string  `json:"name"`
+	Host           string  `json:"host"`
+	Location       string  `json:"location"`
+	StartDate      *string `json:"startDate,omitempty"`
+	EndDate        *string `json:"endDate,omitempty"`
+	Notes          string  `json:"notes"`
 }
 
 type EventResponse struct {
@@ -418,13 +419,14 @@ type EventResponse struct {
 }
 
 type UpdateEventRequest struct {
-	Id        int     `json:"id"`
-	Name      string  `json:"name"`
-	Host      string  `json:"host"`
-	Location  string  `json:"location"`
-	StartDate *string `json:"startDate,omitempty"`
-	EndDate   *string `json:"endDate,omitempty"`
-	Notes     string  `json:"notes"`
+	Noncompetitive *bool   `json:"noncompetitive,omitempty"`
+	Id             int     `json:"id"`
+	Name           string  `json:"name"`
+	Host           string  `json:"host"`
+	Location       string  `json:"location"`
+	StartDate      *string `json:"startDate,omitempty"`
+	EndDate        *string `json:"endDate,omitempty"`
+	Notes          string  `json:"notes"`
 }
 
 type EventIdRequest struct {
@@ -466,16 +468,17 @@ func CreateEvent(ctx *vbeam.Context, req CreateEventRequest) (resp EventResponse
 
 	vbeam.UseWriteTx(ctx)
 	event := Event{
-		Id:        vbolt.NextIntId(ctx.Tx, EventBkt),
-		SeasonId:  season.Id,
-		FamilyId:  season.FamilyId,
-		Name:      name,
-		Host:      trimField(req.Host, maxLabelLength),
-		Location:  trimField(req.Location, maxNameLength),
-		StartDate: startDate,
-		EndDate:   endDate,
-		Notes:     trimField(req.Notes, maxNotesLength),
-		CreatedAt: time.Now(),
+		Noncompetitive: req.Noncompetitive != nil && *req.Noncompetitive,
+		Id:             vbolt.NextIntId(ctx.Tx, EventBkt),
+		SeasonId:       season.Id,
+		FamilyId:       season.FamilyId,
+		Name:           name,
+		Host:           trimField(req.Host, maxLabelLength),
+		Location:       trimField(req.Location, maxNameLength),
+		StartDate:      startDate,
+		EndDate:        endDate,
+		Notes:          trimField(req.Notes, maxNotesLength),
+		CreatedAt:      time.Now(),
 	}
 	writeEventTx(ctx.Tx, &event)
 	vbolt.TxCommit(ctx.Tx)
@@ -507,6 +510,9 @@ func UpdateEvent(ctx *vbeam.Context, req UpdateEventRequest) (resp EventResponse
 	}
 
 	vbeam.UseWriteTx(ctx)
+	if req.Noncompetitive != nil {
+		event.Noncompetitive = *req.Noncompetitive
+	}
 	event.Name = name
 	event.Host = trimField(req.Host, maxLabelLength)
 	event.Location = trimField(req.Location, maxNameLength)

@@ -83,6 +83,7 @@ export type CompetitionPageData = {
 
 const emptyDetail: server.GetEventDetailResponse = {
   event: {
+    noncompetitive: false,
     id: 0,
     seasonId: 0,
     familyId: 0,
@@ -227,7 +228,7 @@ export function view(
     state.error = "";
   }
 
-  const labels = labelsFor(data.activity);
+  const labels = labelsFor(data.activity, data.detail.event.noncompetitive);
   const editable = auth.canContribute(event.familyId);
   const today = localDateString(new Date());
   const status = eventStatus(
@@ -455,11 +456,13 @@ const CompetitionShareDialog = ({
         checked={share.showsNames}
         onToggle={vlens.cachePartial(onToggleShareOption, share, "showsNames")}
       />
-      <ShareToggle
-        label={copy.share.resultsSoFar}
-        checked={share.isSnapshot}
-        onToggle={vlens.cachePartial(onToggleShareOption, share, "isSnapshot")}
-      />
+      {!input.event.noncompetitive && (
+        <ShareToggle
+          label={copy.share.resultsSoFar}
+          checked={share.isSnapshot}
+          onToggle={vlens.cachePartial(onToggleShareOption, share, "isSnapshot")}
+        />
+      )}
     </ShareDialog>
   );
 };
@@ -576,7 +579,11 @@ const PerformanceView = ({
           {showPerformanceDate(detail, data.detail.event) && (
             <span className="perf-date">{formatDate(detail.appearance.occurredAt)}</span>
           )}
-          {blank && <span className="perf-date">Nothing recorded yet</span>}
+          {blank && (
+            <span className="perf-date">
+              {data.detail.event.noncompetitive ? "Performed" : "Nothing recorded yet"}
+            </span>
+          )}
           <ResultBadges results={results} people={data.people} />
         </div>
         {editable && (
@@ -585,7 +592,7 @@ const PerformanceView = ({
             onClick={vlens.cachePartial(onStartEdit, state, data, detail)}
             disabled={state.saving}
           >
-            {blank ? "Add results" : "Edit"}
+            {blank && !data.detail.event.noncompetitive ? "Add results" : "Edit"}
           </button>
         )}
       </div>
@@ -618,14 +625,18 @@ const PerformanceEditor = ({
 
   return (
     <div className="perf-editor">
-      {sport && matchup}
-      <ResultsEditor
-        host={state}
-        vocabulary={data.vocabulary}
-        roster={roster}
-        quick={quickLabels(data.activity.kind, data.vocabulary.adjudications)}
-      />
-      {!sport && matchup}
+      {!data.detail.event.noncompetitive && (
+        <>
+          {sport && matchup}
+          <ResultsEditor
+            host={state}
+            vocabulary={data.vocabulary}
+            roster={roster}
+            quick={quickLabels(data.activity.kind, data.vocabulary.adjudications)}
+          />
+          {!sport && matchup}
+        </>
+      )}
 
       <div className="form-row">
         <div className="form-group flex-1">

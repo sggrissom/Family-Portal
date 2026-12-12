@@ -49,6 +49,7 @@ type RecapMediaPick struct {
 // the records when the link was created; the page writes all display text
 // (ADR 0004). Days are UTC midnight; a zero day is no date.
 type PublishedRecap struct {
+	Noncompetitive  bool               `json:"noncompetitive,omitempty"`
 	EventName       string             `json:"eventName"`
 	SeasonName      string             `json:"seasonName"`
 	StartDay        time.Time          `json:"startDay"`
@@ -178,7 +179,7 @@ func PackPublishedRoutine(self *PublishedRoutine, buf *vpack.Buffer) {
 }
 
 func PackPublishedRecap(self *PublishedRecap, buf *vpack.Buffer) {
-	version := vpack.Version(3, buf)
+	version := vpack.Version(4, buf)
 	if version < 2 {
 		var subtitle, place, snapshotLabel string
 		vpack.String(&self.EventName, buf)
@@ -201,6 +202,9 @@ func PackPublishedRecap(self *PublishedRecap, buf *vpack.Buffer) {
 	if version >= 3 {
 		vpack.String(&self.GroupBy, buf)
 		vpack.Bool(&self.SortByPlacement, buf)
+	}
+	if version >= 4 {
+		vpack.Bool(&self.Noncompetitive, buf)
 	}
 }
 

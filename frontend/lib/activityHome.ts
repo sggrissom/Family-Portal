@@ -10,11 +10,11 @@ export function seasonPhase(startDay: string, endDay: string, today: string): Se
 }
 
 export interface HomeEventLike {
-  event: { id: number; startDate: string; endDate: string };
+  event: { id: number; startDate: string; endDate: string; noncompetitive?: boolean };
   appearances: number;
 }
 
-export type EventFocus = "latest" | "needs-results" | "now" | "next";
+export type EventFocus = "latest" | "needs-performance" | "needs-results" | "now" | "next";
 
 export interface FocusedEvent<T> {
   item: T;
@@ -54,7 +54,10 @@ export function seasonProgress<T extends HomeEventLike>(
         recorded++;
         latest = item;
       } else if (hasEntries) {
-        focus.push({ item, focus: "needs-results" });
+        focus.push({
+          item,
+          focus: item.event.noncompetitive ? "needs-performance" : "needs-results",
+        });
       }
     }
   }

@@ -83,13 +83,17 @@ export const PerformanceCard = ({
           </div>
         ))}
 
-        {blank && <span className="perf-date">No results recorded</span>}
+        {blank && (
+          <span className="perf-date">
+            {event.noncompetitive ? "Performed" : "No results recorded"}
+          </span>
+        )}
 
         <MediaGrid photoIds={photos} size="small" />
 
         {editable && linkEvent && (
           <a className="link-action" href={`/competition/${event.id}`}>
-            {blank ? "Add results" : "Edit results"}
+            {event.noncompetitive ? "Edit performance" : blank ? "Add results" : "Edit results"}
           </a>
         )}
       </div>

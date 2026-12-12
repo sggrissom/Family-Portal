@@ -51,6 +51,7 @@ const token = "0123456789abcdef0123456789abcdef";
 
 const recap = (media: server.RecapMedia[]): server.PublishedRecap => ({
   eventName: "Recap Classic",
+  noncompetitive: false,
   seasonName: "",
   startDay: "0001-01-01T00:00:00Z",
   endDay: "0001-01-01T00:00:00Z",
@@ -99,6 +100,7 @@ const result = (fields: Partial<server.PublishedResult>): server.PublishedResult
 
 const weekend: server.PublishedRecap = {
   eventName: "Starlight Regionals",
+  noncompetitive: false,
   seasonName: "2025-26",
   startDay: "2026-11-14T00:00:00Z",
   endDay: "2026-11-15T00:00:00Z",
