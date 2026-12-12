@@ -1099,6 +1099,7 @@ func deletePhotoRecordTx(tx *vbolt.Tx, photo Image) {
 	removePhotoFromActivities(tx, photo.Id)
 	removePhotoFromInterviews(tx, photo)
 	removeAllPhotoTags(tx, photo.Id)
+	deleteVideoClipsTx(tx, photo.Id)
 	queueVideoObjectDeletionsTx(tx, photo)
 
 	deleteImage(tx, photo.Id)

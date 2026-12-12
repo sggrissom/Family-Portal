@@ -243,3 +243,51 @@ func TestDeletedClipLeavesNoThumbnail(t *testing.T) {
 		t.Fatalf("cleanup removed %d objects, want the clip's thumbnail", result.Deleted)
 	}
 }
+
+func storedClips(t *testing.T, db *vbolt.DB, videoId int) (records, indexed int) {
+	t.Helper()
+	vbolt.WithReadTx(db, func(tx *vbolt.Tx) {
+		vbolt.IterateAll(tx, VideoClipBkt, func(_ int, clip VideoClip) bool {
+			records++
+			return true
+		})
+		vbolt.ReadTermCount(tx, VideoClipBySourceIndex, &videoId, &indexed)
+	})
+	return
+}
+
+func TestDeletedVideoTakesItsClipsAndThumbnails(t *testing.T) {
+	fx := setupClipThumbs(t)
+	first := fx.createClip(t, CreateVideoClipRequest{VideoId: fx.video.Id, StartMs: 500, EndMs: 2500, PosterMs: 1500})
+	second := fx.createClip(t, CreateVideoClipRequest{VideoId: fx.video.Id, StartMs: 1000, EndMs: 3500, PosterMs: 3000})
+	var thumbKeys []string
+	for _, id := range []int{first.Id, second.Id} {
+		if err := fx.thumbs.process(id); err != nil {
+			t.Fatal(err)
+		}
+		vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+			var clip VideoClip
+			vbolt.Read(tx, VideoClipBkt, id, &clip)
+			thumbKeys = append(thumbKeys, clip.ThumbKey)
+		})
+	}
+	for _, key := range thumbKeys {
+		if _, err := fx.store.Stat(context.Background(), key); err != nil {
+			t.Fatalf("thumbnail %q missing before the delete: %v", key, err)
+		}
+	}
+
+	if _, err := callAs(t, fx.resultsFixture, DeletePhoto, DeletePhotoRequest{Id: fx.video.Id}); err != nil {
+		t.Fatalf("DeletePhoto error = %v", err)
+	}
+
+	if records, indexed := storedClips(t, fx.db, fx.video.Id); records != 0 || indexed != 0 {
+		t.Fatalf("after deleting the video: %d clip records, %d index entries", records, indexed)
+	}
+	sweepMedia(fx.db, fx.store, time.Now())
+	for _, key := range thumbKeys {
+		if _, err := fx.store.Stat(context.Background(), key); !errors.Is(err, ErrMediaNotFound) {
+			t.Fatalf("thumbnail %q after cleanup: %v", key, err)
+		}
+	}
+}

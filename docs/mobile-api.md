@@ -636,11 +636,18 @@ bounds are a convenience, not access control. Clips are never gallery items;
 a client that ignores them still sees each video as one item.
 
 A clip is `{id, familyId, sourceImageId, startMs, endMs, posterMs, title,
-createdBy, createdByName, createdAt, updatedAt, revision, thumbUrl}`;
+createdBy, createdByName, createdAt, updatedAt, revision, thumbUrl,
+unplayable}`;
 `createdByName` is who added it, for display. Times are whole milliseconds from
 the start of the video; `endMs` is exclusive and `posterMs` lies in
 `[startMs, endMs)`. An empty `title` means "show the time range". A clip has
 no record time of its own; show its video's.
+
+If the video is processed again and comes out shorter, clips are returned
+trimmed to its new `durationMs` (with `posterMs` moved to the middle if the
+trim left it outside). One left under 500 ms comes back with `unplayable`
+true: list it, but don't play it. Nothing is deleted; editing it to bounds
+that fit, or deleting it, works as usual.
 
 **`ListVideoClips`** `{videoId}` → `{clips}`
 
@@ -670,6 +677,9 @@ no record time of its own; show its video's.
 
 - Same access and `revision` rules as `UpdateVideoClip`. The video and its
   other clips are untouched.
+
+Deleting a video (`DeletePhoto`) deletes its clips and their thumbnails with
+it. Say how many go with it in the delete confirmation.
 
 Gallery items (`PhotoWithPeople` from `ListFamilyPhotos`, `GetDashboard` and
 `Search`) carry `clipCount` on videos that have clips; it is left out when

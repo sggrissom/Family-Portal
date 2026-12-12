@@ -12,6 +12,7 @@ import {
   setBoundary,
   toClipMs,
   toVideoMs,
+  videoDeleteWarning,
 } from "./clipTimes";
 
 describe("seedClip", () => {
@@ -192,5 +193,22 @@ describe("clipTime", () => {
 
   it("adds hours for long videos", () => {
     expect(clipTime(3_725_100)).toBe("1:02:05.1");
+  });
+});
+
+describe("deleting a video", () => {
+  it("says nothing extra when it has no clips", () => {
+    expect(videoDeleteWarning("Party", 0)).toBe(
+      'Are you sure you want to delete "Party"? This action cannot be undone.'
+    );
+  });
+
+  it("counts the clips that go with it", () => {
+    expect(videoDeleteWarning("Party", 1)).toBe(
+      'Are you sure you want to delete "Party"? Its 1 clip will be deleted too. This action cannot be undone.'
+    );
+    expect(videoDeleteWarning("Party", 3)).toBe(
+      'Are you sure you want to delete "Party"? Its 3 clips will be deleted too. This action cannot be undone.'
+    );
   });
 });

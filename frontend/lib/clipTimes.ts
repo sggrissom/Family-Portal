@@ -71,6 +71,13 @@ export function nudge(
   return setBoundary(clip, edge, current + direction * NUDGE_MS, durationMs);
 }
 
+export const clipCountText = (count: number) => (count === 1 ? "1 clip" : `${count} clips`);
+
+export function videoDeleteWarning(title: string, clipCount: number) {
+  const clips = clipCount > 0 ? ` Its ${clipCountText(clipCount)} will be deleted too.` : "";
+  return `Are you sure you want to delete "${title}"?${clips} This action cannot be undone.`;
+}
+
 export function clipLastSeconds(playheadMs: number): ClipBounds | null {
   const end = Math.round(playheadMs);
   if (end < MIN_CLIP_MS) return null;

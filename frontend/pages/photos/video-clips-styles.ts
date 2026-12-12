@@ -52,6 +52,13 @@ block(`
 `);
 
 block(`
+.video-clip-item:disabled {
+  cursor: default;
+  color: var(--muted);
+}
+`);
+
+block(`
 .video-clip-thumb {
   display: flex;
   align-items: center;

@@ -3,6 +3,7 @@ import { Play } from "lucide-preact";
 import * as server from "../server";
 import { Icon } from "./Icon";
 import { formatDuration } from "../lib/videoFiles";
+import { clipCountText } from "../lib/clipTimes";
 import "./video-styles";
 
 export const VideoBadge = ({ image }: { image: server.Image | undefined }) => {
@@ -17,5 +18,5 @@ export const VideoBadge = ({ image }: { image: server.Image | undefined }) => {
 
 export const ClipCountBadge = ({ count }: { count: number | undefined }) => {
   if (!count) return null;
-  return <span className="clip-count-badge">{count === 1 ? "1 clip" : `${count} clips`}</span>;
+  return <span className="clip-count-badge">{clipCountText(count)}</span>;
 };

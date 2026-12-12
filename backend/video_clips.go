@@ -47,6 +47,7 @@ type VideoClip struct {
 
 	CreatedByName string `json:"createdByName"`
 	ThumbUrl      string `json:"thumbUrl"`
+	Unplayable    bool   `json:"unplayable"`
 }
 
 func PackVideoClip(self *VideoClip, buf *vpack.Buffer) {
@@ -78,8 +79,9 @@ func GetVideoClips(tx *vbolt.Tx, videoId int) []VideoClip {
 	if len(ids) > 0 {
 		vbolt.ReadSlice(tx, VideoClipBkt, ids, &clips)
 	}
+	durationMs := GetImageById(tx, videoId).DurationMs
 	for i := range clips {
-		clips[i] = withThumbUrl(clips[i])
+		clips[i] = fitClipToVideo(withThumbUrl(clips[i]), durationMs)
 	}
 	sort.Slice(clips, func(i, j int) bool {
 		if clips[i].StartMs != clips[j].StartMs {
@@ -88,6 +90,19 @@ func GetVideoClips(tx *vbolt.Tx, videoId int) []VideoClip {
 		return clips[i].Id < clips[j].Id
 	})
 	return clips
+}
+
+func fitClipToVideo(clip VideoClip, durationMs int) VideoClip {
+	if clip.EndMs <= durationMs {
+		return clip
+	}
+	clip.EndMs = durationMs
+	clip.StartMs = min(clip.StartMs, durationMs)
+	clip.Unplayable = clip.EndMs-clip.StartMs < minClipMs
+	if clip.PosterMs < clip.StartMs || clip.PosterMs >= clip.EndMs {
+		clip.PosterMs = clip.StartMs + (clip.EndMs-clip.StartMs)/2
+	}
+	return clip
 }
 
 func countVideoClips(tx *vbolt.Tx, image Image) (count int) {
@@ -283,6 +298,13 @@ func UpdateVideoClip(ctx *vbeam.Context, req UpdateVideoClipRequest) (resp Video
 func deleteVideoClipTx(tx *vbolt.Tx, clipId int) {
 	vbolt.Delete(tx, VideoClipBkt, clipId)
 	vbolt.SetTargetSingleTerm(tx, VideoClipBySourceIndex, clipId, -1)
+}
+
+func deleteVideoClipsTx(tx *vbolt.Tx, videoId int) {
+	for _, clip := range GetVideoClips(tx, videoId) {
+		removeClipThumbTx(tx, clip)
+		deleteVideoClipTx(tx, clip.Id)
+	}
 }
 
 type DeleteVideoClipRequest struct {

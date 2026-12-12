@@ -24,6 +24,7 @@ import { copy } from "../../lib/copy";
 import "./view-photo-styles";
 
 import { getIdFromRoute } from "../../lib/routeHelpers";
+import { videoDeleteWarning } from "../../lib/clipTimes";
 import {
   loadSequence,
   routeHasSequence,
@@ -359,10 +360,8 @@ const PhotoFaces = ({
   );
 };
 
-async function handleDeletePhoto(photo: server.Image, backRoute: string) {
-  const confirmed = confirm(
-    `Are you sure you want to delete "${photo.title}"? This action cannot be undone.`
-  );
+async function handleDeletePhoto(photo: server.Image, clipCount: number, backRoute: string) {
+  const confirmed = confirm(videoDeleteWarning(photo.title, clipCount));
   if (!confirmed) return;
 
   try {
@@ -828,7 +827,10 @@ const ViewPhotoPage = ({
           )}
 
           {auth.canAdmin(photo.familyId) && (
-            <button className="btn btn-danger" onClick={() => handleDeletePhoto(photo, backRoute)}>
+            <button
+              className="btn btn-danger"
+              onClick={() => handleDeletePhoto(photo, clips.length, backRoute)}
+            >
               <Icon symbol={Trash2} /> Delete
             </button>
           )}

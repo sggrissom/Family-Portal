@@ -329,6 +329,97 @@ func TestAnyEditorOfTheVideoCanEditOrDeleteItsClips(t *testing.T) {
 	}
 }
 
+func TestFamilyDeletionRemovesClips(t *testing.T) {
+	fx := setupResultsFixture(t)
+	video := fx.addReadyVideo(t, "party.mov", 60_000)
+	clip := fx.createClip(t, CreateVideoClipRequest{VideoId: video.Id, StartMs: 24_000, EndMs: 29_000, PosterMs: 26_000})
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		clip.ThumbKey, clip.ThumbMs = "clips/thumb.jpg", clip.PosterMs
+		writeVideoClipTx(tx, clip)
+		vbolt.TxCommit(tx)
+	})
+
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		deleteFamilyContentTx(tx, fx.familyId)
+		vbolt.TxCommit(tx)
+	})
+
+	if records, indexed := storedClips(t, fx.db, video.Id); records != 0 || indexed != 0 {
+		t.Fatalf("after deleting the family: %d clip records, %d index entries", records, indexed)
+	}
+	queued := false
+	vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+		vbolt.IterateAll(tx, MediaDeletionBkt, func(_ int, d MediaDeletion) bool {
+			queued = queued || d.Key == "clips/thumb.jpg"
+			return true
+		})
+	})
+	if !queued {
+		t.Fatal("the clip's thumbnail was not queued for cleanup")
+	}
+}
+
+func (fx resultsFixture) setDuration(t *testing.T, videoId, durationMs int) {
+	t.Helper()
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		video := GetImageById(tx, videoId)
+		video.DurationMs = durationMs
+		vbolt.Write(tx, ImagesBkt, video.Id, &video)
+		vbolt.TxCommit(tx)
+	})
+}
+
+type clipShape struct {
+	StartMs, EndMs, PosterMs int
+	Unplayable               bool
+}
+
+func clipShapes(clips []VideoClip) map[int]clipShape {
+	shapes := map[int]clipShape{}
+	for _, c := range clips {
+		shapes[c.Id] = clipShape{c.StartMs, c.EndMs, c.PosterMs, c.Unplayable}
+	}
+	return shapes
+}
+
+func TestAShorterVideoTrimsItsClipsOnRead(t *testing.T) {
+	fx := setupResultsFixture(t)
+	video := fx.addReadyVideo(t, "party.mov", 10_000)
+	inside := fx.createClip(t, CreateVideoClipRequest{VideoId: video.Id, StartMs: 2_000, EndMs: 8_000, PosterMs: 7_000})
+	overhang := fx.createClip(t, CreateVideoClipRequest{VideoId: video.Id, StartMs: 3_000, EndMs: 9_600, PosterMs: 9_500})
+	sliver := fx.createClip(t, CreateVideoClipRequest{VideoId: video.Id, StartMs: 9_000, EndMs: 9_800, PosterMs: 9_100})
+	gone := fx.createClip(t, CreateVideoClipRequest{VideoId: video.Id, StartMs: 9_400, EndMs: 10_000, PosterMs: 9_700})
+	original := clipShapes(fx.listClips(t, video.Id))
+
+	fx.setDuration(t, video.Id, 9_200)
+
+	want := map[int]clipShape{
+		inside.Id:   {2_000, 8_000, 7_000, false},
+		overhang.Id: {3_000, 9_200, 6_100, false},
+		sliver.Id:   {9_000, 9_200, 9_100, true},
+		gone.Id:     {9_200, 9_200, 9_200, true},
+	}
+	if got := clipShapes(fx.listClips(t, video.Id)); !reflect.DeepEqual(got, want) {
+		t.Fatalf("clips after the video shrank:\n got %+v\nwant %+v", got, want)
+	}
+	if got := fx.galleryClipCounts(t)[video.Id]; got != 4 {
+		t.Fatalf("gallery clip count = %d, want all 4 kept", got)
+	}
+
+	if _, err := callAs(t, fx, UpdateVideoClip, UpdateVideoClipRequest{Id: overhang.Id, Revision: 1, StartMs: 3_000, EndMs: 9_600, PosterMs: 6_000}); err == nil {
+		t.Fatal("saving a clip past the shorter video was accepted")
+	}
+	if _, err := callAs(t, fx, UpdateVideoClip, UpdateVideoClipRequest{Id: sliver.Id, Revision: 1, StartMs: 8_000, EndMs: 9_200, PosterMs: 8_500}); err != nil {
+		t.Fatalf("an unplayable clip could not be fixed: %v", err)
+	}
+
+	fx.setDuration(t, video.Id, 10_000)
+	original[sliver.Id] = clipShape{8_000, 9_200, 8_500, false}
+	if got := clipShapes(fx.listClips(t, video.Id)); !reflect.DeepEqual(got, original) {
+		t.Fatalf("trimming was stored, not applied on read:\n got %+v\nwant %+v", got, original)
+	}
+}
+
 func (fx resultsFixture) galleryClipCounts(t *testing.T) map[int]int {
 	t.Helper()
 	resp, err := callAs(t, fx, ListFamilyPhotos, ListFamilyPhotosRequest{})

@@ -90,7 +90,7 @@ export function syncClips(
 
 export function selectedClip(state: ClipsState): server.VideoClip | null {
   if (state.draft) return null;
-  return state.clips.find(c => c.id === state.selectedId) ?? null;
+  return state.clips.find(c => c.id === state.selectedId && !c.unplayable) ?? null;
 }
 
 export function playerBounds(state: ClipsState): { clip: ClipBounds | null; loop: boolean } {
@@ -144,13 +144,14 @@ function startDraft(state: ClipsState, seed: ClipBounds | null) {
   if (seed) openEditor(state, { ...seed, posterMs: defaultPosterMs(seed), title: "" });
 }
 
-function startEdit(state: ClipsState, clip: server.VideoClip) {
+function startEdit(state: ClipsState, clip: server.VideoClip, durationMs: number) {
+  const bounds = (clip.unplayable && seedClip(clip.startMs, durationMs)) || clip;
   openEditor(state, {
     id: clip.id,
     revision: clip.revision,
-    startMs: clip.startMs,
-    endMs: clip.endMs,
-    posterMs: clip.posterMs,
+    startMs: bounds.startMs,
+    endMs: bounds.endMs,
+    posterMs: keepPosterInside(bounds, clip.posterMs),
     title: clip.title,
   });
 }
@@ -488,7 +489,8 @@ export const VideoClips = ({
             <li key={clip.id}>
               <button
                 className="video-clip-item"
-                aria-pressed={clip.id === state.selectedId}
+                aria-pressed={clip.id === state.selectedId && !clip.unplayable}
+                disabled={clip.unplayable}
                 ref={clip.id === state.selectedId ? focusOnce(state, "selected") : undefined}
                 onClick={() => select(state, clip.id)}
               >
@@ -500,7 +502,9 @@ export const VideoClips = ({
                   )}
                 </span>
                 <span className="video-clip-label">{clipLabel(clip)}</span>
-                <span className="video-clip-length">{formatDuration(clipLengthMs(clip))}</span>
+                <span className="video-clip-length">
+                  {clip.unplayable ? "Unplayable" : formatDuration(clipLengthMs(clip))}
+                </span>
               </button>
               <button
                 type="button"
@@ -519,7 +523,7 @@ export const VideoClips = ({
                       type="button"
                       className="link-button"
                       aria-label="Edit clip"
-                      onClick={() => startEdit(state, clip)}
+                      onClick={() => startEdit(state, clip, photo.durationMs)}
                     >
                       <Icon symbol={Pencil} size={14} /> Edit
                     </button>

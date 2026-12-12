@@ -145,6 +145,19 @@ test("two overlapping clips are saved from a video, and one plays only its stret
     await expect(page.locator(".photo-card")).toHaveCount(1);
     await expect(page.locator(".photo-card .clip-count-badge")).toHaveText("1 clip");
   });
+
+  await test.step("deleting the video warns that its clip goes with it", async () => {
+    await page.locator(".photo-card").first().click();
+    await expect(clips.locator(".video-clip-item")).toHaveText([/The setup\s*0:03/]);
+    let message = "";
+    page.once("dialog", dialog => {
+      message = dialog.message();
+      return dialog.dismiss();
+    });
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect.poll(() => message).toContain("Its 1 clip will be deleted too.");
+    await expect(clips.locator(".video-clip-item")).toHaveCount(1);
+  });
 });
 
 test("a copied clip link opens the video with that clip ready, and plays only its stretch", async ({

@@ -2938,6 +2938,7 @@ export interface VideoClip {
     revision: number
     createdByName: string
     thumbUrl: string
+    unplayable: boolean
 }
 
 export interface ImportSection {
