@@ -8,7 +8,7 @@ name: CI + Deploy
 # passes. A failed post-merge run never holds up later PRs.
 on:
   pull_request:
-    branches: [main, release]
+    branches: [main, release, 'clips/**']
   push:
     branches: [main, release]
 

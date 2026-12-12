@@ -455,6 +455,7 @@ const StoryTab = ({
         people: [],
         similar: [],
         match: null,
+        clipCount: 0,
       })),
       growth: data.person.growthData ?? [],
       milestones: data.person.milestones ?? [],

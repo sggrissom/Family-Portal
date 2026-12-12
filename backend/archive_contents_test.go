@@ -74,6 +74,13 @@ var archiveReaders = map[string]func(tx *vbolt.Tx, familyId int) []any{
 		}
 		return out
 	},
+	"video_clips": func(tx *vbolt.Tx, familyId int) []any {
+		var out []any
+		for _, img := range GetFamilyImages(tx, familyId) {
+			out = append(out, asRows(GetVideoClips(tx, img.Id))...)
+		}
+		return out
+	},
 	"growth_data":    func(tx *vbolt.Tx, f int) []any { return familyRows(tx, GrowthDataBkt, GrowthDataByFamilyIndex, f) },
 	"tags":           func(tx *vbolt.Tx, f int) []any { return familyRows(tx, TagBkt, TagByFamilyIndex, f) },
 	"milestones":     func(tx *vbolt.Tx, f int) []any { return familyRows(tx, MilestoneBkt, MilestoneByFamilyIndex, f) },
@@ -109,7 +116,7 @@ var archiveReaders = map[string]func(tx *vbolt.Tx, familyId int) []any{
 var archiveRefs = map[string]string{
 	"PersonId": "people", "PersonIds": "people", "FromId": "people", "ToId": "people",
 	"AnchorPersonId": "people", "RejectedPersonIds": "people",
-	"PhotoId": "images", "PhotoIds": "images", "ImageId": "images",
+	"PhotoId": "images", "PhotoIds": "images", "ImageId": "images", "SourceImageId": "images",
 	"ProfilePhotoId": "images", "CoverPhotoId": "images",
 	"TagId": "tags", "TagIds": "tags",
 	"MilestoneId": "milestones",

@@ -63,6 +63,7 @@ var archiveBuckets = map[string]archiveBucket{
 	"interview_questions":      archived(),
 	"interview_question_lists": archived(),
 	"books":                    archived(),
+	"video_clips":              archived(),
 
 	"milestone_embeddings": derived("text embeddings, recomputed from moments"),
 	"photo_embeddings":     derived("image embeddings, recomputed from photos"),
@@ -142,6 +143,7 @@ type archiveRecords struct {
 	Photos     []ExportPhoto     `json:"photos,omitempty"`
 	Places     []ExportPlace     `json:"places,omitempty"`
 	Videos     []ExportVideo     `json:"videos,omitempty"`
+	Clips      []ExportClip      `json:"clips,omitempty"`
 	Family     *ExportFamily     `json:"family,omitempty"`
 	Activities []ExportActivity  `json:"activities,omitempty"`
 	Books      []ExportBook      `json:"books,omitempty"`
