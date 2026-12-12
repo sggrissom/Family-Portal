@@ -19,6 +19,7 @@ type Activity struct {
 const (
 	ActivityKindDance   = "dance"
 	ActivityKindSport   = "sport"
+	ActivityKindTheater = "theater"
 	ActivityKindGeneric = "generic"
 )
 
@@ -61,6 +62,7 @@ type Entry struct {
 }
 
 type EntryMember struct {
+	Role      string    `json:"role"`
 	Id        int       `json:"id"`
 	EntryId   int       `json:"entryId"`
 	PersonId  int       `json:"personId"`
@@ -245,12 +247,15 @@ func PackEntry(self *Entry, buf *vpack.Buffer) {
 }
 
 func PackEntryMember(self *EntryMember, buf *vpack.Buffer) {
-	vpack.Version(1, buf)
+	version := vpack.Version(2, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.EntryId, buf)
 	vpack.Int(&self.PersonId, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Time(&self.CreatedAt, buf)
+	if version >= 2 {
+		vpack.String(&self.Role, buf)
+	}
 }
 
 func PackAppearance(self *Appearance, buf *vpack.Buffer) {

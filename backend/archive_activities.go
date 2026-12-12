@@ -29,16 +29,17 @@ type ExportSeason struct {
 }
 
 type ExportEntry struct {
-	Id          int       `json:"id"`
-	Name        string    `json:"name"`
-	Format      string    `json:"format,omitempty"`
-	Style       string    `json:"style,omitempty"`
-	Division    string    `json:"division,omitempty"`
-	Level       string    `json:"level,omitempty"`
-	Notes       string    `json:"notes,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
-	PersonIds   []int     `json:"personIds,omitempty"`
-	PersonNames []string  `json:"personNames,omitempty"`
+	Roles       map[int]string `json:"roles,omitempty"`
+	Id          int            `json:"id"`
+	Name        string         `json:"name"`
+	Format      string         `json:"format,omitempty"`
+	Style       string         `json:"style,omitempty"`
+	Division    string         `json:"division,omitempty"`
+	Level       string         `json:"level,omitempty"`
+	Notes       string         `json:"notes,omitempty"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	PersonIds   []int          `json:"personIds,omitempty"`
+	PersonNames []string       `json:"personNames,omitempty"`
 	// MembersAddedAt is when each person, by PersonIds id, joined the roster.
 	MembersAddedAt map[int]time.Time `json:"membersAddedAt,omitempty"`
 }
@@ -118,7 +119,11 @@ func exportSeasons(tx *vbolt.Tx, activityId int, personNames map[int]string) []E
 			members := GetEntryMembers(tx, entry.Id)
 			personIds := make([]int, 0, len(members))
 			addedAt := map[int]time.Time{}
+			roles := make(map[int]string)
 			for _, member := range members {
+				if member.Role != "" {
+					roles[member.PersonId] = member.Role
+				}
 				personIds = append(personIds, member.PersonId)
 				addedAt[member.PersonId] = member.CreatedAt
 			}
@@ -134,6 +139,7 @@ func exportSeasons(tx *vbolt.Tx, activityId int, personNames map[int]string) []E
 				PersonIds:      personIds,
 				PersonNames:    namesFor(personIds, personNames),
 				MembersAddedAt: addedAt,
+				Roles:          roles,
 			})
 		}
 
@@ -470,6 +476,7 @@ func importRoster(
 			Id:        vbolt.NextIntId(tx, EntryMemberBkt),
 			EntryId:   entry.Id,
 			PersonId:  newPersonId,
+			Role:      trimField(source.Roles[oldPersonId], maxNameLength),
 			FamilyId:  entry.FamilyId,
 			CreatedAt: archiveCreatedAt(source.MembersAddedAt[oldPersonId]),
 		}

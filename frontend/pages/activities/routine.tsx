@@ -30,6 +30,7 @@ const emptyHistory: server.GetEntryHistoryResponse = {
       createdAt: "",
     },
     personIds: [],
+    roles: {},
   },
   season: { id: 0, name: "", kind: "", startDate: "", endDate: "" },
   appearances: [],
@@ -83,6 +84,8 @@ export function view(route: string, prefix: string, data: RoutinePageData): prea
               {roster.map(person => (
                 <a key={person.id} href={`/profile/${person.id}`}>
                   {person.name}
+                  {data.history.entry.roles?.[person.id] &&
+                    ` · ${data.history.entry.roles[person.id]}`}
                 </a>
               ))}
             </p>

@@ -123,6 +123,8 @@ func normalizeActivityKind(kind string) string {
 		return ActivityKindDance
 	case ActivityKindSport:
 		return ActivityKindSport
+	case ActivityKindTheater:
+		return ActivityKindTheater
 	default:
 		return ActivityKindGeneric
 	}
@@ -546,34 +548,46 @@ func DeleteEvent(ctx *vbeam.Context, req EventIdRequest) (resp DeleteResponse, e
 	return
 }
 
+type ProductionRunInput struct {
+	StartDate *string `json:"startDate,omitempty"`
+	EndDate   *string `json:"endDate,omitempty"`
+	Location  string  `json:"location"`
+}
+
 type CreateEntryRequest struct {
-	SeasonId  int    `json:"seasonId"`
-	Name      string `json:"name"`
-	Format    string `json:"format"`
-	Style     string `json:"style"`
-	Division  string `json:"division"`
-	Level     string `json:"level"`
-	Notes     string `json:"notes"`
-	PersonIds []int  `json:"personIds,omitempty"`
+	ProductionRun *ProductionRunInput `json:"productionRun,omitempty"`
+	Roles         map[int]string      `json:"roles,omitempty"`
+	SeasonId      int                 `json:"seasonId"`
+	Name          string              `json:"name"`
+	Format        string              `json:"format"`
+	Style         string              `json:"style"`
+	Division      string              `json:"division"`
+	Level         string              `json:"level"`
+	Notes         string              `json:"notes"`
+	PersonIds     []int               `json:"personIds,omitempty"`
 }
 
 type EntryView struct {
-	Entry     Entry `json:"entry"`
-	PersonIds []int `json:"personIds"`
+	Roles     map[int]string `json:"roles,omitempty"`
+	Entry     Entry          `json:"entry"`
+	PersonIds []int          `json:"personIds"`
 }
 
 type EntryResponse struct {
+	Event *Event    `json:"event,omitempty"`
 	Entry EntryView `json:"entry"`
 }
 
 type UpdateEntryRequest struct {
-	Id       int    `json:"id"`
-	Name     string `json:"name"`
-	Format   string `json:"format"`
-	Style    string `json:"style"`
-	Division string `json:"division"`
-	Level    string `json:"level"`
-	Notes    string `json:"notes"`
+	PersonIds []int          `json:"personIds,omitempty"`
+	Roles     map[int]string `json:"roles,omitempty"`
+	Id        int            `json:"id"`
+	Name      string         `json:"name"`
+	Format    string         `json:"format"`
+	Style     string         `json:"style"`
+	Division  string         `json:"division"`
+	Level     string         `json:"level"`
+	Notes     string         `json:"notes"`
 }
 
 type EntryIdRequest struct {
@@ -581,8 +595,9 @@ type EntryIdRequest struct {
 }
 
 type SetEntryRosterRequest struct {
-	EntryId   int   `json:"entryId"`
-	PersonIds []int `json:"personIds"`
+	Roles     map[int]string `json:"roles,omitempty"`
+	EntryId   int            `json:"entryId"`
+	PersonIds []int          `json:"personIds"`
 }
 
 func getEntryForUser(tx *vbolt.Tx, id int, user User, need AccessLevel) (Entry, error) {
@@ -597,7 +612,15 @@ func getEntryForUser(tx *vbolt.Tx, id int, user User, need AccessLevel) (Entry, 
 }
 
 func entryView(tx *vbolt.Tx, entry Entry) EntryView {
-	return EntryView{Entry: entry, PersonIds: GetEntryPersonIds(tx, entry.Id)}
+	members := GetEntryMembers(tx, entry.Id)
+	view := EntryView{Entry: entry, PersonIds: make([]int, 0, len(members)), Roles: make(map[int]string)}
+	for _, member := range members {
+		view.PersonIds = append(view.PersonIds, member.PersonId)
+		if member.Role != "" {
+			view.Roles[member.PersonId] = member.Role
+		}
+	}
+	return view
 }
 
 func applyEntryFields(entry *Entry, name string, format string, style string, division string, level string, notes string) {
@@ -609,7 +632,7 @@ func applyEntryFields(entry *Entry, name string, format string, style string, di
 	entry.Notes = trimField(notes, maxNotesLength)
 }
 
-func setEntryRosterTx(tx *vbolt.Tx, entry Entry, personIds []int) error {
+func setEntryRosterTx(tx *vbolt.Tx, entry Entry, personIds []int, roles map[int]string) error {
 	desired := make(map[int]struct{}, len(personIds))
 	ordered := make([]int, 0, len(personIds))
 	for _, personId := range personIds {
@@ -641,6 +664,13 @@ func setEntryRosterTx(tx *vbolt.Tx, entry Entry, personIds []int) error {
 			continue
 		}
 		existing[member.PersonId] = struct{}{}
+		if role, present := roles[member.PersonId]; present {
+			role = trimField(role, maxNameLength)
+			if role != member.Role {
+				member.Role = role
+				writeEntryMemberTx(tx, &member)
+			}
+		}
 	}
 
 	now := time.Now()
@@ -652,6 +682,7 @@ func setEntryRosterTx(tx *vbolt.Tx, entry Entry, personIds []int) error {
 			Id:        vbolt.NextIntId(tx, EntryMemberBkt),
 			EntryId:   entry.Id,
 			PersonId:  personId,
+			Role:      trimField(roles[personId], maxNameLength),
 			FamilyId:  entry.FamilyId,
 			CreatedAt: now,
 		}
@@ -678,6 +709,14 @@ func CreateEntry(ctx *vbeam.Context, req CreateEntryRequest) (resp EntryResponse
 		return
 	}
 
+	var run Event
+	if req.ProductionRun != nil {
+		run.StartDate, run.EndDate, err = parseActivityDateRange(req.ProductionRun.StartDate, req.ProductionRun.EndDate)
+		if err != nil {
+			return
+		}
+		run.Location = trimField(req.ProductionRun.Location, maxNameLength)
+	}
 	vbeam.UseWriteTx(ctx)
 	entry := Entry{
 		Id:        vbolt.NextIntId(ctx.Tx, EntryBkt),
@@ -689,9 +728,24 @@ func CreateEntry(ctx *vbeam.Context, req CreateEntryRequest) (resp EntryResponse
 	writeEntryTx(ctx.Tx, &entry)
 
 	if req.PersonIds != nil {
-		if err = setEntryRosterTx(ctx.Tx, entry, req.PersonIds); err != nil {
+		if err = setEntryRosterTx(ctx.Tx, entry, req.PersonIds, req.Roles); err != nil {
 			return
 		}
+	}
+	if req.ProductionRun != nil {
+		run.Id = vbolt.NextIntId(ctx.Tx, EventBkt)
+		run.FamilyId = season.FamilyId
+		run.SeasonId = season.Id
+		run.Name = entry.Name
+		run.Noncompetitive = true
+		run.CreatedAt = entry.CreatedAt
+		writeEventTx(ctx.Tx, &run)
+		appearance := Appearance{
+			Id: vbolt.NextIntId(ctx.Tx, AppearanceBkt), EntryId: entry.Id,
+			EventId: run.Id, FamilyId: season.FamilyId, CreatedAt: entry.CreatedAt,
+		}
+		writeAppearanceTx(ctx.Tx, &appearance)
+		resp.Event = &run
 	}
 	resp.Entry = entryView(ctx.Tx, entry)
 	// Build the response before committing: TxCommit closes the tx, and reading a
@@ -721,6 +775,11 @@ func UpdateEntry(ctx *vbeam.Context, req UpdateEntryRequest) (resp EntryResponse
 	vbeam.UseWriteTx(ctx)
 	applyEntryFields(&entry, name, req.Format, req.Style, req.Division, req.Level, req.Notes)
 	writeEntryTx(ctx.Tx, &entry)
+	if req.PersonIds != nil {
+		if err = setEntryRosterTx(ctx.Tx, entry, req.PersonIds, req.Roles); err != nil {
+			return
+		}
+	}
 	resp.Entry = entryView(ctx.Tx, entry)
 	vbolt.TxCommit(ctx.Tx)
 	return
@@ -739,7 +798,7 @@ func SetEntryRoster(ctx *vbeam.Context, req SetEntryRosterRequest) (resp EntryRe
 	}
 
 	vbeam.UseWriteTx(ctx)
-	if err = setEntryRosterTx(ctx.Tx, entry, req.PersonIds); err != nil {
+	if err = setEntryRosterTx(ctx.Tx, entry, req.PersonIds, req.Roles); err != nil {
 		return
 	}
 	resp.Entry = entryView(ctx.Tx, entry)
