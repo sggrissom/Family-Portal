@@ -44,16 +44,17 @@ type ExportEntry struct {
 }
 
 type ExportEvent struct {
-	Id          int                `json:"id"`
-	Name        string             `json:"name"`
-	Host        string             `json:"host,omitempty"`
-	Location    string             `json:"location,omitempty"`
-	StartDate   time.Time          `json:"startDate"`
-	EndDate     time.Time          `json:"endDate"`
-	Notes       string             `json:"notes,omitempty"`
-	CreatedAt   time.Time          `json:"createdAt"`
-	PhotoIds    []int              `json:"photoIds,omitempty"`
-	Appearances []ExportAppearance `json:"appearances,omitempty"`
+	Noncompetitive bool               `json:"noncompetitive,omitempty"`
+	Id             int                `json:"id"`
+	Name           string             `json:"name"`
+	Host           string             `json:"host,omitempty"`
+	Location       string             `json:"location,omitempty"`
+	StartDate      time.Time          `json:"startDate"`
+	EndDate        time.Time          `json:"endDate"`
+	Notes          string             `json:"notes,omitempty"`
+	CreatedAt      time.Time          `json:"createdAt"`
+	PhotoIds       []int              `json:"photoIds,omitempty"`
+	Appearances    []ExportAppearance `json:"appearances,omitempty"`
 	// PhotosAddedAt is when each photo, by PhotoIds id, was attached.
 	PhotosAddedAt map[int]time.Time `json:"photosAddedAt,omitempty"`
 }
@@ -161,17 +162,18 @@ func exportEvents(
 	for _, event := range events {
 		photoIds, addedAt := eventPhotoLinks(GetEventPhotoJoins(tx, event.Id))
 		exported = append(exported, ExportEvent{
-			Id:            event.Id,
-			Name:          event.Name,
-			Host:          event.Host,
-			Location:      event.Location,
-			StartDate:     event.StartDate,
-			EndDate:       event.EndDate,
-			Notes:         event.Notes,
-			CreatedAt:     event.CreatedAt,
-			PhotoIds:      photoIds,
-			PhotosAddedAt: addedAt,
-			Appearances:   exportAppearances(tx, event.Id, entryNames, personNames),
+			Noncompetitive: event.Noncompetitive,
+			Id:             event.Id,
+			Name:           event.Name,
+			Host:           event.Host,
+			Location:       event.Location,
+			StartDate:      event.StartDate,
+			EndDate:        event.EndDate,
+			Notes:          event.Notes,
+			CreatedAt:      event.CreatedAt,
+			PhotoIds:       photoIds,
+			PhotosAddedAt:  addedAt,
+			Appearances:    exportAppearances(tx, event.Id, entryNames, personNames),
 		})
 	}
 	return exported
@@ -581,16 +583,17 @@ func findOrCreateEvent(tx *vbolt.Tx, args importEventArgs, name string) (Event, 
 		}
 	}
 	event := Event{
-		Id:        vbolt.NextIntId(tx, EventBkt),
-		SeasonId:  args.seasonId,
-		FamilyId:  args.familyId,
-		Name:      name,
-		Host:      trimField(args.event.Host, maxLabelLength),
-		Location:  trimField(args.event.Location, maxLabelLength),
-		StartDate: args.event.StartDate,
-		EndDate:   args.event.EndDate,
-		Notes:     trimField(args.event.Notes, maxNotesLength),
-		CreatedAt: archiveCreatedAt(args.event.CreatedAt),
+		Noncompetitive: args.event.Noncompetitive,
+		Id:             vbolt.NextIntId(tx, EventBkt),
+		SeasonId:       args.seasonId,
+		FamilyId:       args.familyId,
+		Name:           name,
+		Host:           trimField(args.event.Host, maxLabelLength),
+		Location:       trimField(args.event.Location, maxLabelLength),
+		StartDate:      args.event.StartDate,
+		EndDate:        args.event.EndDate,
+		Notes:          trimField(args.event.Notes, maxNotesLength),
+		CreatedAt:      archiveCreatedAt(args.event.CreatedAt),
 	}
 	writeEventTx(tx, &event)
 	return event, false

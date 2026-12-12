@@ -34,16 +34,17 @@ type Season struct {
 }
 
 type Event struct {
-	Id        int       `json:"id"`
-	SeasonId  int       `json:"seasonId"`
-	FamilyId  int       `json:"familyId"`
-	Name      string    `json:"name"`
-	Host      string    `json:"host"`
-	Location  string    `json:"location"`
-	StartDate time.Time `json:"startDate"`
-	EndDate   time.Time `json:"endDate"`
-	Notes     string    `json:"notes"`
-	CreatedAt time.Time `json:"createdAt"`
+	Noncompetitive bool      `json:"noncompetitive"`
+	Id             int       `json:"id"`
+	SeasonId       int       `json:"seasonId"`
+	FamilyId       int       `json:"familyId"`
+	Name           string    `json:"name"`
+	Host           string    `json:"host"`
+	Location       string    `json:"location"`
+	StartDate      time.Time `json:"startDate"`
+	EndDate        time.Time `json:"endDate"`
+	Notes          string    `json:"notes"`
+	CreatedAt      time.Time `json:"createdAt"`
 }
 
 type Entry struct {
@@ -213,7 +214,7 @@ func PackSeason(self *Season, buf *vpack.Buffer) {
 }
 
 func PackEvent(self *Event, buf *vpack.Buffer) {
-	vpack.Version(1, buf)
+	version := vpack.Version(2, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.SeasonId, buf)
 	vpack.Int(&self.FamilyId, buf)
@@ -224,6 +225,9 @@ func PackEvent(self *Event, buf *vpack.Buffer) {
 	vpack.Time(&self.EndDate, buf)
 	vpack.String(&self.Notes, buf)
 	vpack.Time(&self.CreatedAt, buf)
+	if version >= 2 {
+		vpack.Bool(&self.Noncompetitive, buf)
+	}
 }
 
 func PackEntry(self *Entry, buf *vpack.Buffer) {

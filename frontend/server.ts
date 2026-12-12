@@ -804,6 +804,7 @@ export interface SeasonIdRequest {
 }
 
 export interface CreateEventRequest {
+    noncompetitive: boolean | null
     seasonId: number
     name: string
     host: string
@@ -818,6 +819,7 @@ export interface EventResponse {
 }
 
 export interface UpdateEventRequest {
+    noncompetitive: boolean | null
     id: number
     name: string
     host: string
@@ -2426,6 +2428,7 @@ export interface Season {
 }
 
 export interface Event {
+    noncompetitive: boolean
     id: number
     seasonId: number
     familyId: number
@@ -2521,6 +2524,7 @@ export interface RecapLinkView {
 }
 
 export interface PublishedRecap {
+    noncompetitive: boolean
     eventName: string
     seasonName: string
     startDay: string
@@ -3262,6 +3266,7 @@ export interface Result {
 }
 
 export interface EventSummary {
+    noncompetitive: boolean
     id: number
     name: string
     host: string

@@ -58,7 +58,8 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 		EndDay:          event.EndDate,
 		Location:        event.Location,
 		Host:            event.Host,
-		IsSnapshot:      in.IsSnapshot,
+		Noncompetitive:  event.Noncompetitive,
+		IsSnapshot:      in.IsSnapshot && !event.Noncompetitive,
 		SortByPlacement: in.SortByPlacement,
 	}
 	switch in.GroupBy {

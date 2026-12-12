@@ -76,6 +76,7 @@ export interface RecapMediaChoice {
 }
 
 export interface RecapPerformance {
+  noncompetitive?: boolean;
   id: number;
   when: string | null;
   matchup: string | null;
@@ -142,6 +143,7 @@ export function looksUnfinished(
   appearances: server.AppearanceDetail[],
   today: string
 ): boolean {
+  if (event.noncompetitive) return false;
   const status = eventStatus(
     toDateInputValue(event.startDate),
     toDateInputValue(event.endDate),
@@ -209,6 +211,7 @@ export function buildCompetitionShare(
           const parts = matchupParts(detail.appearance);
           return {
             id: detail.appearance.id,
+            noncompetitive: event.noncompetitive,
             when: showPerformanceDate(detail, event)
               ? formatDate(detail.appearance.occurredAt)
               : null,
@@ -273,7 +276,7 @@ export function competitionShareText(share: CompetitionShare): string {
       const heading = [performance.when, performance.matchup].filter(Boolean).join(" · ");
       const indent = heading ? "  " : "";
       if (heading) lines.push(`• ${heading}`);
-      if (performance.results.length === 0 && !performance.matchup) {
+      if (!performance.noncompetitive && performance.results.length === 0 && !performance.matchup) {
         lines.push(`${indent}• No results recorded`);
       }
       for (const result of performance.results) {

@@ -115,6 +115,7 @@ type SeasonState = {
 };
 
 type EventForm = {
+  noncompetitive: boolean;
   name: string;
   host: string;
   location: string;
@@ -124,6 +125,7 @@ type EventForm = {
 };
 
 const blankEventForm = (): EventForm => ({
+  noncompetitive: false,
   name: "",
   host: "",
   location: "",
@@ -411,7 +413,8 @@ const ResultsGrid = ({
                   view.appearance.eventId === event.id &&
                   view.appearance.entryId === entryView.entry.id
               );
-              const text = cellHeadline(views);
+              const text =
+                event.noncompetitive && views.length > 0 ? "Performed" : cellHeadline(views);
               return (
                 <td key={event.id} className={text ? "results-grid-hit" : ""}>
                   {text ? (
@@ -442,7 +445,9 @@ const EventRow = ({
   editable: boolean;
   today: string;
 }) => {
-  const where = [event.location, event.host].filter(part => part).join(" · ");
+  const where = [event.noncompetitive ? "Performance" : "", event.location, event.host]
+    .filter(part => part)
+    .join(" · ");
   const count = state.appearanceCounts[event.id] ?? 0;
   const status = statusOf(event, today);
   const needsResults = status !== "upcoming" && count === 0 && state.entries.length > 0;
@@ -460,10 +465,12 @@ const EventRow = ({
         ) : needsResults ? (
           editable ? (
             <a className="btn btn-primary btn-small" href={`/competition/${event.id}`}>
-              Add results
+              {event.noncompetitive ? "Add performance" : "Add results"}
             </a>
           ) : (
-            <span className="schedule-tag schedule-tag-missing">No results yet</span>
+            <span className="schedule-tag schedule-tag-missing">
+              {event.noncompetitive ? "No performances yet" : "No results yet"}
+            </span>
           )
         ) : (
           <span className="event-count">
@@ -526,6 +533,23 @@ const EventFormFields = ({
         }}
         disabled={state.saving}
       />
+    </div>
+    <div className="form-group">
+      <label htmlFor="eventType">Event type</label>
+      <select
+        id="eventType"
+        value={state.form.noncompetitive ? "performance" : "results"}
+        disabled={state.saving}
+        onChange={e => {
+          state.form.noncompetitive = e.currentTarget.value === "performance";
+          vlens.scheduleRedraw();
+        }}
+      >
+        <option value="results">
+          {labels.event === "Competition" ? "Competition" : "Event with results"}
+        </option>
+        <option value="performance">Noncompetitive performance</option>
+      </select>
     </div>
     <div className="form-row">
       <div className="form-group flex-1">
@@ -852,6 +876,7 @@ function onStartEditEvent(state: SeasonState, event: server.Event) {
   state.editingEventId = event.id;
   state.form = {
     name: event.name,
+    noncompetitive: event.noncompetitive,
     host: event.host,
     location: event.location,
     startDate: toDateInputValue(event.startDate),
@@ -885,6 +910,7 @@ async function onCreateEvent(state: SeasonState) {
     seasonId: state.seasonId,
     name,
     host: state.form.host.trim(),
+    noncompetitive: state.form.noncompetitive,
     location: state.form.location.trim(),
     startDate: dateOrNull(state.form.startDate),
     endDate: dateOrNull(state.form.endDate),
@@ -912,6 +938,7 @@ async function onSaveEvent(state: SeasonState, eventId: number) {
     id: eventId,
     name,
     host: state.form.host.trim(),
+    noncompetitive: state.form.noncompetitive,
     location: state.form.location.trim(),
     startDate: dateOrNull(state.form.startDate),
     endDate: dateOrNull(state.form.endDate),

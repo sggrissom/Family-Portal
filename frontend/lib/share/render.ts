@@ -99,7 +99,7 @@ function performanceLines(performance: RecapPerformance): CardLine[] {
   const lines: CardLine[] = [];
   const heading = [performance.when, performance.matchup].filter(Boolean).join(" · ");
   if (heading) lines.push({ text: heading, size: 15, weight: 600, gapBefore: 6 });
-  if (performance.results.length === 0 && !performance.matchup) {
+  if (!performance.noncompetitive && performance.results.length === 0 && !performance.matchup) {
     lines.push({ text: "No results recorded", size: 13, color: muted, gapBefore: 4 });
   }
   for (const result of performance.results) {

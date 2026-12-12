@@ -197,6 +197,7 @@ const Recap = ({
       key={i}
       id={routineAnchor(i)}
       routine={recap.routines[i]}
+      noncompetitive={recap.noncompetitive}
       day={day}
       datesEach={datesEach}
       token={token}
@@ -311,6 +312,7 @@ export const routineAnchor = (index: number) => `routine-${index + 1}`;
 const Routine = ({
   id,
   routine,
+  noncompetitive,
   day,
   datesEach,
   token,
@@ -318,6 +320,7 @@ const Routine = ({
 }: {
   id: string;
   routine: server.PublishedRoutine;
+  noncompetitive?: boolean;
   day: string;
   datesEach: boolean;
   token: string;
@@ -348,6 +351,7 @@ const Routine = ({
         <Performance
           key={j}
           performance={performance}
+          noncompetitive={noncompetitive}
           when={when(performance)}
           token={token}
           viewer={viewer}
@@ -427,11 +431,13 @@ const EventMedia = ({
 
 const Performance = ({
   performance,
+  noncompetitive,
   when,
   token,
   viewer,
 }: {
   performance: server.PublishedPerformance;
+  noncompetitive?: boolean;
   when: string;
   token: string;
   viewer: Viewer;
@@ -445,7 +451,7 @@ const Performance = ({
   return (
     <div className="recap-performance">
       {heading && <h3>{heading}</h3>}
-      {results.length === 0 && !matchup && (
+      {!noncompetitive && results.length === 0 && !matchup && (
         <p className="recap-no-results">{copy.share.recapPage.noResults}</p>
       )}
       {place && <LargePlacement result={place} />}

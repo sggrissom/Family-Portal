@@ -67,8 +67,12 @@ export function labelsForKind(kind: string): ActivityLabels {
   }
 }
 
-export function labelsFor(activity: server.Activity | null | undefined): ActivityLabels {
-  return labelsForKind(activity?.kind ?? ActivityKindGeneric);
+export function labelsFor(
+  activity: server.Activity | null | undefined,
+  noncompetitive = false
+): ActivityLabels {
+  const labels = labelsForKind(activity?.kind ?? ActivityKindGeneric);
+  return noncompetitive ? { ...labels, event: "Performance", eventPlural: "Performances" } : labels;
 }
 
 export function activityKindName(kind: string): string {
