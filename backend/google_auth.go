@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sync"
 	"time"
 
 	"go.hasen.dev/vbolt"
@@ -21,7 +23,66 @@ var googleIOSClientID string
 var googleTokenInfoClient = &http.Client{Timeout: 10 * time.Second}
 
 var oauthConf *oauth2.Config
-var oauthStateString string
+
+const (
+	googleOAuthCookieName  = "__Host-googleOAuth"
+	googleOAuthLifetime    = 10 * time.Minute
+	maxGoogleOAuthAttempts = 4096
+)
+
+type googleOAuthAttempt struct {
+	verifier   string
+	inviteCode string
+	expiresAt  time.Time
+}
+
+var googleOAuthAttempts = struct {
+	sync.Mutex
+	pending map[string]googleOAuthAttempt
+}{pending: make(map[string]googleOAuthAttempt)}
+
+func storeGoogleOAuthAttempt(state string, attempt googleOAuthAttempt, now time.Time) bool {
+	googleOAuthAttempts.Lock()
+	defer googleOAuthAttempts.Unlock()
+	for key, pending := range googleOAuthAttempts.pending {
+		if !pending.expiresAt.After(now) {
+			delete(googleOAuthAttempts.pending, key)
+		}
+	}
+	if len(googleOAuthAttempts.pending) >= maxGoogleOAuthAttempts {
+		return false
+	}
+	googleOAuthAttempts.pending[state] = attempt
+	return true
+}
+
+func consumeGoogleOAuthAttempt(r *http.Request) (googleOAuthAttempt, bool) {
+	cookie, err := r.Cookie(googleOAuthCookieName)
+	state := r.URL.Query().Get("state")
+	if err != nil || state == "" {
+		return googleOAuthAttempt{}, false
+	}
+	googleOAuthAttempts.Lock()
+	defer googleOAuthAttempts.Unlock()
+	attempt, found := googleOAuthAttempts.pending[state]
+	if !found || !attempt.expiresAt.After(time.Now()) || subtle.ConstantTimeCompare([]byte(attempt.verifier), []byte(cookie.Value)) != 1 {
+		return googleOAuthAttempt{}, false
+	}
+	delete(googleOAuthAttempts.pending, state)
+	return attempt, true
+}
+
+func setGoogleOAuthCookie(w http.ResponseWriter, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     googleOAuthCookieName,
+		Value:    value,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   maxAge,
+	})
+}
 
 type UserInfo struct {
 	Email         string `json:"email"`
@@ -83,12 +144,6 @@ func SetupGoogleOAuth() error {
 		Endpoint: google.Endpoint,
 	}
 
-	token, err := generateToken(20)
-	if err != nil {
-		return fmt.Errorf("error generating OAuth state token: %v", err)
-	}
-	oauthStateString = token
-
 	return nil
 }
 
@@ -98,8 +153,24 @@ func googleLoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rememberOAuthInvite(w, r)
-	url := oauthConf.AuthCodeURL(oauthStateString, oauth2.AccessTypeOffline)
+	state, err := generateToken(32)
+	if err != nil {
+		http.Error(w, "Could not start Google sign-in", http.StatusInternalServerError)
+		return
+	}
+	verifier := oauth2.GenerateVerifier()
+	now := time.Now()
+	attempt := googleOAuthAttempt{
+		verifier:   verifier,
+		inviteCode: oauthInviteCodeFromRequest(r),
+		expiresAt:  now.Add(googleOAuthLifetime),
+	}
+	if !storeGoogleOAuthAttempt(state, attempt, now) {
+		http.Error(w, "Could not start Google sign-in. Please try again shortly.", http.StatusServiceUnavailable)
+		return
+	}
+	setGoogleOAuthCookie(w, verifier, int(googleOAuthLifetime.Seconds()))
+	url := oauthConf.AuthCodeURL(state, oauth2.AccessTypeOffline, oauth2.S256ChallengeOption(verifier))
 	http.Redirect(w, r, url, http.StatusTemporaryRedirect)
 }
 
@@ -109,22 +180,38 @@ func googleCallbackHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if r.FormValue("state") != oauthStateString {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	attempt, ok := consumeGoogleOAuthAttempt(r)
+	if !ok {
 		http.Error(w, "Invalid OAuth state", http.StatusBadRequest)
 		return
 	}
+	setGoogleOAuthCookie(w, "", -1)
 
-	inviteCode := takeOAuthInvite(w, r)
-
-	code := r.FormValue("code")
-	token, err := oauthConf.Exchange(context.Background(), code)
+	code := r.URL.Query().Get("code")
+	if code == "" {
+		http.Error(w, "Google sign-in was not completed. Please try again.", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	token, err := oauthConf.Exchange(ctx, code, oauth2.VerifierOption(attempt.verifier))
 	if err != nil {
-		http.Error(w, fmt.Sprintf("Code exchange failed: %s", err.Error()), http.StatusInternalServerError)
+		http.Error(w, "Google sign-in code exchange failed", http.StatusBadGateway)
 		return
 	}
 
-	client := oauthConf.Client(context.Background(), token)
-	resp, err := client.Get("https://www.googleapis.com/oauth2/v2/userinfo")
+	client := oauthConf.Client(ctx, token)
+	profileRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://www.googleapis.com/oauth2/v2/userinfo", nil)
+	if err != nil {
+		http.Error(w, "Could not prepare Google profile request", http.StatusInternalServerError)
+		return
+	}
+	resp, err := client.Do(profileRequest)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("Failed getting user info: %s", err.Error()), http.StatusInternalServerError)
 		return
@@ -147,7 +234,7 @@ func googleCallbackHandler(w http.ResponseWriter, r *http.Request) {
 			if userInfo.VerifiedEmail {
 				markEmailVerifiedTx(tx, userId)
 			}
-			joinFamilyByInviteTx(tx, GetUser(tx, userId), inviteCode)
+			joinFamilyByInviteTx(tx, GetUser(tx, userId), attempt.inviteCode)
 			vbolt.TxCommit(tx)
 		})
 		err = authenticateForUser(userId, w)
@@ -161,7 +248,7 @@ func googleCallbackHandler(w http.ResponseWriter, r *http.Request) {
 			Email:           userInfo.Email,
 			Password:        "",
 			ConfirmPassword: "",
-			FamilyCode:      inviteCode,
+			FamilyCode:      attempt.inviteCode,
 		}
 
 		var user User

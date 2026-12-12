@@ -7,20 +7,28 @@ import (
 	"go.hasen.dev/vbolt"
 )
 
-// An invite link sends a newcomer through Google or Apple, and the provider's
-// callback knows nothing of the link. The code rides along in this cookie.
+// Apple's callback does not receive the invite code, so it rides along in a
+// cookie. Google stores it with the pending sign-in on the server.
 const (
 	oauthInviteCookieName = "oauthInviteCode"
 	oauthInviteLifetime   = 10 * time.Minute
 	maxInviteCodeLength   = 64
 )
 
-// rememberOAuthInvite runs at the start of every browser sign-in. A sign-in
+func oauthInviteCodeFromRequest(r *http.Request) string {
+	code := r.URL.Query().Get("code")
+	if len(code) > maxInviteCodeLength {
+		return ""
+	}
+	return code
+}
+
+// rememberOAuthInvite runs at the start of Apple browser sign-in. A sign-in
 // without a code clears any code left over from an abandoned one, so it cannot
 // land a later, unrelated sign-in in someone else's family.
 func rememberOAuthInvite(w http.ResponseWriter, r *http.Request) {
-	code := r.URL.Query().Get("code")
-	if code == "" || len(code) > maxInviteCodeLength {
+	code := oauthInviteCodeFromRequest(r)
+	if code == "" {
 		clearOAuthInvite(w)
 		return
 	}

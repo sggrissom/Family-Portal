@@ -29,31 +29,33 @@ type ExportSeason struct {
 }
 
 type ExportEntry struct {
-	Id          int       `json:"id"`
-	Name        string    `json:"name"`
-	Format      string    `json:"format,omitempty"`
-	Style       string    `json:"style,omitempty"`
-	Division    string    `json:"division,omitempty"`
-	Level       string    `json:"level,omitempty"`
-	Notes       string    `json:"notes,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
-	PersonIds   []int     `json:"personIds,omitempty"`
-	PersonNames []string  `json:"personNames,omitempty"`
+	Roles       map[int]string `json:"roles,omitempty"`
+	Id          int            `json:"id"`
+	Name        string         `json:"name"`
+	Format      string         `json:"format,omitempty"`
+	Style       string         `json:"style,omitempty"`
+	Division    string         `json:"division,omitempty"`
+	Level       string         `json:"level,omitempty"`
+	Notes       string         `json:"notes,omitempty"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	PersonIds   []int          `json:"personIds,omitempty"`
+	PersonNames []string       `json:"personNames,omitempty"`
 	// MembersAddedAt is when each person, by PersonIds id, joined the roster.
 	MembersAddedAt map[int]time.Time `json:"membersAddedAt,omitempty"`
 }
 
 type ExportEvent struct {
-	Id          int                `json:"id"`
-	Name        string             `json:"name"`
-	Host        string             `json:"host,omitempty"`
-	Location    string             `json:"location,omitempty"`
-	StartDate   time.Time          `json:"startDate"`
-	EndDate     time.Time          `json:"endDate"`
-	Notes       string             `json:"notes,omitempty"`
-	CreatedAt   time.Time          `json:"createdAt"`
-	PhotoIds    []int              `json:"photoIds,omitempty"`
-	Appearances []ExportAppearance `json:"appearances,omitempty"`
+	Noncompetitive bool               `json:"noncompetitive,omitempty"`
+	Id             int                `json:"id"`
+	Name           string             `json:"name"`
+	Host           string             `json:"host,omitempty"`
+	Location       string             `json:"location,omitempty"`
+	StartDate      time.Time          `json:"startDate"`
+	EndDate        time.Time          `json:"endDate"`
+	Notes          string             `json:"notes,omitempty"`
+	CreatedAt      time.Time          `json:"createdAt"`
+	PhotoIds       []int              `json:"photoIds,omitempty"`
+	Appearances    []ExportAppearance `json:"appearances,omitempty"`
 	// PhotosAddedAt is when each photo, by PhotoIds id, was attached.
 	PhotosAddedAt map[int]time.Time `json:"photosAddedAt,omitempty"`
 }
@@ -117,7 +119,11 @@ func exportSeasons(tx *vbolt.Tx, activityId int, personNames map[int]string) []E
 			members := GetEntryMembers(tx, entry.Id)
 			personIds := make([]int, 0, len(members))
 			addedAt := map[int]time.Time{}
+			roles := make(map[int]string)
 			for _, member := range members {
+				if member.Role != "" {
+					roles[member.PersonId] = member.Role
+				}
 				personIds = append(personIds, member.PersonId)
 				addedAt[member.PersonId] = member.CreatedAt
 			}
@@ -133,6 +139,7 @@ func exportSeasons(tx *vbolt.Tx, activityId int, personNames map[int]string) []E
 				PersonIds:      personIds,
 				PersonNames:    namesFor(personIds, personNames),
 				MembersAddedAt: addedAt,
+				Roles:          roles,
 			})
 		}
 
@@ -161,17 +168,18 @@ func exportEvents(
 	for _, event := range events {
 		photoIds, addedAt := eventPhotoLinks(GetEventPhotoJoins(tx, event.Id))
 		exported = append(exported, ExportEvent{
-			Id:            event.Id,
-			Name:          event.Name,
-			Host:          event.Host,
-			Location:      event.Location,
-			StartDate:     event.StartDate,
-			EndDate:       event.EndDate,
-			Notes:         event.Notes,
-			CreatedAt:     event.CreatedAt,
-			PhotoIds:      photoIds,
-			PhotosAddedAt: addedAt,
-			Appearances:   exportAppearances(tx, event.Id, entryNames, personNames),
+			Noncompetitive: event.Noncompetitive,
+			Id:             event.Id,
+			Name:           event.Name,
+			Host:           event.Host,
+			Location:       event.Location,
+			StartDate:      event.StartDate,
+			EndDate:        event.EndDate,
+			Notes:          event.Notes,
+			CreatedAt:      event.CreatedAt,
+			PhotoIds:       photoIds,
+			PhotosAddedAt:  addedAt,
+			Appearances:    exportAppearances(tx, event.Id, entryNames, personNames),
 		})
 	}
 	return exported
@@ -468,6 +476,7 @@ func importRoster(
 			Id:        vbolt.NextIntId(tx, EntryMemberBkt),
 			EntryId:   entry.Id,
 			PersonId:  newPersonId,
+			Role:      trimField(source.Roles[oldPersonId], maxNameLength),
 			FamilyId:  entry.FamilyId,
 			CreatedAt: archiveCreatedAt(source.MembersAddedAt[oldPersonId]),
 		}
@@ -581,16 +590,17 @@ func findOrCreateEvent(tx *vbolt.Tx, args importEventArgs, name string) (Event, 
 		}
 	}
 	event := Event{
-		Id:        vbolt.NextIntId(tx, EventBkt),
-		SeasonId:  args.seasonId,
-		FamilyId:  args.familyId,
-		Name:      name,
-		Host:      trimField(args.event.Host, maxLabelLength),
-		Location:  trimField(args.event.Location, maxLabelLength),
-		StartDate: args.event.StartDate,
-		EndDate:   args.event.EndDate,
-		Notes:     trimField(args.event.Notes, maxNotesLength),
-		CreatedAt: archiveCreatedAt(args.event.CreatedAt),
+		Noncompetitive: args.event.Noncompetitive,
+		Id:             vbolt.NextIntId(tx, EventBkt),
+		SeasonId:       args.seasonId,
+		FamilyId:       args.familyId,
+		Name:           name,
+		Host:           trimField(args.event.Host, maxLabelLength),
+		Location:       trimField(args.event.Location, maxLabelLength),
+		StartDate:      args.event.StartDate,
+		EndDate:        args.event.EndDate,
+		Notes:          trimField(args.event.Notes, maxNotesLength),
+		CreatedAt:      archiveCreatedAt(args.event.CreatedAt),
 	}
 	writeEventTx(tx, &event)
 	return event, false

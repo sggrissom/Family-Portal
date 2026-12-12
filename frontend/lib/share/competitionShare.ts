@@ -8,6 +8,7 @@ import { Status } from "../photoStatus";
 export type EntryCard = {
   entry: server.Entry;
   personIds: number[];
+  roles?: Record<number, string>;
   appearances: server.AppearanceDetail[];
 };
 
@@ -27,6 +28,7 @@ export function entryCards(
     cards.set(detail.entry.id, {
       entry: detail.entry,
       personIds: view?.personIds ?? [],
+      roles: view?.roles,
       appearances: [detail],
     });
   }
@@ -35,6 +37,7 @@ export function entryCards(
       cards.set(view.entry.id, {
         entry: view.entry,
         personIds: view.personIds ?? [],
+        roles: view.roles,
         appearances: [],
       });
     }
@@ -76,6 +79,7 @@ export interface RecapMediaChoice {
 }
 
 export interface RecapPerformance {
+  noncompetitive?: boolean;
   id: number;
   when: string | null;
   matchup: string | null;
@@ -93,6 +97,7 @@ export interface RecapRoutine {
 }
 
 export interface CompetitionShare {
+  noncompetitive?: boolean;
   eventName: string;
   subtitle: string | null;
   place: string | null;
@@ -142,6 +147,7 @@ export function looksUnfinished(
   appearances: server.AppearanceDetail[],
   today: string
 ): boolean {
+  if (event.noncompetitive) return false;
   const status = eventStatus(
     toDateInputValue(event.startDate),
     toDateInputValue(event.endDate),
@@ -196,7 +202,13 @@ export function buildCompetitionShare(
     .map((card): RecapRoutine => {
       const entry = card.entry;
       const traits = [entry.format, entry.style, entry.division, entry.level].filter(Boolean);
-      const roster = options.showsNames ? namesOf(people, card.personIds) : [];
+      const roster = options.showsNames
+        ? card.personIds.flatMap(id => {
+            const name = nameOf(id);
+            const role = card.roles?.[id];
+            return name ? [role ? `${name} (${role})` : name] : [];
+          })
+        : [];
       const summary =
         card.appearances.length > 1 ? runSummary(card.appearances.map(d => d.appearance)) : "";
       return {
@@ -209,6 +221,7 @@ export function buildCompetitionShare(
           const parts = matchupParts(detail.appearance);
           return {
             id: detail.appearance.id,
+            noncompetitive: event.noncompetitive,
             when: showPerformanceDate(detail, event)
               ? formatDate(detail.appearance.occurredAt)
               : null,
@@ -246,6 +259,7 @@ export function buildCompetitionShare(
 
   return {
     eventName: event.name,
+    noncompetitive: event.noncompetitive,
     subtitle: subtitle || null,
     place: place || null,
     snapshotLabel: options.isSnapshot ? copy.share.asOf(sharedOn) : null,
@@ -273,7 +287,7 @@ export function competitionShareText(share: CompetitionShare): string {
       const heading = [performance.when, performance.matchup].filter(Boolean).join(" · ");
       const indent = heading ? "  " : "";
       if (heading) lines.push(`• ${heading}`);
-      if (performance.results.length === 0 && !performance.matchup) {
+      if (!performance.noncompetitive && performance.results.length === 0 && !performance.matchup) {
         lines.push(`${indent}• No results recorded`);
       }
       for (const result of performance.results) {
@@ -288,7 +302,7 @@ export function competitionShareText(share: CompetitionShare): string {
 export function recapLinkInput(
   share: CompetitionShare,
   appearances: server.AppearanceDetail[],
-  layout: Pick<server.RecapInput, "groupBy" | "sortByPlacement"> = {
+  layout: Pick<server.RecapInput, "groupBy" | "sortByPlacement"> & { introduction?: string } = {
     groupBy: "",
     sortByPlacement: false,
   }
@@ -308,6 +322,7 @@ export function recapLinkInput(
     mediaIds: includedIds(share.media),
     previewMediaId: share.preview ?? 0,
     ...layout,
+    introduction: layout.introduction ?? "",
   };
 }
 

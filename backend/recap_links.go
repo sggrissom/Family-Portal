@@ -51,14 +51,18 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 		return PublishedRecap{}, nil, err
 	}
 
+	season := GetSeasonById(tx, event.SeasonId)
+	theater := GetActivityById(tx, season.ActivityId).Kind == ActivityKindTheater
 	recap := PublishedRecap{
+		Introduction:    trimField(in.Introduction, 500),
 		EventName:       event.Name,
-		SeasonName:      GetSeasonById(tx, event.SeasonId).Name,
+		SeasonName:      season.Name,
 		StartDay:        event.StartDate,
 		EndDay:          event.EndDate,
 		Location:        event.Location,
 		Host:            event.Host,
-		IsSnapshot:      in.IsSnapshot,
+		Noncompetitive:  event.Noncompetitive,
+		IsSnapshot:      in.IsSnapshot && !event.Noncompetitive,
 		SortByPlacement: in.SortByPlacement,
 	}
 	switch in.GroupBy {
@@ -70,6 +74,10 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 		} else {
 			recap.GroupBy = "day"
 		}
+	}
+	if event.Noncompetitive {
+		recap.GroupBy = "none"
+		recap.SortByPlacement = false
 	}
 	names := familyNames(tx, event.FamilyId)
 
@@ -96,9 +104,14 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 			Level:    entry.Level,
 		}
 		if in.ShowsNames {
-			for _, personId := range GetEntryPersonIds(tx, entry.Id) {
-				if name, ok := names[personId]; ok {
+			members := GetEntryMembers(tx, entry.Id)
+			showCast := theater || slices.ContainsFunc(members, func(member EntryMember) bool { return member.Role != "" })
+			for _, member := range members {
+				if name, ok := names[member.PersonId]; ok {
 					routine.Dancers = append(routine.Dancers, name)
+					if showCast {
+						routine.Cast = append(routine.Cast, PublishedCastMember{Name: name, Role: member.Role})
+					}
 				}
 			}
 		}

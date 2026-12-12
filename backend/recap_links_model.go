@@ -49,6 +49,8 @@ type RecapMediaPick struct {
 // the records when the link was created; the page writes all display text
 // (ADR 0004). Days are UTC midnight; a zero day is no date.
 type PublishedRecap struct {
+	Introduction    string             `json:"introduction,omitempty"`
+	Noncompetitive  bool               `json:"noncompetitive,omitempty"`
 	EventName       string             `json:"eventName"`
 	SeasonName      string             `json:"seasonName"`
 	StartDay        time.Time          `json:"startDay"`
@@ -67,12 +69,23 @@ type PublishedRecap struct {
 	legacySnapshotLabel string `json:"-"`
 }
 
+type PublishedCastMember struct {
+	Name string `json:"name"`
+	Role string `json:"role"`
+}
+
+func packPublishedCastMember(self *PublishedCastMember, buf *vpack.Buffer) {
+	vpack.String(&self.Name, buf)
+	vpack.String(&self.Role, buf)
+}
+
 type PublishedRoutine struct {
-	Name     string `json:"name"`
-	Format   string `json:"format"`
-	Style    string `json:"style"`
-	Division string `json:"division"`
-	Level    string `json:"level"`
+	Cast     []PublishedCastMember `json:"cast,omitempty"`
+	Name     string                `json:"name"`
+	Format   string                `json:"format"`
+	Style    string                `json:"style"`
+	Division string                `json:"division"`
+	Level    string                `json:"level"`
 	// Dancers is empty when the sender hid names.
 	Dancers      []string               `json:"dancers"`
 	Performances []PublishedPerformance `json:"performances"`
@@ -159,7 +172,8 @@ func PackPublishedPerformance(self *PublishedPerformance, buf *vpack.Buffer) {
 }
 
 func PackPublishedRoutine(self *PublishedRoutine, buf *vpack.Buffer) {
-	if vpack.Version(2, buf) < 2 {
+	version := vpack.Version(3, buf)
+	if version < 2 {
 		var descriptors, roster, summary string
 		vpack.String(&self.Name, buf)
 		vpack.String(&descriptors, buf)
@@ -175,10 +189,13 @@ func PackPublishedRoutine(self *PublishedRoutine, buf *vpack.Buffer) {
 	vpack.String(&self.Level, buf)
 	vpack.Slice(&self.Dancers, vpack.String, buf)
 	vpack.Slice(&self.Performances, PackPublishedPerformance, buf)
+	if version >= 3 {
+		vpack.Slice(&self.Cast, packPublishedCastMember, buf)
+	}
 }
 
 func PackPublishedRecap(self *PublishedRecap, buf *vpack.Buffer) {
-	version := vpack.Version(3, buf)
+	version := vpack.Version(5, buf)
 	if version < 2 {
 		var subtitle, place, snapshotLabel string
 		vpack.String(&self.EventName, buf)
@@ -201,6 +218,12 @@ func PackPublishedRecap(self *PublishedRecap, buf *vpack.Buffer) {
 	if version >= 3 {
 		vpack.String(&self.GroupBy, buf)
 		vpack.Bool(&self.SortByPlacement, buf)
+	}
+	if version >= 4 {
+		vpack.Bool(&self.Noncompetitive, buf)
+	}
+	if version >= 5 {
+		vpack.String(&self.Introduction, buf)
 	}
 }
 
@@ -322,10 +345,11 @@ func deleteEventRecapLinksTx(tx *vbolt.Tx, eventId int) {
 // the records. Each performance's revision is the one the sender saw, so a
 // result changed since then is refused rather than published unseen.
 type RecapInput struct {
-	ShowsNames bool                `json:"showsNames"`
-	IsSnapshot bool                `json:"isSnapshot"`
-	Routines   []RecapRoutineInput `json:"routines"`
-	MediaIds   []int               `json:"mediaIds"`
+	Introduction string              `json:"introduction,omitempty"`
+	ShowsNames   bool                `json:"showsNames"`
+	IsSnapshot   bool                `json:"isSnapshot"`
+	Routines     []RecapRoutineInput `json:"routines"`
+	MediaIds     []int               `json:"mediaIds"`
 	// PreviewMediaId is one of the picked photos or ready videos, or 0 for no
 	// preview picture.
 	PreviewMediaId  int    `json:"previewMediaId"`

@@ -30,12 +30,13 @@ type SeasonSummary struct {
 }
 
 type EventSummary struct {
-	Id        int       `json:"id"`
-	Name      string    `json:"name"`
-	Host      string    `json:"host"`
-	Location  string    `json:"location"`
-	StartDate time.Time `json:"startDate"`
-	EndDate   time.Time `json:"endDate"`
+	Noncompetitive bool      `json:"noncompetitive"`
+	Id             int       `json:"id"`
+	Name           string    `json:"name"`
+	Host           string    `json:"host"`
+	Location       string    `json:"location"`
+	StartDate      time.Time `json:"startDate"`
+	EndDate        time.Time `json:"endDate"`
 }
 
 func seasonSummary(tx *vbolt.Tx, season Season) SeasonSummary {
@@ -48,7 +49,8 @@ func seasonSummary(tx *vbolt.Tx, season Season) SeasonSummary {
 
 func eventSummary(event Event) EventSummary {
 	return EventSummary{
-		Id: event.Id, Name: event.Name, Host: event.Host, Location: event.Location,
+		Noncompetitive: event.Noncompetitive,
+		Id:             event.Id, Name: event.Name, Host: event.Host, Location: event.Location,
 		StartDate: event.StartDate, EndDate: event.EndDate,
 	}
 }

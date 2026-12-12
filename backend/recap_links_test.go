@@ -431,3 +431,76 @@ func TestRecapPathsAreRedactedAndRateLimited(t *testing.T) {
 		t.Errorf("ruleForPath(/recap/...) = %+v, %v; want the recap-read rule", rule, ok)
 	}
 }
+
+func TestPerformanceRecapPublishesCastOnlyWhenNamesAreShared(t *testing.T) {
+	fx := setupResultsFixture(t)
+	opening := "2026-12-10"
+	closing := "2026-12-11"
+	var production EntryResponse
+	fx.as(t, func(ctx *vbeam.Context) {
+		var err error
+		production, err = CreateEntry(ctx, CreateEntryRequest{
+			SeasonId:      fx.season.Id,
+			Name:          "The Winter Show",
+			PersonIds:     []int{fx.alice.Id, fx.bob.Id},
+			Roles:         map[int]string{fx.alice.Id: "Narrator"},
+			ProductionRun: &ProductionRunInput{StartDate: &opening, EndDate: &closing, Location: "School theater"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	if production.Event == nil || !production.Event.Noncompetitive || production.Entry.Roles[fx.alice.Id] != "Narrator" {
+		t.Fatalf("production missing run or roles: %+v", production)
+	}
+
+	var showing Appearance
+	vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+		appearances := GetEventAppearances(tx, production.Event.Id)
+		if len(appearances) != 1 || appearances[0].EntryId != production.Entry.Entry.Id {
+			t.Fatalf("want one showing linked to the production, got %+v", appearances)
+		}
+		showing = appearances[0]
+	})
+
+	// Saving from a client that only knows the roster IDs retains existing roles.
+	fx.as(t, func(ctx *vbeam.Context) {
+		_, err := SetEntryRoster(ctx, SetEntryRosterRequest{
+			EntryId: production.Entry.Entry.Id, PersonIds: production.Entry.PersonIds,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	for _, showsNames := range []bool{false, true} {
+		link := fx.publishRecap(t, CreateRecapLinkRequest{
+			EventId: production.Event.Id, ExpiresInDays: 7,
+			Recap: RecapInput{
+				ShowsNames: showsNames, IsSnapshot: true, Introduction: "  The opening night recording.  ",
+				GroupBy: "dancer", SortByPlacement: true,
+				Routines: []RecapRoutineInput{{
+					EntryId:      showing.EntryId,
+					Performances: []RecapPerformanceInput{{AppearanceId: showing.Id, Revision: showing.Revision}},
+				}},
+			},
+		})
+		read, err := fx.readRecap(recapTokenFromURL(t, link.URL))
+		if err != nil {
+			t.Fatal(err)
+		}
+		recap := read.Recap
+		if !recap.Noncompetitive || recap.IsSnapshot || recap.SortByPlacement || recap.GroupBy != "none" ||
+			recap.Introduction != "The opening night recording." {
+			t.Fatalf("incorrect published performance recap: %+v", recap)
+		}
+		routine := recap.Routines[0]
+		if showsNames {
+			if len(routine.Cast) != 2 || routine.Cast[0].Role != "Narrator" {
+				t.Fatalf("cast should contain both members and the saved role: %+v", routine.Cast)
+			}
+		} else if len(routine.Cast) != 0 || len(routine.Dancers) != 0 {
+			t.Fatalf("cast names and roles should be omitted: %+v", routine)
+		}
+	}
+}

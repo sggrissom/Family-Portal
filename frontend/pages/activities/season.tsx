@@ -16,7 +16,7 @@ import {
 } from "../../lib/dateUtils";
 import { dayKey, dayLabel } from "../../lib/daySummary";
 import { cellHeadline, eventStatus } from "../../lib/activityResults";
-import { ActivityLabels, activityKindIcon, labelsFor } from "./labels";
+import { ActivityKindTheater, ActivityLabels, activityKindIcon, labelsFor } from "./labels";
 import { DateBlock } from "./performance-card";
 import { chipOrder } from "../../lib/familyGroups";
 import "./activities-styles";
@@ -115,6 +115,7 @@ type SeasonState = {
 };
 
 type EventForm = {
+  noncompetitive: boolean;
   name: string;
   host: string;
   location: string;
@@ -124,6 +125,7 @@ type EventForm = {
 };
 
 const blankEventForm = (): EventForm => ({
+  noncompetitive: false,
   name: "",
   host: "",
   location: "",
@@ -140,6 +142,11 @@ type EntryForm = {
   level: string;
   notes: string;
   personIds: number[];
+  roles: Record<number, string>;
+  addRun: boolean;
+  runStart: string;
+  runEnd: string;
+  venue: string;
 };
 
 const blankEntryForm = (): EntryForm => ({
@@ -150,6 +157,11 @@ const blankEntryForm = (): EntryForm => ({
   level: "",
   notes: "",
   personIds: [],
+  roles: {},
+  addRun: false,
+  runStart: "",
+  runEnd: "",
+  venue: "",
 });
 
 const useSeasonState = vlens.declareHook(
@@ -236,21 +248,27 @@ export function view(route: string, prefix: string, data: SeasonPageData): preac
 
         {state.events.length > 0 && state.entries.length > 0 && (
           <section className="activities-section">
-            <h2 className="activities-heading">Results</h2>
+            <h2 className="activities-heading">
+              {state.events.some(event => event.noncompetitive) ? "Season at a glance" : "Results"}
+            </h2>
             <ResultsGrid state={state} labels={labels} today={today} />
           </section>
         )}
 
         <section className="activities-section">
           <div className="activities-section-head">
-            <h2>{labels.eventPlural}</h2>
+            <h2>Events</h2>
             {editable && !state.addingEvent && (
               <button
                 className="btn btn-secondary btn-small"
-                onClick={vlens.cachePartial(onShowEventForm, state)}
+                onClick={vlens.cachePartial(
+                  onShowEventForm,
+                  state,
+                  overview.activity.kind === ActivityKindTheater
+                )}
                 disabled={state.saving}
               >
-                Add {labels.event.toLowerCase()}
+                Add event
               </button>
             )}
           </div>
@@ -259,7 +277,7 @@ export function view(route: string, prefix: string, data: SeasonPageData): preac
             <EventFormFields
               state={state}
               labels={labels}
-              submitLabel={`Add ${labels.event.toLowerCase()}`}
+              submitLabel="Add event"
               onSubmit={vlens.cachePartial(onCreateEvent, state)}
               onCancel={vlens.cachePartial(onCancelEventForm, state)}
             />
@@ -267,10 +285,7 @@ export function view(route: string, prefix: string, data: SeasonPageData): preac
 
           {state.events.length === 0 ? (
             <div className="empty-state">
-              <p>
-                No {labels.eventPlural.toLowerCase()} yet.
-                {editable && " Add the first one to start recording results."}
-              </p>
+              <p>No events yet.</p>
             </div>
           ) : (
             <ul className="schedule">
@@ -306,7 +321,11 @@ export function view(route: string, prefix: string, data: SeasonPageData): preac
             {editable && !state.addingEntry && (
               <button
                 className="btn btn-secondary btn-small"
-                onClick={vlens.cachePartial(onShowEntryForm, state)}
+                onClick={vlens.cachePartial(
+                  onShowEntryForm,
+                  state,
+                  overview.activity.kind === ActivityKindTheater
+                )}
                 disabled={state.saving}
               >
                 Add {labels.entry.toLowerCase()}
@@ -411,7 +430,8 @@ const ResultsGrid = ({
                   view.appearance.eventId === event.id &&
                   view.appearance.entryId === entryView.entry.id
               );
-              const text = cellHeadline(views);
+              const text =
+                event.noncompetitive && views.length > 0 ? "Performed" : cellHeadline(views);
               return (
                 <td key={event.id} className={text ? "results-grid-hit" : ""}>
                   {text ? (
@@ -442,7 +462,9 @@ const EventRow = ({
   editable: boolean;
   today: string;
 }) => {
-  const where = [event.location, event.host].filter(part => part).join(" · ");
+  const where = [event.noncompetitive ? "Performance" : "", event.location, event.host]
+    .filter(part => part)
+    .join(" · ");
   const count = state.appearanceCounts[event.id] ?? 0;
   const status = statusOf(event, today);
   const needsResults = status !== "upcoming" && count === 0 && state.entries.length > 0;
@@ -460,10 +482,12 @@ const EventRow = ({
         ) : needsResults ? (
           editable ? (
             <a className="btn btn-primary btn-small" href={`/competition/${event.id}`}>
-              Add results
+              {event.noncompetitive ? "Add performance" : "Add results"}
             </a>
           ) : (
-            <span className="schedule-tag schedule-tag-missing">No results yet</span>
+            <span className="schedule-tag schedule-tag-missing">
+              {event.noncompetitive ? "No performances yet" : "No results yet"}
+            </span>
           )
         ) : (
           <span className="event-count">
@@ -526,6 +550,23 @@ const EventFormFields = ({
         }}
         disabled={state.saving}
       />
+    </div>
+    <div className="form-group">
+      <label htmlFor="eventType">Event type</label>
+      <select
+        id="eventType"
+        value={state.form.noncompetitive ? "performance" : "results"}
+        disabled={state.saving}
+        onChange={e => {
+          state.form.noncompetitive = e.currentTarget.value === "performance";
+          vlens.scheduleRedraw();
+        }}
+      >
+        <option value="results">
+          {labels.event === "Competition" ? "Competition" : "Event with results"}
+        </option>
+        <option value="performance">Noncompetitive performance</option>
+      </select>
     </div>
     <div className="form-row">
       <div className="form-group flex-1">
@@ -631,7 +672,7 @@ const EntryRow = ({
   const traits = [entry.format, entry.style, entry.division, entry.level]
     .filter(part => part)
     .join(" · ");
-  const roster = rosterNames(data.people, entryView.personIds);
+  const roster = rosterNames(data.people, entryView.personIds, entryView.roles);
   const count = state.entryAppearanceCounts[entry.id] ?? 0;
 
   return (
@@ -717,6 +758,37 @@ const EntryFormFields = ({
         disabled={state.saving}
       />
     </div>
+    {state.addingEntry && labels.entry === "Production" && (
+      <div className="form-group">
+        <label>
+          <input
+            type="checkbox"
+            checked={state.entryForm.addRun}
+            disabled={state.saving}
+            onChange={e => {
+              state.entryForm.addRun = e.currentTarget.checked;
+              vlens.scheduleRedraw();
+            }}
+          />
+          Add a performance for this production
+        </label>
+        {state.entryForm.addRun &&
+          (["runStart", "runEnd", "venue"] as const).map((field, index) => (
+            <label key={field}>
+              {["Opening date", "Closing date", "Venue"][index]}
+              <input
+                type={field === "venue" ? "text" : "date"}
+                value={state.entryForm[field]}
+                disabled={state.saving}
+                onInput={e => {
+                  state.entryForm[field] = e.currentTarget.value;
+                  vlens.scheduleRedraw();
+                }}
+              />
+            </label>
+          ))}
+      </div>
+    )}
     {(labels.entryTraits || state.entryForm.format || state.entryForm.style) && (
       <div className="form-row">
         <div className="form-group flex-1">
@@ -793,15 +865,31 @@ const EntryFormFields = ({
       ) : (
         <div className="roster-picker">
           {rosterChoices(data, state.entryForm.personIds).map(person => (
-            <label key={person.id} className="roster-option">
-              <input
-                type="checkbox"
-                checked={state.entryForm.personIds.includes(person.id)}
-                onChange={vlens.cachePartial(onToggleRosterMember, state, person.id)}
-                disabled={state.saving}
-              />
-              <span>{person.name}</span>
-            </label>
+            <div key={person.id}>
+              <label className="roster-option">
+                <input
+                  type="checkbox"
+                  checked={state.entryForm.personIds.includes(person.id)}
+                  onChange={vlens.cachePartial(onToggleRosterMember, state, person.id)}
+                  disabled={state.saving}
+                />
+                <span>{person.name}</span>
+              </label>
+              {state.entryForm.personIds.includes(person.id) &&
+                (labels.roster === "Cast and crew" || state.entryForm.roles[person.id]) && (
+                  <input
+                    type="text"
+                    aria-label={`Role for ${person.name}`}
+                    placeholder="Role (optional)"
+                    value={state.entryForm.roles[person.id] ?? ""}
+                    disabled={state.saving}
+                    onInput={e => {
+                      state.entryForm.roles[person.id] = e.currentTarget.value;
+                      vlens.scheduleRedraw();
+                    }}
+                  />
+                )}
+            </div>
           ))}
         </div>
       )}
@@ -840,10 +928,10 @@ function dateOrNull(value: string): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
-function onShowEventForm(state: SeasonState) {
+function onShowEventForm(state: SeasonState, noncompetitive: boolean) {
   state.addingEvent = true;
   state.editingEventId = 0;
-  state.form = blankEventForm();
+  state.form = { ...blankEventForm(), noncompetitive };
   vlens.scheduleRedraw();
 }
 
@@ -852,6 +940,7 @@ function onStartEditEvent(state: SeasonState, event: server.Event) {
   state.editingEventId = event.id;
   state.form = {
     name: event.name,
+    noncompetitive: event.noncompetitive,
     host: event.host,
     location: event.location,
     startDate: toDateInputValue(event.startDate),
@@ -885,6 +974,7 @@ async function onCreateEvent(state: SeasonState) {
     seasonId: state.seasonId,
     name,
     host: state.form.host.trim(),
+    noncompetitive: state.form.noncompetitive,
     location: state.form.location.trim(),
     startDate: dateOrNull(state.form.startDate),
     endDate: dateOrNull(state.form.endDate),
@@ -912,6 +1002,7 @@ async function onSaveEvent(state: SeasonState, eventId: number) {
     id: eventId,
     name,
     host: state.form.host.trim(),
+    noncompetitive: state.form.noncompetitive,
     location: state.form.location.trim(),
     startDate: dateOrNull(state.form.startDate),
     endDate: dateOrNull(state.form.endDate),
@@ -961,16 +1052,23 @@ function rosterChoices(data: SeasonPageData, personIds: number[]): server.Person
   return [...data.rosterChoices, ...extra];
 }
 
-function rosterNames(people: server.Person[], personIds: number[] | null): string[] {
+function rosterNames(
+  people: server.Person[],
+  personIds: number[] | null,
+  roles?: Record<number, string>
+): string[] {
   return (personIds ?? [])
-    .map(id => people.find(person => person.id === id)?.name)
+    .map(id => {
+      const name = people.find(person => person.id === id)?.name;
+      return name && roles?.[id] ? `${name} (${roles[id]})` : name;
+    })
     .filter((name): name is string => !!name);
 }
 
-function onShowEntryForm(state: SeasonState) {
+function onShowEntryForm(state: SeasonState, addRun: boolean) {
   state.addingEntry = true;
   state.editingEntryId = 0;
-  state.entryForm = blankEntryForm();
+  state.entryForm = { ...blankEntryForm(), addRun };
   vlens.scheduleRedraw();
 }
 
@@ -978,6 +1076,7 @@ function onStartEditEntry(state: SeasonState, entryView: server.EntryView) {
   state.addingEntry = false;
   state.editingEntryId = entryView.entry.id;
   state.entryForm = {
+    ...blankEntryForm(),
     name: entryView.entry.name,
     format: entryView.entry.format,
     style: entryView.entry.style,
@@ -985,6 +1084,7 @@ function onStartEditEntry(state: SeasonState, entryView: server.EntryView) {
     level: entryView.entry.level,
     notes: entryView.entry.notes,
     personIds: [...(entryView.personIds ?? [])],
+    roles: { ...entryView.roles },
   };
   vlens.scheduleRedraw();
 }
@@ -1028,6 +1128,14 @@ async function onCreateEntry(state: SeasonState) {
     level: state.entryForm.level.trim(),
     notes: state.entryForm.notes.trim(),
     personIds: state.entryForm.personIds,
+    roles: state.entryForm.roles,
+    productionRun: state.entryForm.addRun
+      ? {
+          startDate: dateOrNull(state.entryForm.runStart),
+          endDate: dateOrNull(state.entryForm.runEnd),
+          location: state.entryForm.venue.trim(),
+        }
+      : null,
   });
   if (err || !resp) {
     state.error = err || "Failed to add";
@@ -1035,14 +1143,12 @@ async function onCreateEntry(state: SeasonState) {
     state.entries.push(resp.entry);
     sortEntries(state.entries);
     state.addingEntry = false;
+    if (resp.event) {
+      window.location.assign(`/competition/${resp.event.id}`);
+    }
   }
   state.saving = false;
   vlens.scheduleRedraw();
-}
-
-function sameRoster(a: number[], b: number[]): boolean {
-  if (a.length !== b.length) return false;
-  return a.every((id, idx) => id === b[idx]);
 }
 
 async function onSaveEntry(state: SeasonState, original: server.EntryView) {
@@ -1053,7 +1159,7 @@ async function onSaveEntry(state: SeasonState, original: server.EntryView) {
   vlens.scheduleRedraw();
 
   const entryId = original.entry.id;
-  let [resp, err] = await server.UpdateEntry({
+  const [resp, err] = await server.UpdateEntry({
     id: entryId,
     name,
     format: state.entryForm.format.trim(),
@@ -1061,14 +1167,9 @@ async function onSaveEntry(state: SeasonState, original: server.EntryView) {
     division: state.entryForm.division.trim(),
     level: state.entryForm.level.trim(),
     notes: state.entryForm.notes.trim(),
+    personIds: state.entryForm.personIds,
+    roles: state.entryForm.roles,
   });
-
-  if (!err && resp && !sameRoster(state.entryForm.personIds, original.personIds ?? [])) {
-    [resp, err] = await server.SetEntryRoster({
-      entryId,
-      personIds: state.entryForm.personIds,
-    });
-  }
 
   if (err || !resp) {
     state.error = err || "Failed to save";

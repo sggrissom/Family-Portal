@@ -83,13 +83,17 @@ export const PerformanceCard = ({
           </div>
         ))}
 
-        {blank && <span className="perf-date">No results recorded</span>}
+        {blank && (
+          <span className="perf-date">
+            {event.noncompetitive ? "Performed" : "No results recorded"}
+          </span>
+        )}
 
         <MediaGrid photoIds={photos} size="small" />
 
         {editable && linkEvent && (
           <a className="link-action" href={`/competition/${event.id}`}>
-            {blank ? "Add results" : "Edit results"}
+            {event.noncompetitive ? "Edit performance" : blank ? "Add results" : "Edit results"}
           </a>
         )}
       </div>
@@ -104,19 +108,31 @@ export const SeasonStats = ({
   appearances: server.AppearanceDetail[];
   labels: ActivityLabels;
 }): preact.ComponentChild => {
-  const events = new Set(appearances.map(detail => detail.event.id)).size;
-  const best = bestFinish(appearances);
-  const tally = tallyOutcomes(appearances.map(detail => detail.appearance));
+  const scored = appearances.filter(detail => !detail.event.noncompetitive);
+  const events = new Set(scored.map(detail => detail.event.id)).size;
+  const performances = new Set(
+    appearances.filter(detail => detail.event.noncompetitive).map(detail => detail.event.id)
+  ).size;
+  const best = bestFinish(scored);
+  const tally = tallyOutcomes(scored.map(detail => detail.appearance));
   const record = recordText(tally);
-  const adjudications = adjudicationCounts(appearances.flatMap(detail => detail.results ?? []));
-  if (events === 0) return null;
+  const adjudications = adjudicationCounts(scored.flatMap(detail => detail.results ?? []));
+  if (events === 0 && performances === 0) return null;
 
   return (
     <div className="stat-tiles">
-      <div className="stat-tile">
-        <small>{events === 1 ? labels.event : labels.eventPlural}</small>
-        <strong>{events}</strong>
-      </div>
+      {events > 0 && (
+        <div className="stat-tile">
+          <small>{events === 1 ? labels.event : labels.eventPlural}</small>
+          <strong>{events}</strong>
+        </div>
+      )}
+      {performances > 0 && (
+        <div className="stat-tile">
+          <small>{performances === 1 ? "Performance event" : "Performance events"}</small>
+          <strong>{performances}</strong>
+        </div>
+      )}
       {best && (
         <a className="stat-tile" href={`/competition/${best.view.event.id}`}>
           <small>Best placement</small>

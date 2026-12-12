@@ -255,6 +255,8 @@ function focusLabel(focus: EventFocus): string {
   switch (focus) {
     case "latest":
       return "Latest";
+    case "needs-performance":
+      return "No performances yet";
     case "needs-results":
       return "No results yet";
     case "now":
@@ -327,9 +329,10 @@ const SeasonCard = ({
                   {dayLabel(dayKey(item.event.startDate), today)}
                 </span>
               </a>
-              {editable && (focus === "needs-results" || focus === "now") ? (
+              {editable &&
+              (focus === "needs-results" || focus === "needs-performance" || focus === "now") ? (
                 <a className="btn btn-primary btn-small" href={`/competition/${item.event.id}`}>
-                  Add results
+                  {item.event.noncompetitive ? "Add performance" : "Add results"}
                 </a>
               ) : (
                 focus === "latest" && (
@@ -560,7 +563,7 @@ const ActivityForm = ({ state }: { state: ActivitiesState }) => (
       </div>
     </div>
     <p className="form-hint">
-      Kind only picks the wording — "routine" for dance, "team" for a sport.
+      Choose Theater for productions and cast roles, Dance for routines, or Sport for teams.
     </p>
     <div className="form-actions">
       <button

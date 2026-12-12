@@ -111,6 +111,7 @@ describe("measurement share", () => {
 
 describe("competition share", () => {
   const event: server.Event = {
+    noncompetitive: false,
     id: 3,
     seasonId: 1,
     familyId: 7,
@@ -123,6 +124,7 @@ describe("competition share", () => {
     createdAt: "",
   };
   const summary: server.EventSummary = {
+    noncompetitive: false,
     id: 3,
     name: event.name,
     host: event.host,
@@ -209,9 +211,9 @@ describe("competition share", () => {
     event,
     seasonName: "2025-26 Season",
     entries: [
-      { entry: group, personIds: [5, 6] },
-      { entry: solo, personIds: [5] },
-      { entry: unrecorded, personIds: [] },
+      { entry: group, roles: {}, personIds: [5, 6] },
+      { entry: solo, roles: {}, personIds: [5] },
+      { entry: unrecorded, roles: {}, personIds: [] },
     ],
     appearances: details,
     eventMedia: [] as server.MediaRef[],
@@ -272,6 +274,9 @@ describe("competition share", () => {
     expect(looksUnfinished(event, appearances(), "2025-12-01")).toBe(false);
     expect(looksUnfinished(event, appearances(), "2025-11-08")).toBe(true);
     expect(looksUnfinished(event, appearances([]), "2025-12-01")).toBe(true);
+    expect(looksUnfinished({ ...event, noncompetitive: true }, appearances([]), "2025-12-01")).toBe(
+      false
+    );
   });
 
   it("puts every included result in the attachment's blocks, the last routine's award too", () => {
@@ -296,6 +301,7 @@ describe("competition share", () => {
         details
       );
     expect(choose({})).toEqual({
+      introduction: "",
       showsNames: false,
       isSnapshot: false,
       routines: [{ entryId: 1, performances: [{ appearanceId: 10, revision: 4, mediaIds: [] }] }],

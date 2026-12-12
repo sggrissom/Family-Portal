@@ -804,6 +804,7 @@ export interface SeasonIdRequest {
 }
 
 export interface CreateEventRequest {
+    noncompetitive: boolean | null
     seasonId: number
     name: string
     host: string
@@ -818,6 +819,7 @@ export interface EventResponse {
 }
 
 export interface UpdateEventRequest {
+    noncompetitive: boolean | null
     id: number
     name: string
     host: string
@@ -832,6 +834,8 @@ export interface EventIdRequest {
 }
 
 export interface CreateEntryRequest {
+    productionRun: ProductionRunInput | null
+    roles: Record<number, string>
     seasonId: number
     name: string
     format: string
@@ -843,10 +847,13 @@ export interface CreateEntryRequest {
 }
 
 export interface EntryResponse {
+    event: Event | null
     entry: EntryView
 }
 
 export interface UpdateEntryRequest {
+    personIds: number[]
+    roles: Record<number, string>
     id: number
     name: string
     format: string
@@ -861,6 +868,7 @@ export interface EntryIdRequest {
 }
 
 export interface SetEntryRosterRequest {
+    roles: Record<number, string>
     entryId: number
     personIds: number[]
 }
@@ -2426,6 +2434,7 @@ export interface Season {
 }
 
 export interface Event {
+    noncompetitive: boolean
     id: number
     seasonId: number
     familyId: number
@@ -2438,7 +2447,14 @@ export interface Event {
     createdAt: string
 }
 
+export interface ProductionRunInput {
+    startDate: string | null
+    endDate: string | null
+    location: string
+}
+
 export interface EntryView {
+    roles: Record<number, string>
     entry: Entry
     personIds: number[]
 }
@@ -2499,6 +2515,7 @@ export interface HomeSeason {
 }
 
 export interface RecapInput {
+    introduction: string
     showsNames: boolean
     isSnapshot: boolean
     routines: RecapRoutineInput[]
@@ -2521,6 +2538,8 @@ export interface RecapLinkView {
 }
 
 export interface PublishedRecap {
+    introduction: string
+    noncompetitive: boolean
     eventName: string
     seasonName: string
     startDay: string
@@ -3262,6 +3281,7 @@ export interface Result {
 }
 
 export interface EventSummary {
+    noncompetitive: boolean
     id: number
     name: string
     host: string
@@ -3281,6 +3301,7 @@ export interface RecapRoutineInput {
 }
 
 export interface PublishedRoutine {
+    cast: PublishedCastMember[]
     name: string
     format: string
     style: string
@@ -3439,6 +3460,11 @@ export interface RecapPerformanceInput {
     appearanceId: number
     revision: number
     mediaIds: number[]
+}
+
+export interface PublishedCastMember {
+    name: string
+    role: string
 }
 
 export interface PublishedPerformance {
