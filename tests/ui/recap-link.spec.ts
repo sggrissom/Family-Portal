@@ -47,10 +47,11 @@ test("a recap link opens signed out with its preview card, event and performance
     await page.getByRole("link", { name: "2026" }).click();
     await expect(page).toHaveURL(/\/season\/\d+$/);
 
-    await page.getByRole("button", { name: "Add competition" }).click();
+    await page.getByRole("button", { name: "Add event", exact: true }).click();
+    await page.getByLabel("Event type", { exact: true }).selectOption({ label: "Competition" });
     await page.locator("#eventName").fill("Recap Classic");
     await page.locator("#eventStart").fill("2026-10-17");
-    await page.getByRole("button", { name: "Add competition" }).click();
+    await page.getByRole("button", { name: "Add event", exact: true }).click();
     await expect(page.getByRole("link", { name: "Recap Classic" })).toBeVisible();
 
     await page.getByRole("button", { name: "Add routine" }).click();
