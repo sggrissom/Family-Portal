@@ -49,7 +49,7 @@ type RecapMediaPick struct {
 // the records when the link was created; the page writes all display text
 // (ADR 0004). Days are UTC midnight; a zero day is no date.
 type PublishedRecap struct {
-	Noncompetitive  bool               `json:"noncompetitive"`
+	Noncompetitive  bool               `json:"noncompetitive,omitempty"`
 	EventName       string             `json:"eventName"`
 	SeasonName      string             `json:"seasonName"`
 	StartDay        time.Time          `json:"startDay"`
