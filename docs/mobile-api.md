@@ -636,7 +636,8 @@ bounds are a convenience, not access control. Clips are never gallery items;
 a client that ignores them still sees each video as one item.
 
 A clip is `{id, familyId, sourceImageId, startMs, endMs, posterMs, title,
-createdBy, createdAt, updatedAt, revision, thumbUrl}`. Times are whole milliseconds from
+createdBy, createdByName, createdAt, updatedAt, revision, thumbUrl}`;
+`createdByName` is who added it, for display. Times are whole milliseconds from
 the start of the video; `endMs` is exclusive and `posterMs` lies in
 `[startMs, endMs)`. An empty `title` means "show the time range". A clip has
 no record time of its own; show its video's.
@@ -654,6 +655,21 @@ no record time of its own; show its video's.
 - `0 <= startMs`, `endMs - startMs >= 500`, `endMs <= durationMs`, and
   `posterMs` inside the clip. The title is trimmed, at most 120 characters.
 - Clips do not count toward the upload allowance.
+
+**`UpdateVideoClip`** `{id, revision, startMs, endMs, posterMs, title}` →
+`{clip}`
+
+- Anyone with edit access to the video can edit any of its clips, whoever
+  added them. The clip keeps its `id`, its video and `createdBy`; `revision`
+  goes up by one.
+- `revision` must be the one the client last read, else `ErrClipChanged`:
+  offer to reload. Bounds and title are checked as on create.
+- A missing clip, or one the caller cannot edit, is `ErrClipNotFound`.
+
+**`DeleteVideoClip`** `{id, revision}` → `{}`
+
+- Same access and `revision` rules as `UpdateVideoClip`. The video and its
+  other clips are untouched.
 
 **Clip thumbnails.** The server grabs a JPEG at `posterMs` in the background
 after a clip is saved or its `posterMs` changes. Until then `thumbUrl` is

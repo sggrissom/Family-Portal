@@ -64,13 +64,13 @@ func (fx clipThumbFixture) listedClip(t *testing.T, id int) VideoClip {
 
 func (fx clipThumbFixture) movePoster(t *testing.T, clipId, posterMs int) {
 	t.Helper()
-	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
-		var clip VideoClip
-		vbolt.Read(tx, VideoClipBkt, clipId, &clip)
-		clip.PosterMs = posterMs
-		writeVideoClipTx(tx, clip)
-		vbolt.TxCommit(tx)
+	clip := fx.listedClip(t, clipId)
+	_, err := callAs(t, fx.resultsFixture, UpdateVideoClip, UpdateVideoClipRequest{
+		Id: clip.Id, Revision: clip.Revision, StartMs: clip.StartMs, EndMs: clip.EndMs, PosterMs: posterMs, Title: clip.Title,
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func decodeThumb(t *testing.T, rec *httptest.ResponseRecorder) []byte {
@@ -221,5 +221,25 @@ func TestClipThumbnailFollowsVideoAccess(t *testing.T) {
 	wrongVideo.ThumbUrl = fmt.Sprintf("/api/photo/%d/clip/%d/1500", other.Id, clip.Id)
 	if rec := fx.fetchThumb(t, fx.owner, wrongVideo); rec.Code != http.StatusNotFound {
 		t.Fatalf("clip thumbnail served under another video: %d", rec.Code)
+	}
+}
+
+func TestDeletedClipLeavesNoThumbnail(t *testing.T) {
+	fx := setupClipThumbs(t)
+	clip := fx.createClip(t, CreateVideoClipRequest{VideoId: fx.video.Id, StartMs: 500, EndMs: 2500, PosterMs: 1500})
+	if err := fx.thumbs.process(clip.Id); err != nil {
+		t.Fatal(err)
+	}
+	clip = fx.listedClip(t, clip.Id)
+	decodeThumb(t, fx.fetchThumb(t, fx.owner, clip))
+
+	if _, err := callAs(t, fx.resultsFixture, DeleteVideoClip, DeleteVideoClipRequest{Id: clip.Id, Revision: clip.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := fx.fetchThumb(t, fx.owner, clip); rec.Code != http.StatusNotFound {
+		t.Fatalf("deleted clip's thumbnail = %d", rec.Code)
+	}
+	if result := sweepMedia(fx.db, fx.store, time.Now()); result.Deleted != 1 {
+		t.Fatalf("cleanup removed %d objects, want the clip's thumbnail", result.Deleted)
 	}
 }

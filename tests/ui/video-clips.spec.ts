@@ -85,7 +85,11 @@ test("two overlapping clips are saved from a video, and one plays only its stret
     await editor.getByRole("button", { name: "Save clip" }).click();
     await expect(editor).toHaveCount(0);
 
-    await expect(clips.getByRole("button")).toHaveText([/The joke\s*0:02/, /0:05–0:08\s*0:03/]);
+    await expect(clips.locator(".video-clip-item")).toHaveText([
+      /The joke\s*0:02/,
+      /0:05–0:08\s*0:03/,
+    ]);
+    await expect(clips.getByRole("listitem").first()).toContainText("Added by Clip Parent");
   });
 
   await test.step("play the first clip and watch it stop at its end", async () => {
@@ -104,12 +108,39 @@ test("two overlapping clips are saved from a video, and one plays only its stret
       await page.reload();
       await expect(clips.locator(".video-clip-thumb img")).toHaveCount(2, { timeout: 2_000 });
     }).toPass({ timeout: 30_000 });
-    await expect(clips.getByRole("button")).toHaveCount(2);
+    await expect(clips.locator(".video-clip-item")).toHaveCount(2);
     for (const thumb of await clips.locator(".video-clip-thumb img").all()) {
       await expect
         .poll(() => thumb.evaluate(img => (img as HTMLImageElement).naturalWidth))
         .toBeGreaterThan(0);
     }
+  });
+
+  await test.step("edit the joke to run 0:03 to 0:06 and rename it", async () => {
+    const joke = clips.getByRole("listitem").filter({ hasText: "The joke" });
+    await joke.getByRole("button", { name: "Edit clip" }).click();
+    const editor = page.getByRole("region", { name: "Edit clip" });
+    await expect(editor.getByLabel("Clip start")).toHaveValue("4");
+    await expect(editor.getByLabel("Title")).toHaveValue("The joke");
+    await editor.getByLabel("Clip start").fill("3");
+    await editor.getByLabel("Title").fill("The setup");
+    await editor.getByRole("button", { name: "Save clip" }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(clips.locator(".video-clip-item")).toHaveText([
+      /The setup\s*0:03/,
+      /0:05–0:08\s*0:03/,
+    ]);
+  });
+
+  await test.step("delete the other clip and keep the edited one and the video", async () => {
+    const other = clips.getByRole("listitem").filter({ hasText: "0:05–0:08" });
+    page.once("dialog", dialog => dialog.accept());
+    await other.getByRole("button", { name: "Delete clip" }).click();
+    await expect(clips.locator(".video-clip-item")).toHaveText([/The setup\s*0:03/]);
+
+    await page.reload();
+    await expect(clips.locator(".video-clip-item")).toHaveText([/The setup\s*0:03/]);
+    await expect(page.locator(".video-player video")).toBeVisible({ timeout: 60_000 });
     await page.goto("/photos");
     await expect(page.locator(".photo-card")).toHaveCount(1);
   });
