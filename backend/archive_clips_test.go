@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"go.hasen.dev/vbeam"
+	"go.hasen.dev/vbolt"
 )
 
 func (fx *archiveFixture) clipsOf(t *testing.T, user User, videoId int) []VideoClip {
@@ -164,5 +165,34 @@ func TestArchivesFromBeforeClipsImportWithNone(t *testing.T) {
 	}
 	if rows := readArchiveContents(t, fx.db, restorer.FamilyId)["video_clips"]; len(rows) != 0 {
 		t.Errorf("restored clips %v from an archive without any", rows)
+	}
+}
+
+func TestClipsImportedOntoAReadyVideoAreQueuedForThumbnails(t *testing.T) {
+	fx := setupArchiveFixture(t)
+	video := familyVideos(t, fx.db, fx.familyId)[0]
+	bundle := fx.downloadArchive(t, fx.owner, "everything")
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		for _, clip := range GetVideoClips(tx, video.Id) {
+			deleteVideoClipTx(tx, clip.Id)
+		}
+		vbolt.TxCommit(tx)
+	})
+
+	waiting := newClipThumbWorker(fx.db, mediaTools{}, t.TempDir())
+	previous := globalClipThumbWorker
+	globalClipThumbWorker = waiting
+	t.Cleanup(func() { globalClipThumbWorker = previous })
+
+	resp := fx.importArchive(t, fx.owner, bundle, importEverything)
+	if got := resp.section("videos"); got.Merged != 1 {
+		t.Fatalf("videos section %+v, want the video merged", got)
+	}
+	clips := fx.clipsOf(t, fx.owner, video.Id)
+	if len(clips) != 1 {
+		t.Fatalf("merged video lists %d clips, want 1", len(clips))
+	}
+	if !waiting.has(clips[0].Id) {
+		t.Error("clip imported onto a ready video was not queued for a thumbnail")
 	}
 }

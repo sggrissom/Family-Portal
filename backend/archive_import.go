@@ -62,6 +62,7 @@ type archiveImported struct {
 	MilestoneIds []int           `json:"milestoneIds,omitempty"`
 	Photos       []importedPhoto `json:"photos,omitempty"`
 	Videos       []importedVideo `json:"videos,omitempty"`
+	ClipIds      []int           `json:"clipIds,omitempty"`
 }
 
 // importedPhoto and importedVideo are committed media whose staged files
@@ -110,6 +111,9 @@ func (done archiveImported) queue() {
 	}
 	for _, video := range done.Videos {
 		EnqueueMedia(Image{Id: video.ImageId, MediaKind: MediaVideo})
+	}
+	for _, id := range done.ClipIds {
+		queueClipThumb(id)
 	}
 }
 
@@ -265,7 +269,7 @@ func importFamilyArchive(tx *vbolt.Tx, user User, familyId int, archive familyAr
 		counts, done.Videos, warnings = importVideos(tx, familyId, user.Id, archive.Videos, l, archive.staged, req.DryRun)
 		resp.Warnings = append(resp.Warnings, warnings...)
 		resp.report("videos", counts)
-		counts, warnings = importClips(tx, user.Id, archive.Clips, l)
+		counts, done.ClipIds, warnings = importClips(tx, user.Id, archive.Clips, l)
 		resp.Warnings = append(resp.Warnings, warnings...)
 		resp.report("clips", counts)
 	} else {

@@ -33,8 +33,9 @@ func buildClipExport(tx *vbolt.Tx, videos []ExportVideo) []ExportClip {
 
 // importClips adds the archive's clips to the videos the import brought in
 // or matched. A clip whose video didn't come in, or that doesn't fit it, is
-// skipped; one the video already has, by its bounds, is merged.
-func importClips(tx *vbolt.Tx, userId int, clips []ExportClip, l *archiveLedger) (counts ImportSection, warnings []string) {
+// skipped; one the video already has, by its bounds, is merged. thumbIds are
+// the new clips on videos that are already ready, which nothing else queues.
+func importClips(tx *vbolt.Tx, userId int, clips []ExportClip, l *archiveLedger) (counts ImportSection, thumbIds []int, warnings []string) {
 	for _, source := range clips {
 		videoId, ok := l.photos[source.VideoId]
 		video := GetImageById(tx, videoId)
@@ -61,6 +62,9 @@ func importClips(tx *vbolt.Tx, userId int, clips []ExportClip, l *archiveLedger)
 		}
 		writeVideoClipTx(tx, clip)
 		counts.Imported++
+		if video.Status == PhotoReady {
+			thumbIds = append(thumbIds, clip.Id)
+		}
 	}
 	if counts.Skipped > 0 {
 		warnings = append(warnings, fmt.Sprintf("%d clip(s) were not imported because their video isn't in this file or no longer fits them.", counts.Skipped))
