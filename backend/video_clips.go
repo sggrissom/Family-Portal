@@ -75,6 +75,13 @@ func GetVideoClips(tx *vbolt.Tx, videoId int) []VideoClip {
 	return clips
 }
 
+func countVideoClips(tx *vbolt.Tx, image Image) (count int) {
+	if image.IsVideo() {
+		vbolt.ReadTermCount(tx, VideoClipBySourceIndex, &image.Id, &count)
+	}
+	return
+}
+
 func writeVideoClipTx(tx *vbolt.Tx, clip VideoClip) {
 	vbolt.Write(tx, VideoClipBkt, clip.Id, &clip)
 	vbolt.SetTargetSingleTerm(tx, VideoClipBySourceIndex, clip.Id, clip.SourceImageId)

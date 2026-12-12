@@ -2640,6 +2640,7 @@ export interface PhotoWithPeople {
     people: Person[]
     similar: number[]
     match: MediaMatch | null
+    clipCount: number
 }
 
 export interface UploadInstructions {

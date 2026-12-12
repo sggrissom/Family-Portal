@@ -655,6 +655,17 @@ no record time of its own; show its video's.
   `posterMs` inside the clip. The title is trimmed, at most 120 characters.
 - Clips do not count toward the upload allowance.
 
+Gallery items (`PhotoWithPeople` from `ListFamilyPhotos`, `GetDashboard` and
+`Search`) carry `clipCount` on videos that have clips; it is left out when
+zero. Show it as an "N clips" badge.
+
+A clip link is the video's page with the clip id:
+`https://<host>/view-photo/<videoId>?clip=<clipId>`. It is a family link for
+signed-in members, covered by the `/view-photo/*` universal link; open the
+video with that clip selected, ready to play. If `ListVideoClips` for the
+video has no clip with that id, show the usual not-found. There is no
+public access to clips.
+
 ### Saving every original
 
 The Everything archive (`/api/archive?kind=everything`) carries every

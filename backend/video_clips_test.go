@@ -214,3 +214,51 @@ func TestSavingAClipLeavesTheVideoAlone(t *testing.T) {
 		}
 	})
 }
+
+func (fx resultsFixture) galleryClipCounts(t *testing.T) map[int]int {
+	t.Helper()
+	resp, err := callAs(t, fx, ListFamilyPhotos, ListFamilyPhotosRequest{})
+	if err != nil {
+		t.Fatalf("ListFamilyPhotos error = %v", err)
+	}
+	counts := map[int]int{}
+	for _, item := range resp.Photos {
+		counts[item.Image.Id] = item.ClipCount
+	}
+	return counts
+}
+
+func (fx resultsFixture) removeClip(t *testing.T, clip VideoClip) {
+	t.Helper()
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		vbolt.Delete(tx, VideoClipBkt, clip.Id)
+		vbolt.DeleteTargetTerms(tx, VideoClipBySourceIndex, clip.Id)
+		vbolt.TxCommit(tx)
+	})
+}
+
+func TestGalleryCountsClipsOnVideos(t *testing.T) {
+	fx := setupResultsFixture(t)
+	party := fx.addReadyVideo(t, "party.mov", 60_000)
+	quiet := fx.addReadyVideo(t, "quiet.mov", 60_000)
+	photo := fx.addPhotoAt(t, "still.jpg", featuresEpoch)
+	first := fx.createClip(t, CreateVideoClipRequest{VideoId: party.Id, StartMs: 0, EndMs: 5_000, PosterMs: 1_000})
+	second := fx.createClip(t, CreateVideoClipRequest{VideoId: party.Id, StartMs: 10_000, EndMs: 15_000, PosterMs: 11_000})
+
+	counts := fx.galleryClipCounts(t)
+	if len(counts) != 3 {
+		t.Fatalf("gallery should list the two videos and the photo, not the clips; got %v", counts)
+	}
+	if counts[party.Id] != 2 || counts[quiet.Id] != 0 || counts[photo.Id] != 0 {
+		t.Errorf("clip counts = %v, want party 2, quiet 0, photo 0", counts)
+	}
+
+	fx.removeClip(t, first)
+	if got := fx.galleryClipCounts(t)[party.Id]; got != 1 {
+		t.Errorf("after deleting one clip the count = %d, want 1", got)
+	}
+	fx.removeClip(t, second)
+	if got := fx.galleryClipCounts(t)[party.Id]; got != 0 {
+		t.Errorf("after deleting every clip the count = %d, want 0", got)
+	}
+}
