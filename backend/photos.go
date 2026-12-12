@@ -831,6 +831,10 @@ func servePhotoHandler(w http.ResponseWriter, r *http.Request) {
 		serveVideoFrame(w, r, image, pathParts[2])
 		return
 	}
+	if sizeVariant == "clip" && len(pathParts) == 4 {
+		serveClipThumb(w, r, image, pathParts[2])
+		return
+	}
 	if sizeVariant == "captions" {
 		serveVideoCaptions(w, image)
 		return

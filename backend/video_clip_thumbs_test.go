@@ -1,0 +1,200 @@
+package backend
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"image/jpeg"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"go.hasen.dev/vbolt"
+)
+
+type clipThumbFixture struct {
+	videoWorkerFixture
+	thumbs *clipThumbWorker
+	video  Image
+}
+
+func setupClipThumbs(t *testing.T) clipThumbFixture {
+	t.Helper()
+	fx := clipThumbFixture{videoWorkerFixture: setupVideoWorker(t)}
+	fx.thumbs = newClipThumbWorker(fx.db, fx.worker.tools, t.TempDir())
+	data := makeClip(t, fx.worker.tools, "counter.mp4",
+		"-f", "lavfi", "-i", "testsrc=size=320x240:rate=30", "-f", "lavfi", "-i", "sine=frequency=440",
+		"-t", "4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-f", "mp4")
+	uploaded := fx.upload(t, "counter.mp4", "video/mp4", data)
+	if err := fx.worker.process(uploaded.Id); err != nil {
+		t.Fatal(err)
+	}
+	fx.video = imageForTest(t, fx.db, uploaded.Id)
+	if fx.video.Status != PhotoReady {
+		t.Fatalf("test video not ready: %q", fx.video.ProcessingError)
+	}
+	return fx
+}
+
+func (fx clipThumbFixture) fetchThumb(t *testing.T, user User, clip VideoClip) *httptest.ResponseRecorder {
+	t.Helper()
+	path := clip.ThumbUrl
+	if path == "" {
+		path = fmt.Sprintf("/api/photo/%d/clip/%d/0", clip.SourceImageId, clip.Id)
+	}
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req = req.WithContext(context.WithValue(req.Context(), UserContextKey, user))
+	rec := httptest.NewRecorder()
+	servePhotoHandler(rec, req)
+	return rec
+}
+
+func (fx clipThumbFixture) listedClip(t *testing.T, id int) VideoClip {
+	t.Helper()
+	for _, c := range fx.listClips(t, fx.video.Id) {
+		if c.Id == id {
+			return c
+		}
+	}
+	t.Fatalf("clip %d not listed", id)
+	return VideoClip{}
+}
+
+func (fx clipThumbFixture) movePoster(t *testing.T, clipId, posterMs int) {
+	t.Helper()
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		var clip VideoClip
+		vbolt.Read(tx, VideoClipBkt, clipId, &clip)
+		clip.PosterMs = posterMs
+		writeVideoClipTx(tx, clip)
+		vbolt.TxCommit(tx)
+	})
+}
+
+func decodeThumb(t *testing.T, rec *httptest.ResponseRecorder) []byte {
+	t.Helper()
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("thumb fetch = %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	if _, err := jpeg.Decode(bytes.NewReader(rec.Body.Bytes())); err != nil {
+		t.Fatalf("thumb is not a jpeg: %v", err)
+	}
+	return rec.Body.Bytes()
+}
+
+func TestClipThumbnailIsGrabbedAtThePosterAndReplacedWhenItMoves(t *testing.T) {
+	fx := setupClipThumbs(t)
+	usageBefore := fx.usage(t)
+
+	clip := fx.createClip(t, CreateVideoClipRequest{VideoId: fx.video.Id, StartMs: 500, EndMs: 3500, PosterMs: 1000})
+	if clip.ThumbUrl != "" {
+		t.Fatalf("new clip already has a thumbnail %q", clip.ThumbUrl)
+	}
+	if rec := fx.fetchThumb(t, fx.owner, clip); rec.Code != http.StatusNotFound {
+		t.Fatalf("thumb before it exists = %d, want not found", rec.Code)
+	}
+
+	if err := fx.thumbs.process(clip.Id); err != nil {
+		t.Fatal(err)
+	}
+	first := fx.listedClip(t, clip.Id)
+	if first.ThumbUrl == "" {
+		t.Fatal("no thumbnail after the worker ran")
+	}
+	firstFrame := decodeThumb(t, fx.fetchThumb(t, fx.owner, first))
+
+	fx.movePoster(t, clip.Id, 3000)
+	if err := fx.thumbs.process(clip.Id); err != nil {
+		t.Fatal(err)
+	}
+	second := fx.listedClip(t, clip.Id)
+	if second.ThumbUrl == "" || second.ThumbUrl == first.ThumbUrl {
+		t.Fatalf("thumb url after moving the poster = %q, was %q", second.ThumbUrl, first.ThumbUrl)
+	}
+	if bytes.Equal(decodeThumb(t, fx.fetchThumb(t, fx.owner, second)), firstFrame) {
+		t.Fatal("thumbnail did not change with the poster time")
+	}
+
+	if got := fx.usage(t); got != usageBefore {
+		t.Fatalf("usage = %d after clips and thumbnails, want unchanged %d", got, usageBefore)
+	}
+
+	var stored []string
+	walkStore := func() {
+		stored = nil
+		vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+			vbolt.IterateAll(tx, MediaDeletionBkt, func(_ int, d MediaDeletion) bool {
+				stored = append(stored, d.Key)
+				return true
+			})
+		})
+	}
+	walkStore()
+	if len(stored) != 1 {
+		t.Fatalf("queued deletions = %v, want the replaced thumbnail", stored)
+	}
+	oldKey := stored[0]
+	if _, err := fx.store.Stat(context.Background(), oldKey); err != nil {
+		t.Fatalf("old thumbnail gone before the cleanup job: %v", err)
+	}
+	sweepMedia(fx.db, fx.store, time.Now())
+	if _, err := fx.store.Stat(context.Background(), oldKey); !errors.Is(err, ErrMediaNotFound) {
+		t.Fatalf("old thumbnail after cleanup: %v", err)
+	}
+	decodeThumb(t, fx.fetchThumb(t, fx.owner, second))
+}
+
+func TestClipThumbnailWaitsForAMovedPoster(t *testing.T) {
+	fx := setupClipThumbs(t)
+	clip := fx.createClip(t, CreateVideoClipRequest{VideoId: fx.video.Id, StartMs: 500, EndMs: 3500, PosterMs: 1000})
+
+	fx.thumbs.beforeSave = func(clipId int) { fx.movePoster(t, clipId, 2000) }
+	if err := fx.thumbs.process(clip.Id); err != nil {
+		t.Fatal(err)
+	}
+	fx.thumbs.beforeSave = nil
+	if got := fx.listedClip(t, clip.Id); got.ThumbUrl != "" {
+		t.Fatalf("kept a frame for a poster time that moved: %q", got.ThumbUrl)
+	}
+	if err := fx.thumbs.process(clip.Id); err != nil {
+		t.Fatal(err)
+	}
+	if got := fx.listedClip(t, clip.Id); got.ThumbUrl == "" {
+		t.Fatal("no thumbnail for the new poster time")
+	}
+}
+
+func TestClipThumbnailFollowsVideoAccess(t *testing.T) {
+	fx := setupClipThumbs(t)
+	clip := fx.createClip(t, CreateVideoClipRequest{VideoId: fx.video.Id, StartMs: 500, EndMs: 2500, PosterMs: 1500})
+	if err := fx.thumbs.process(clip.Id); err != nil {
+		t.Fatal(err)
+	}
+	clip = fx.listedClip(t, clip.Id)
+
+	viewer := fx.member(t, "viewer-thumbs@example.com", AccessView)
+	decodeThumb(t, fx.fetchThumb(t, viewer.owner, clip))
+
+	if rec := fx.fetchThumb(t, fx.outsiderUser(t), clip); rec.Code != http.StatusNotFound {
+		t.Fatalf("other family fetched a clip thumbnail: %d", rec.Code)
+	}
+
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		if membership, found := FindMembership(tx, viewer.owner.Id, fx.familyId); found {
+			deleteMembershipTx(tx, membership)
+		}
+		vbolt.TxCommit(tx)
+	})
+	if rec := fx.fetchThumb(t, viewer.owner, clip); rec.Code != http.StatusNotFound {
+		t.Fatalf("revoked member fetched a clip thumbnail: %d", rec.Code)
+	}
+
+	other := fx.addReadyVideo(t, "other.mov", 10_000)
+	wrongVideo := clip
+	wrongVideo.ThumbUrl = fmt.Sprintf("/api/photo/%d/clip/%d/1500", other.Id, clip.Id)
+	if rec := fx.fetchThumb(t, fx.owner, wrongVideo); rec.Code != http.StatusNotFound {
+		t.Fatalf("clip thumbnail served under another video: %d", rec.Code)
+	}
+}

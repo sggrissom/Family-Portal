@@ -89,6 +89,7 @@ func InitializeVideoWorker(db *vbolt.DB) {
 	videoUnavailableReason = ""
 	videoProcessingAvailable = func() bool { return w.isRunning() }
 	w.run(func() []int { return videosNeedingProcessing(db) })
+	startClipThumbWorker(db, tools, scratch)
 	LogInfo(LogCategoryWorker, "Video worker started", map[string]interface{}{"ffmpeg": tools.ffmpeg})
 }
 
@@ -110,7 +111,8 @@ func StopVideoWorker(ctx context.Context) bool {
 		return true
 	}
 	globalVideoWorker.cancel()
-	return globalVideoWorker.stopWait(ctx)
+	stopped := stopClipThumbWorker(ctx)
+	return globalVideoWorker.stopWait(ctx) && stopped
 }
 
 func videosNeedingProcessing(db *vbolt.DB) (ids []int) {

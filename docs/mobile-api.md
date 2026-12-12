@@ -636,7 +636,7 @@ bounds are a convenience, not access control. Clips are never gallery items;
 a client that ignores them still sees each video as one item.
 
 A clip is `{id, familyId, sourceImageId, startMs, endMs, posterMs, title,
-createdBy, createdAt, updatedAt, revision}`. Times are whole milliseconds from
+createdBy, createdAt, updatedAt, revision, thumbUrl}`. Times are whole milliseconds from
 the start of the video; `endMs` is exclusive and `posterMs` lies in
 `[startMs, endMs)`. An empty `title` means "show the time range". A clip has
 no record time of its own; show its video's.
@@ -654,6 +654,13 @@ no record time of its own; show its video's.
 - `0 <= startMs`, `endMs - startMs >= 500`, `endMs <= durationMs`, and
   `posterMs` inside the clip. The title is trimmed, at most 120 characters.
 - Clips do not count toward the upload allowance.
+
+**Clip thumbnails.** The server grabs a JPEG at `posterMs` in the background
+after a clip is saved or its `posterMs` changes. Until then `thumbUrl` is
+empty: show a placeholder and pick it up on the next list. `thumbUrl`
+(`/api/photo/<videoId>/clip/<clipId>/<posterMs>`) changes with the poster, so
+it can be cached. Fetching it needs view access to the video; anything else is
+404. Thumbnails do not count toward the upload allowance.
 
 ### Saving every original
 

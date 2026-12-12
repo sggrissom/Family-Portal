@@ -39,10 +39,13 @@ type VideoClip struct {
 	CreatedAt     time.Time `json:"createdAt"`
 	UpdatedAt     time.Time `json:"updatedAt"`
 	Revision      int       `json:"revision"`
+	ThumbKey      string    `json:"-"`
+	ThumbMs       int       `json:"-"`
+	ThumbUrl      string    `json:"thumbUrl"`
 }
 
 func PackVideoClip(self *VideoClip, buf *vpack.Buffer) {
-	vpack.Version(1, buf)
+	version := vpack.Version(2, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Int(&self.SourceImageId, buf)
@@ -54,6 +57,10 @@ func PackVideoClip(self *VideoClip, buf *vpack.Buffer) {
 	vpack.Time(&self.CreatedAt, buf)
 	vpack.Time(&self.UpdatedAt, buf)
 	vpack.Int(&self.Revision, buf)
+	if version >= 2 {
+		vpack.String(&self.ThumbKey, buf)
+		vpack.Int(&self.ThumbMs, buf)
+	}
 }
 
 var VideoClipBkt = vbolt.Bucket(&cfg.Info, "video_clips", vpack.FInt, PackVideoClip)
@@ -65,6 +72,9 @@ func GetVideoClips(tx *vbolt.Tx, videoId int) []VideoClip {
 	clips := []VideoClip{}
 	if len(ids) > 0 {
 		vbolt.ReadSlice(tx, VideoClipBkt, ids, &clips)
+	}
+	for i := range clips {
+		clips[i] = withThumbUrl(clips[i])
 	}
 	sort.Slice(clips, func(i, j int) bool {
 		if clips[i].StartMs != clips[j].StartMs {
@@ -182,5 +192,6 @@ func CreateVideoClip(ctx *vbeam.Context, req CreateVideoClipRequest) (resp Video
 	writeVideoClipTx(ctx.Tx, clip)
 	resp.Clip = clip
 	vbolt.TxCommit(ctx.Tx)
+	queueClipThumb(clip.Id)
 	return
 }
