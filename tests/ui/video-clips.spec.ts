@@ -59,6 +59,9 @@ test("two overlapping clips are saved from a video, and one plays only its stret
     await editor.getByLabel("Clip end").fill("6");
     await editor.getByLabel("Clip start").fill("4");
     await expect(editor.getByText("Length 0:02")).toBeVisible();
+    await expect(editor.getByText("Poster 0:05.0")).toBeVisible();
+    await editor.getByLabel("Poster frame").fill("4.2");
+    await expect(editor.getByText("Poster 0:04.2")).toBeVisible();
     await editor.getByLabel("Title").fill("The joke");
     await editor.getByRole("button", { name: "Save clip" }).click();
 
@@ -101,8 +104,16 @@ test("two overlapping clips are saved from a video, and one plays only its stret
   });
 
   await test.step("the clips are still there after a reload", async () => {
-    await page.reload();
+    await expect(async () => {
+      await page.reload();
+      await expect(clips.locator(".video-clip-thumb img")).toHaveCount(2, { timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
     await expect(clips.locator(".video-clip-item")).toHaveCount(2);
+    for (const thumb of await clips.locator(".video-clip-thumb img").all()) {
+      await expect
+        .poll(() => thumb.evaluate(img => (img as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0);
+    }
   });
 
   await test.step("edit the joke to run 0:03 to 0:06 and rename it", async () => {
@@ -274,6 +285,10 @@ test("a clip can be made and saved from the keyboard alone", async ({ page, requ
   await expect.poll(() => videoTime(page), { timeout: 15_000 }).toBeGreaterThan(5);
   await expect.poll(() => videoTime(page), { timeout: 5_000 }).toBeLessThan(2);
 
+  await page.keyboard.press("Tab");
+  await expect(editor.getByLabel("Poster frame")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(editor.getByRole("button", { name: "Set poster at playhead" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(editor.getByLabel("Title")).toBeFocused();
   await page.keyboard.type("From the keys");

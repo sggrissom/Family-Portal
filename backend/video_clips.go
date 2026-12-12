@@ -42,12 +42,15 @@ type VideoClip struct {
 	CreatedAt     time.Time `json:"createdAt"`
 	UpdatedAt     time.Time `json:"updatedAt"`
 	Revision      int       `json:"revision"`
+	ThumbKey      string    `json:"-"`
+	ThumbMs       int       `json:"-"`
 
 	CreatedByName string `json:"createdByName"`
+	ThumbUrl      string `json:"thumbUrl"`
 }
 
 func PackVideoClip(self *VideoClip, buf *vpack.Buffer) {
-	vpack.Version(1, buf)
+	version := vpack.Version(2, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Int(&self.SourceImageId, buf)
@@ -59,6 +62,10 @@ func PackVideoClip(self *VideoClip, buf *vpack.Buffer) {
 	vpack.Time(&self.CreatedAt, buf)
 	vpack.Time(&self.UpdatedAt, buf)
 	vpack.Int(&self.Revision, buf)
+	if version >= 2 {
+		vpack.String(&self.ThumbKey, buf)
+		vpack.Int(&self.ThumbMs, buf)
+	}
 }
 
 var VideoClipBkt = vbolt.Bucket(&cfg.Info, "video_clips", vpack.FInt, PackVideoClip)
@@ -70,6 +77,9 @@ func GetVideoClips(tx *vbolt.Tx, videoId int) []VideoClip {
 	clips := []VideoClip{}
 	if len(ids) > 0 {
 		vbolt.ReadSlice(tx, VideoClipBkt, ids, &clips)
+	}
+	for i := range clips {
+		clips[i] = withThumbUrl(clips[i])
 	}
 	sort.Slice(clips, func(i, j int) bool {
 		if clips[i].StartMs != clips[j].StartMs {
@@ -207,6 +217,7 @@ func CreateVideoClip(ctx *vbeam.Context, req CreateVideoClipRequest) (resp Video
 	clip.CreatedByName = GetUser(ctx.Tx, clip.CreatedBy).Name
 	resp.Clip = clip
 	vbolt.TxCommit(ctx.Tx)
+	queueClipThumb(clip.Id)
 	return
 }
 
@@ -252,6 +263,7 @@ func UpdateVideoClip(ctx *vbeam.Context, req UpdateVideoClipRequest) (resp Video
 	if err = checkClipBounds(video, req.StartMs, req.EndMs, req.PosterMs); err != nil {
 		return
 	}
+	posterMoved := clip.PosterMs != req.PosterMs
 	clip.StartMs = req.StartMs
 	clip.EndMs = req.EndMs
 	clip.PosterMs = req.PosterMs
@@ -260,8 +272,11 @@ func UpdateVideoClip(ctx *vbeam.Context, req UpdateVideoClipRequest) (resp Video
 	clip.UpdatedAt = time.Now()
 	writeVideoClipTx(ctx.Tx, clip)
 	clip.CreatedByName = GetUser(ctx.Tx, clip.CreatedBy).Name
-	resp.Clip = clip
+	resp.Clip = withThumbUrl(clip)
 	vbolt.TxCommit(ctx.Tx)
+	if posterMoved {
+		queueClipThumb(clip.Id)
+	}
 	return
 }
 
@@ -292,7 +307,9 @@ func DeleteVideoClip(ctx *vbeam.Context, req DeleteVideoClipRequest) (resp Delet
 		err = ErrClipChanged
 		return
 	}
+	removeClipThumbTx(ctx.Tx, clip)
 	deleteVideoClipTx(ctx.Tx, clip.Id)
 	vbolt.TxCommit(ctx.Tx)
+	kickMediaJanitor()
 	return
 }

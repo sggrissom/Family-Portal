@@ -60,8 +60,17 @@ block(`
   aspect-ratio: 16 / 9;
   flex: none;
   border-radius: 4px;
+  overflow: hidden;
   background: var(--bg);
   color: var(--muted);
+}
+`);
+
+block(`
+.video-clip-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 `);
 
@@ -210,6 +219,27 @@ block(`
   gap: 1rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+`);
+
+block(`
+.clip-poster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 1rem;
+  font-variant-numeric: tabular-nums;
+}
+`);
+
+block(`
+.clip-poster-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1;
+  min-width: 12rem;
+  max-width: 24rem;
 }
 `);
 

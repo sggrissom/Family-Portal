@@ -636,8 +636,8 @@ bounds are a convenience, not access control. Clips are never gallery items;
 a client that ignores them still sees each video as one item.
 
 A clip is `{id, familyId, sourceImageId, startMs, endMs, posterMs, title,
-createdBy, createdByName, createdAt, updatedAt, revision}`; `createdByName`
-is who added it, for display. Times are whole milliseconds from
+createdBy, createdByName, createdAt, updatedAt, revision, thumbUrl}`;
+`createdByName` is who added it, for display. Times are whole milliseconds from
 the start of the video; `endMs` is exclusive and `posterMs` lies in
 `[startMs, endMs)`. An empty `title` means "show the time range". A clip has
 no record time of its own; show its video's.
@@ -681,6 +681,13 @@ signed-in members, covered by the `/view-photo/*` universal link; open the
 video with that clip selected, ready to play. If `ListVideoClips` for the
 video has no clip with that id, show the usual not-found. There is no
 public access to clips.
+
+**Clip thumbnails.** The server grabs a JPEG at `posterMs` in the background
+after a clip is saved or its `posterMs` changes. Until then `thumbUrl` is
+empty: show a placeholder and pick it up on the next list. `thumbUrl`
+(`/api/photo/<videoId>/clip/<clipId>/<posterMs>`) changes with the poster, so
+it can be cached. Fetching it needs view access to the video; anything else is
+404. Thumbnails do not count toward the upload allowance.
 
 ### Saving every original
 
