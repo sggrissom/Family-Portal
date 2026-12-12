@@ -56,6 +56,16 @@ _Avoid_: Cache, metadata
 A whole-site database copy taken for disaster recovery. It is not a family archive.
 _Avoid_: Backup bundle, export
 
+### Videos
+
+**Video**:
+A whole recording the family uploaded, played from start to finish.
+_Avoid_: Recording, footage, performance (for the video itself)
+
+**Clip**:
+A named stretch of one video, saved without changing or copying the video. A video can have any number of clips, and they may overlap. Deleting the video deletes its clips.
+_Avoid_: Highlight, selection, cut, moment
+
 ### Activities
 
 **Event**:

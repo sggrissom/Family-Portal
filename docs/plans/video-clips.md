@@ -1,8 +1,9 @@
 # Video clips
 
-**Status** — Proposal for the Go backend, web client and iOS companion.
+**Status** — First release specified in #418 (tickets #419–#428). The storage
+decision is recorded in [ADR 0005](../adr/0005-clips-reference-their-video.md).
 
-Save a moment worth revisiting without trimming the family recording. A clip
+Save a stretch of a video worth revisiting without trimming the video. A clip
 has its own identity and refers to one continuous time range in a video.
 One video can have any number of clips, including overlapping selections.
 
@@ -34,8 +35,9 @@ current upload limits and support both local storage and object storage.
    playhead, extending up to ten seconds ahead. At the end, select the last
    ten seconds instead. **Clip last 10 seconds** selects the interval ending
    at the playhead, clamped to zero. Disable that shortcut at zero.
-2. Show a filmstrip with two handles, start and end times, and the resulting
-   duration. Provide accessible controls to set either boundary at the playhead
+2. Show a timeline bar with two handles, start and end times, and the
+   resulting duration (a filmstrip can come later). Require at least 0.5
+   seconds. Provide accessible controls to set either boundary at the playhead
    and nudge it by 0.1 seconds. Keep the controls usable without thumbnails.
 3. Loop the selection for preview. Let the user add an optional title and
    choose a poster inside the range. Default to the midpoint.
@@ -79,8 +81,8 @@ source image ID. A clip always points to a video, never another clip.
 | --- | --- |
 | `id`, `familyId`, `sourceImageId` | Stable ID and immutable source. Derive family from the source. |
 | `startMs`, `endMs` | Integer milliseconds from source start. Require `0 <= startMs < endMs <= durationMs`. End is exclusive. |
-| `posterMs` | Source timestamp in the selected interval. Use a placeholder until an in-range frame is available. |
-| `title` | Optional, trimmed. Display the recording date from the source. |
+| `posterMs` | Source timestamp in the selected interval. The server grabs that frame with FFmpeg on save; use a placeholder until it exists. |
+| `title` | Optional, trimmed. A clip has no date of its own: display the source's record time. |
 | `createdBy`, `createdAt`, `updatedAt`, `revision` | Server-managed. Reject stale edits or deletes and offer reload. |
 
 Register list-by-source, create, update and delete procedures. Return the
@@ -95,12 +97,15 @@ continue to treat a video as a single media item.
   transaction. Reject invalid bounds, missing sources, photos and pending or
   failed uploads. Reuse [authorized playback](../../backend/video_playback.go).
   Never persist signed URLs.
-- Warn before source deletion with the number of affected clips. Hide clips
-  whenever the source is hidden. On permanent deletion remove clip records
-  and indexes with the source and queue derivative cleanup.
-- Include clip metadata in the [family archive](../family-archive.md). Restore
-  after remapping source IDs, validate bounds and report missing sources.
-  Export the recording once. Older archives restore with no clips.
+- Warn before source deletion with the number of affected clips. On
+  permanent deletion remove clip records and indexes with the source and
+  queue derivative cleanup. If the source's stored duration shrinks, return
+  clips trimmed to it and mark any left under the minimum as unplayable;
+  never delete them automatically.
+- Include clip records in the Everything [family archive](../family-archive.md),
+  not in Records. Restore after remapping source IDs, validate bounds and
+  report missing sources. Export the video once. Older archives restore with
+  no clips. Clip posters are derived data and are rebuilt after restore.
 
 ### Acceptance checks
 
