@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { VNode } from "preact";
 import { VideoPlayer } from "./VideoPlayer";
+import { VideoTranscript } from "./VideoTranscript";
 import type { Image, GetVideoPlaybackResponse, GetVideoTranscriptResponse } from "../server";
 
 const mocks = vi.hoisted(() => ({
@@ -33,7 +34,7 @@ function render(id = 1) {
   return VideoPlayer({ photo: { id, status: 0 } as Image, playback });
 }
 
-function find(node: any, type: string): VNode<any> | undefined {
+function find(node: any, type: unknown): VNode<any> | undefined {
   if (!node || typeof node !== "object") return;
   if (node.type === type) return node;
   for (const child of [node.props?.children].flat(Infinity)) {
@@ -118,6 +119,212 @@ describe("video error recovery", () => {
     pending.resolve({ status: 206 });
     await checking;
     expect(mocks.state.problem).toBe("");
+  });
+});
+
+describe("clip bounds", () => {
+  let frames: FrameRequestCallback[];
+
+  beforeEach(() => {
+    frames = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+  });
+
+  function runFrames() {
+    const pending = frames;
+    frames = [];
+    for (const cb of pending) cb(0);
+  }
+
+  type Props = { startAt?: number; endAt?: number; loop?: boolean; id?: number };
+
+  function renderClip({ id = 1, ...props }: Props = {}, pb = playback) {
+    return VideoPlayer({ photo: { id, status: 0 } as Image, playback: pb, ...props });
+  }
+
+  function fakeVideo(src = playback.playbackUrl) {
+    const video = {
+      currentSrc: src,
+      currentTime: 0,
+      paused: true,
+      readyState: 1,
+      error: null as { code: number } | null,
+      play: vi.fn(() => {
+        video.paused = false;
+        return Promise.resolve();
+      }),
+      pause: vi.fn(() => {
+        video.paused = true;
+      }),
+    };
+    return video;
+  }
+
+  function mount(props: Props = {}, pb = playback) {
+    const vnode = find(renderClip(props, pb), "video")!;
+    const video = fakeVideo(pb.playbackUrl);
+    (vnode.ref as (el: unknown) => void)(video);
+    vnode.props.onLoadedMetadata({ currentTarget: video });
+    return { vnode, video };
+  }
+
+  function fire(vnode: VNode<any>, video: unknown, event: string) {
+    vnode.props[event]?.({ currentTarget: video });
+  }
+
+  function scrubber(props: Props = {}) {
+    return find(renderClip(props), "input");
+  }
+
+  it("seeks to the clip start and shows a scrubber from 0:00 to the clip length", () => {
+    const clip = { startAt: 24, endAt: 29 };
+    const { vnode, video } = mount(clip);
+    expect(video.currentTime).toBe(24);
+    expect(vnode.props.controls).toBeFalsy();
+    const range = scrubber(clip)!;
+    expect(range.props.type).toBe("range");
+    expect(range.props.min).toBe(0);
+    expect(range.props.max).toBe(5);
+    expect(range.props.value).toBe(0);
+  });
+
+  const clip = { startAt: 24, endAt: 29 };
+
+  function play(vnode: VNode<any>, video: ReturnType<typeof fakeVideo>) {
+    video.play();
+    fire(vnode, video, "onPlay");
+  }
+
+  it("stops at the end, checking the playback clock between timeupdates", () => {
+    const { vnode, video } = mount(clip);
+    play(vnode, video);
+    video.currentTime = 28.5;
+    runFrames();
+    expect(video.paused).toBe(false);
+    video.currentTime = 29.02;
+    runFrames();
+    expect(video.paused).toBe(true);
+    expect(video.currentTime).toBe(29);
+  });
+
+  it("stops at the end on timeupdate too", () => {
+    const { vnode, video } = mount(clip);
+    play(vnode, video);
+    video.currentTime = 29.3;
+    fire(vnode, video, "onTimeUpdate");
+    expect(video.paused).toBe(true);
+    expect(video.currentTime).toBe(29);
+  });
+
+  it("holds seeks inside the clip", () => {
+    const { vnode, video } = mount(clip);
+    video.currentTime = 60;
+    fire(vnode, video, "onSeeked");
+    expect(video.currentTime).toBe(29);
+    video.currentTime = 3;
+    fire(vnode, video, "onSeeking");
+    expect(video.currentTime).toBe(24);
+  });
+
+  it("maps the scrubber to video time", () => {
+    const { video } = mount(clip);
+    scrubber(clip)!.props.onInput({ currentTarget: { value: "2.5" } });
+    expect(video.currentTime).toBe(26.5);
+    expect(scrubber(clip)!.props.value).toBe(2.5);
+  });
+
+  it("keeps transcript jumps inside the clip", () => {
+    const { video } = mount(clip);
+    const transcript = find(renderClip(clip), VideoTranscript)!;
+    transcript.props.onSeek(26);
+    expect(video.currentTime).toBe(26);
+    transcript.props.onSeek(90);
+    expect(video.currentTime).toBe(24);
+    transcript.props.onSeek(2);
+    expect(video.currentTime).toBe(24);
+  });
+
+  it("replays from the start after stopping at the end", () => {
+    const { vnode, video } = mount(clip);
+    play(vnode, video);
+    video.currentTime = 29.1;
+    runFrames();
+    play(vnode, video);
+    expect(video.currentTime).toBe(24);
+    expect(video.paused).toBe(false);
+  });
+
+  it("keeps the bounds after the playback URL is renewed", async () => {
+    mocks.fetch.mockResolvedValue({ status: 403 });
+    const renewed = { ...playback, playbackUrl: "https://media.example/renewed.mp4" };
+    mocks.getPlayback.mockResolvedValue([renewed, ""]);
+    const { vnode, video } = mount(clip);
+    play(vnode, video);
+    video.currentTime = 27;
+    fire(vnode, video, "onTimeUpdate");
+    video.error = { code: 2 };
+    await vnode.props.onError({ currentTarget: video });
+
+    const fresh = mount(clip, renewed);
+    expect(fresh.vnode.key).not.toBe(vnode.key);
+    expect(fresh.video.currentTime).toBe(27);
+    expect(fresh.vnode.props.controls).toBeFalsy();
+    fresh.video.currentTime = 29.5;
+    fire(fresh.vnode, fresh.video, "onTimeUpdate");
+    expect(fresh.video.currentTime).toBe(29);
+    expect(fresh.video.paused).toBe(true);
+  });
+
+  it("applies new bounds on the same player", () => {
+    const { video } = mount(clip);
+    const next = { startAt: 40, endAt: 45 };
+    const vnode = find(renderClip(next), "video")!;
+    expect(video.currentTime).toBe(40);
+    expect(scrubber(next)!.props.max).toBe(5);
+    play(vnode, video);
+    video.currentTime = 45.2;
+    runFrames();
+    expect(video.paused).toBe(true);
+    expect(video.currentTime).toBe(45);
+  });
+
+  it("loops only when asked to", () => {
+    const looping = { ...clip, loop: true };
+    const { vnode, video } = mount(looping);
+    play(vnode, video);
+    video.currentTime = 29.05;
+    runFrames();
+    expect(video.paused).toBe(false);
+    expect(video.currentTime).toBe(24);
+  });
+
+  it("behaves as before without an end time", () => {
+    const { vnode, video } = mount({ startAt: 24 });
+    expect(video.currentTime).toBe(24);
+    expect(vnode.props.controls).toBe(true);
+    expect(scrubber({ startAt: 24 })).toBeUndefined();
+    play(vnode, video);
+    video.currentTime = 90;
+    fire(vnode, video, "onSeeked");
+    fire(vnode, video, "onTimeUpdate");
+    runFrames();
+    expect(video.currentTime).toBe(90);
+    expect(video.paused).toBe(false);
+    const transcript = find(renderClip({ startAt: 24 }), VideoTranscript)!;
+    transcript.props.onSeek(5);
+    expect(video.currentTime).toBe(5);
+  });
+
+  it("returns to the full video at the same moment when the end time goes away", () => {
+    const { vnode, video } = mount(clip);
+    play(vnode, video);
+    video.currentTime = 26;
+    renderClip({ startAt: 24 });
+    expect(video.currentTime).toBe(26);
+    video.currentTime = 40;
+    fire(vnode, video, "onTimeUpdate");
+    expect(video.currentTime).toBe(40);
+    expect(video.paused).toBe(false);
   });
 });
 

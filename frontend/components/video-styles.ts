@@ -88,6 +88,32 @@ block(`
 `);
 
 block(`
+.video-clip-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 36rem;
+}
+`);
+
+block(`
+.video-clip-controls input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+`);
+
+block(`
+.video-clip-time {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+`);
+
+block(`
 .video-player-actions {
   display: flex;
   flex-wrap: wrap;

@@ -1,13 +1,15 @@
 import * as preact from "preact";
 import * as vlens from "vlens";
 import * as core from "vlens/core";
-import { Download, RotateCcw } from "lucide-preact";
+import { Download, Pause, Play, RotateCcw } from "lucide-preact";
 import * as server from "../server";
 import { Icon } from "./Icon";
 import { FullImage } from "./ResponsiveImage";
 import { usePhotoStatus, Status } from "../hooks/usePhotoStatus";
 import { canProbablyPlay, classifyPlaybackError, type PlaybackProblem } from "../lib/videoPlayback";
 import { uploadUrl } from "../lib/videoUpload";
+import { formatDuration } from "../lib/videoFiles";
+import { clipLengthMs, toClipMs, toVideoMs, type ClipBounds } from "../lib/clipTimes";
 import { VideoTranscript } from "./VideoTranscript";
 import "./video-styles";
 
@@ -25,6 +27,9 @@ type PlayerState = {
   element: HTMLVideoElement | null;
   attempt: number;
   renewing: boolean;
+  clip: ClipBounds | null;
+  loop: boolean;
+  ticking: boolean;
 };
 
 const usePlayerState = vlens.declareHook(
@@ -42,6 +47,9 @@ const usePlayerState = vlens.declareHook(
     element: null,
     attempt: 0,
     renewing: false,
+    clip: null,
+    loop: false,
+    ticking: false,
   })
 );
 
@@ -117,13 +125,65 @@ function onProgress(state: PlayerState, event: Event) {
   const video = event.currentTarget as HTMLVideoElement;
   if (video.error || video.readyState < 1 || !state.playback) return;
   if (!video.currentSrc.endsWith(state.playback.playbackUrl)) return;
+  holdInside(state, video);
   state.position = video.currentTime;
   state.playing = !video.paused;
+  if (state.clip) vlens.scheduleRedraw();
+}
+
+function insideClip(clip: ClipBounds, seconds: number): number {
+  const ms = seconds * 1000;
+  return (ms >= clip.startMs && ms < clip.endMs ? ms : clip.startMs) / 1000;
+}
+
+function holdInside(state: PlayerState, video: HTMLVideoElement) {
+  const clip = state.clip;
+  if (!clip) return;
+  const ms = video.currentTime * 1000;
+  if (ms < clip.startMs) {
+    video.currentTime = clip.startMs / 1000;
+  } else if (ms >= clip.endMs) {
+    if (state.loop && !video.paused) {
+      video.currentTime = clip.startMs / 1000;
+    } else {
+      video.pause();
+      if (video.currentTime !== clip.endMs / 1000) video.currentTime = clip.endMs / 1000;
+    }
+  }
+}
+
+function watchClock(state: PlayerState, video: HTMLVideoElement) {
+  if (state.ticking) return;
+  state.ticking = true;
+  const tick = () => {
+    if (state.element !== video || video.paused || !state.clip) {
+      state.ticking = false;
+      return;
+    }
+    holdInside(state, video);
+    state.position = video.currentTime;
+    vlens.scheduleRedraw();
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+function onPlay(state: PlayerState, event: Event) {
+  const video = event.currentTarget as HTMLVideoElement;
+  const clip = state.clip;
+  if (clip) {
+    video.currentTime = insideClip(clip, video.currentTime);
+    watchClock(state, video);
+  }
+  onProgress(state, event);
 }
 
 function onLoadedMetadata(state: PlayerState, event: Event) {
   const video = event.currentTarget as HTMLVideoElement;
-  if (state.resumeAt > 0) {
+  if (state.clip) {
+    video.currentTime = insideClip(state.clip, state.resumeAt);
+    state.resumeAt = 0;
+  } else if (state.resumeAt > 0) {
     video.currentTime = state.resumeAt;
     state.resumeAt = 0;
   }
@@ -194,22 +254,87 @@ const DownloadLink = ({ playback }: { playback: server.GetVideoPlaybackResponse 
 function seek(state: PlayerState, seconds: number) {
   const video = state.element;
   if (!video) return;
-  video.currentTime = seconds;
+  video.currentTime = state.clip ? insideClip(state.clip, seconds) : seconds;
   video.play().catch(() => {});
+}
+
+function applyBounds(state: PlayerState, clip: ClipBounds | null) {
+  const changed = clip?.startMs !== state.clip?.startMs || clip?.endMs !== state.clip?.endMs;
+  state.clip = clip;
+  if (!changed || !clip) return;
+  const video = state.element;
+  if (video && video.readyState >= 1) {
+    video.currentTime = clip.startMs / 1000;
+    state.position = video.currentTime;
+  } else {
+    state.resumeAt = clip.startMs / 1000;
+  }
+}
+
+function scrubTo(state: PlayerState, clip: ClipBounds, event: Event) {
+  const video = state.element;
+  if (!video) return;
+  const clipSeconds = Number((event.currentTarget as HTMLInputElement).value);
+  video.currentTime = toVideoMs(clip, clipSeconds * 1000) / 1000;
+  state.position = video.currentTime;
+  vlens.scheduleRedraw();
+}
+
+function togglePlay(state: PlayerState) {
+  const video = state.element;
+  if (!video) return;
+  if (video.paused) video.play().catch(() => {});
+  else video.pause();
+}
+
+function clipControls(state: PlayerState, clip: ClipBounds) {
+  const lengthMs = clipLengthMs(clip);
+  const atMs = toClipMs(clip, state.position * 1000);
+  return (
+    <div className="video-clip-controls">
+      <button
+        className="btn btn-outline"
+        aria-label={state.playing ? "Pause" : "Play"}
+        onClick={() => togglePlay(state)}
+      >
+        <Icon symbol={state.playing ? Pause : Play} />
+      </button>
+      <input
+        type="range"
+        aria-label="Clip position"
+        min={0}
+        max={lengthMs / 1000}
+        step={0.1}
+        value={atMs / 1000}
+        onInput={e => scrubTo(state, clip, e)}
+      />
+      <span className="video-clip-time">
+        {formatDuration(atMs)} / {formatDuration(lengthMs)}
+      </span>
+    </div>
+  );
 }
 
 export const VideoPlayer = ({
   photo,
   playback,
   startAt = 0,
+  endAt,
+  loop = false,
   transcript = null,
 }: {
   photo: server.Image;
   playback: server.GetVideoPlaybackResponse | null;
   startAt?: number;
+  endAt?: number;
+  loop?: boolean;
   transcript?: server.GetVideoTranscriptResponse | null;
 }) => {
   const state = usePlayerState();
+  const clip =
+    endAt === undefined
+      ? null
+      : { startMs: Math.round(startAt * 1000), endMs: Math.round(endAt * 1000) };
   if (state.photoId !== photo.id) {
     state.attempt++;
     Object.assign(state, {
@@ -225,8 +350,12 @@ export const VideoPlayer = ({
       watching: false,
       element: null,
       renewing: false,
+      clip,
+      ticking: false,
     });
   }
+  applyBounds(state, clip);
+  state.loop = loop;
   const transcriptPanel = (
     <VideoTranscript
       photoId={photo.id}
@@ -334,7 +463,7 @@ export const VideoPlayer = ({
         }}
         src={uploadUrl(p.playbackUrl)}
         poster={photo.filePath ? `/api/photo/${photo.id}/xlarge` : undefined}
-        controls
+        controls={!state.clip}
         playsInline
         preload="metadata"
         width={photo.width || undefined}
@@ -342,9 +471,12 @@ export const VideoPlayer = ({
         onError={e => onPlaybackError(state, e)}
         onLoadedMetadata={e => onLoadedMetadata(state, e)}
         onTimeUpdate={e => onProgress(state, e)}
-        onPlay={e => onProgress(state, e)}
+        onPlay={e => onPlay(state, e)}
         onPause={e => onProgress(state, e)}
+        onSeeking={e => onProgress(state, e)}
+        onSeeked={e => onProgress(state, e)}
       />
+      {state.clip && clipControls(state, state.clip)}
       {state.problem === "network" && (
         <p className="video-player-note" role="alert">
           <strong>Playback stopped</strong>
