@@ -16,7 +16,7 @@ import {
 } from "../../lib/dateUtils";
 import { dayKey, dayLabel } from "../../lib/daySummary";
 import { cellHeadline, eventStatus } from "../../lib/activityResults";
-import { ActivityLabels, activityKindIcon, labelsFor } from "./labels";
+import { ActivityKindTheater, ActivityLabels, activityKindIcon, labelsFor } from "./labels";
 import { DateBlock } from "./performance-card";
 import { chipOrder } from "../../lib/familyGroups";
 import "./activities-styles";
@@ -142,6 +142,11 @@ type EntryForm = {
   level: string;
   notes: string;
   personIds: number[];
+  roles: Record<number, string>;
+  addRun: boolean;
+  runStart: string;
+  runEnd: string;
+  venue: string;
 };
 
 const blankEntryForm = (): EntryForm => ({
@@ -152,6 +157,11 @@ const blankEntryForm = (): EntryForm => ({
   level: "",
   notes: "",
   personIds: [],
+  roles: {},
+  addRun: false,
+  runStart: "",
+  runEnd: "",
+  venue: "",
 });
 
 const useSeasonState = vlens.declareHook(
@@ -249,7 +259,11 @@ export function view(route: string, prefix: string, data: SeasonPageData): preac
             {editable && !state.addingEvent && (
               <button
                 className="btn btn-secondary btn-small"
-                onClick={vlens.cachePartial(onShowEventForm, state)}
+                onClick={vlens.cachePartial(
+                  onShowEventForm,
+                  state,
+                  overview.activity.kind === ActivityKindTheater
+                )}
                 disabled={state.saving}
               >
                 Add {labels.event.toLowerCase()}
@@ -308,7 +322,11 @@ export function view(route: string, prefix: string, data: SeasonPageData): preac
             {editable && !state.addingEntry && (
               <button
                 className="btn btn-secondary btn-small"
-                onClick={vlens.cachePartial(onShowEntryForm, state)}
+                onClick={vlens.cachePartial(
+                  onShowEntryForm,
+                  state,
+                  overview.activity.kind === ActivityKindTheater
+                )}
                 disabled={state.saving}
               >
                 Add {labels.entry.toLowerCase()}
@@ -655,7 +673,7 @@ const EntryRow = ({
   const traits = [entry.format, entry.style, entry.division, entry.level]
     .filter(part => part)
     .join(" · ");
-  const roster = rosterNames(data.people, entryView.personIds);
+  const roster = rosterNames(data.people, entryView.personIds, entryView.roles);
   const count = state.entryAppearanceCounts[entry.id] ?? 0;
 
   return (
@@ -741,6 +759,37 @@ const EntryFormFields = ({
         disabled={state.saving}
       />
     </div>
+    {state.addingEntry && labels.entry === "Production" && (
+      <div className="form-group">
+        <label>
+          <input
+            type="checkbox"
+            checked={state.entryForm.addRun}
+            disabled={state.saving}
+            onChange={e => {
+              state.entryForm.addRun = e.currentTarget.checked;
+              vlens.scheduleRedraw();
+            }}
+          />
+          Add a performance for this production
+        </label>
+        {state.entryForm.addRun &&
+          (["runStart", "runEnd", "venue"] as const).map((field, index) => (
+            <label key={field}>
+              {["Opening date", "Closing date", "Venue"][index]}
+              <input
+                type={field === "venue" ? "text" : "date"}
+                value={state.entryForm[field]}
+                disabled={state.saving}
+                onInput={e => {
+                  state.entryForm[field] = e.currentTarget.value;
+                  vlens.scheduleRedraw();
+                }}
+              />
+            </label>
+          ))}
+      </div>
+    )}
     {(labels.entryTraits || state.entryForm.format || state.entryForm.style) && (
       <div className="form-row">
         <div className="form-group flex-1">
@@ -817,15 +866,31 @@ const EntryFormFields = ({
       ) : (
         <div className="roster-picker">
           {rosterChoices(data, state.entryForm.personIds).map(person => (
-            <label key={person.id} className="roster-option">
-              <input
-                type="checkbox"
-                checked={state.entryForm.personIds.includes(person.id)}
-                onChange={vlens.cachePartial(onToggleRosterMember, state, person.id)}
-                disabled={state.saving}
-              />
-              <span>{person.name}</span>
-            </label>
+            <div key={person.id}>
+              <label className="roster-option">
+                <input
+                  type="checkbox"
+                  checked={state.entryForm.personIds.includes(person.id)}
+                  onChange={vlens.cachePartial(onToggleRosterMember, state, person.id)}
+                  disabled={state.saving}
+                />
+                <span>{person.name}</span>
+              </label>
+              {state.entryForm.personIds.includes(person.id) &&
+                (labels.roster === "Cast and crew" || state.entryForm.roles[person.id]) && (
+                  <input
+                    type="text"
+                    aria-label={`Role for ${person.name}`}
+                    placeholder="Role (optional)"
+                    value={state.entryForm.roles[person.id] ?? ""}
+                    disabled={state.saving}
+                    onInput={e => {
+                      state.entryForm.roles[person.id] = e.currentTarget.value;
+                      vlens.scheduleRedraw();
+                    }}
+                  />
+                )}
+            </div>
           ))}
         </div>
       )}
@@ -864,10 +929,10 @@ function dateOrNull(value: string): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
-function onShowEventForm(state: SeasonState) {
+function onShowEventForm(state: SeasonState, noncompetitive: boolean) {
   state.addingEvent = true;
   state.editingEventId = 0;
-  state.form = blankEventForm();
+  state.form = { ...blankEventForm(), noncompetitive };
   vlens.scheduleRedraw();
 }
 
@@ -988,16 +1053,23 @@ function rosterChoices(data: SeasonPageData, personIds: number[]): server.Person
   return [...data.rosterChoices, ...extra];
 }
 
-function rosterNames(people: server.Person[], personIds: number[] | null): string[] {
+function rosterNames(
+  people: server.Person[],
+  personIds: number[] | null,
+  roles?: Record<number, string>
+): string[] {
   return (personIds ?? [])
-    .map(id => people.find(person => person.id === id)?.name)
+    .map(id => {
+      const name = people.find(person => person.id === id)?.name;
+      return name && roles?.[id] ? `${name} (${roles[id]})` : name;
+    })
     .filter((name): name is string => !!name);
 }
 
-function onShowEntryForm(state: SeasonState) {
+function onShowEntryForm(state: SeasonState, addRun: boolean) {
   state.addingEntry = true;
   state.editingEntryId = 0;
-  state.entryForm = blankEntryForm();
+  state.entryForm = { ...blankEntryForm(), addRun };
   vlens.scheduleRedraw();
 }
 
@@ -1005,6 +1077,7 @@ function onStartEditEntry(state: SeasonState, entryView: server.EntryView) {
   state.addingEntry = false;
   state.editingEntryId = entryView.entry.id;
   state.entryForm = {
+    ...blankEntryForm(),
     name: entryView.entry.name,
     format: entryView.entry.format,
     style: entryView.entry.style,
@@ -1012,6 +1085,7 @@ function onStartEditEntry(state: SeasonState, entryView: server.EntryView) {
     level: entryView.entry.level,
     notes: entryView.entry.notes,
     personIds: [...(entryView.personIds ?? [])],
+    roles: { ...entryView.roles },
   };
   vlens.scheduleRedraw();
 }
@@ -1055,6 +1129,14 @@ async function onCreateEntry(state: SeasonState) {
     level: state.entryForm.level.trim(),
     notes: state.entryForm.notes.trim(),
     personIds: state.entryForm.personIds,
+    roles: state.entryForm.roles,
+    productionRun: state.entryForm.addRun
+      ? {
+          startDate: dateOrNull(state.entryForm.runStart),
+          endDate: dateOrNull(state.entryForm.runEnd),
+          location: state.entryForm.venue.trim(),
+        }
+      : null,
   });
   if (err || !resp) {
     state.error = err || "Failed to add";
@@ -1062,14 +1144,12 @@ async function onCreateEntry(state: SeasonState) {
     state.entries.push(resp.entry);
     sortEntries(state.entries);
     state.addingEntry = false;
+    if (resp.event) {
+      window.location.assign(`/competition/${resp.event.id}`);
+    }
   }
   state.saving = false;
   vlens.scheduleRedraw();
-}
-
-function sameRoster(a: number[], b: number[]): boolean {
-  if (a.length !== b.length) return false;
-  return a.every((id, idx) => id === b[idx]);
 }
 
 async function onSaveEntry(state: SeasonState, original: server.EntryView) {
@@ -1080,7 +1160,7 @@ async function onSaveEntry(state: SeasonState, original: server.EntryView) {
   vlens.scheduleRedraw();
 
   const entryId = original.entry.id;
-  let [resp, err] = await server.UpdateEntry({
+  const [resp, err] = await server.UpdateEntry({
     id: entryId,
     name,
     format: state.entryForm.format.trim(),
@@ -1088,14 +1168,9 @@ async function onSaveEntry(state: SeasonState, original: server.EntryView) {
     division: state.entryForm.division.trim(),
     level: state.entryForm.level.trim(),
     notes: state.entryForm.notes.trim(),
+    personIds: state.entryForm.personIds,
+    roles: state.entryForm.roles,
   });
-
-  if (!err && resp && !sameRoster(state.entryForm.personIds, original.personIds ?? [])) {
-    [resp, err] = await server.SetEntryRoster({
-      entryId,
-      personIds: state.entryForm.personIds,
-    });
-  }
 
   if (err || !resp) {
     state.error = err || "Failed to save";

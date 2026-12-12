@@ -211,9 +211,9 @@ describe("competition share", () => {
     event,
     seasonName: "2025-26 Season",
     entries: [
-      { entry: group, personIds: [5, 6] },
-      { entry: solo, personIds: [5] },
-      { entry: unrecorded, personIds: [] },
+      { entry: group, roles: {}, personIds: [5, 6] },
+      { entry: solo, roles: {}, personIds: [5] },
+      { entry: unrecorded, roles: {}, personIds: [] },
     ],
     appearances: details,
     eventMedia: [] as server.MediaRef[],

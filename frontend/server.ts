@@ -834,6 +834,8 @@ export interface EventIdRequest {
 }
 
 export interface CreateEntryRequest {
+    productionRun: ProductionRunInput | null
+    roles: Record<number, string>
     seasonId: number
     name: string
     format: string
@@ -845,10 +847,13 @@ export interface CreateEntryRequest {
 }
 
 export interface EntryResponse {
+    event: Event | null
     entry: EntryView
 }
 
 export interface UpdateEntryRequest {
+    personIds: number[]
+    roles: Record<number, string>
     id: number
     name: string
     format: string
@@ -863,6 +868,7 @@ export interface EntryIdRequest {
 }
 
 export interface SetEntryRosterRequest {
+    roles: Record<number, string>
     entryId: number
     personIds: number[]
 }
@@ -2441,7 +2447,14 @@ export interface Event {
     createdAt: string
 }
 
+export interface ProductionRunInput {
+    startDate: string | null
+    endDate: string | null
+    location: string
+}
+
 export interface EntryView {
+    roles: Record<number, string>
     entry: Entry
     personIds: number[]
 }

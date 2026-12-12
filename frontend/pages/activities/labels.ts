@@ -1,4 +1,4 @@
-import { Medal, Music2, Trophy } from "lucide-preact";
+import { Drama, Medal, Music2, Trophy } from "lucide-preact";
 import type { LucideIcon } from "lucide-preact";
 import * as server from "../../server";
 
@@ -46,6 +46,18 @@ const generic: ActivityLabels = {
   entryTraits: true,
 };
 
+const theater: ActivityLabels = {
+  event: "Event",
+  eventPlural: "Events",
+  entry: "Production",
+  entryPlural: "Productions",
+  appearance: "Showing",
+  appearancePlural: "Showings",
+  roster: "Cast and crew",
+  entryTraits: false,
+};
+
+export const ActivityKindTheater = "theater";
 export const ActivityKindDance = "dance";
 export const ActivityKindSport = "sport";
 export const ActivityKindGeneric = "generic";
@@ -53,6 +65,7 @@ export const ActivityKindGeneric = "generic";
 export const activityKindOptions: { value: string; label: string }[] = [
   { value: ActivityKindDance, label: "Dance" },
   { value: ActivityKindSport, label: "Sport" },
+  { value: ActivityKindTheater, label: "Theater" },
   { value: ActivityKindGeneric, label: "Other" },
 ];
 
@@ -62,6 +75,8 @@ export function labelsForKind(kind: string): ActivityLabels {
       return dance;
     case ActivityKindSport:
       return sport;
+    case ActivityKindTheater:
+      return theater;
     default:
       return generic;
   }
@@ -86,6 +101,8 @@ export function activityKindIcon(kind: string): LucideIcon {
       return Music2;
     case ActivityKindSport:
       return Medal;
+    case ActivityKindTheater:
+      return Drama;
     default:
       return Trophy;
   }
