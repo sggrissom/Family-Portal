@@ -33,6 +33,7 @@ describe("storyChapters", () => {
           people: [],
           similar: [],
           match: null,
+          clipCount: 0,
         },
       ],
       milestones: [],

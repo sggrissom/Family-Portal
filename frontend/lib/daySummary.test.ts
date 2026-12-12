@@ -49,6 +49,7 @@ const photo = (id: number, date: string, people: server.Person[]): server.PhotoW
   people,
   similar: [],
   match: null,
+  clipCount: 0,
 });
 
 const milestone = (id: number, personId: number, date: string): server.Milestone =>
@@ -212,6 +213,7 @@ describe("childhood birthdays", () => {
       people: [],
       similar: [],
       match: null,
+      clipCount: 0,
     }) as unknown as server.PhotoWithPeople;
 
   it("leaves out birthdays past the age limit", () => {

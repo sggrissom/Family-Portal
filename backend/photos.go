@@ -114,10 +114,11 @@ type ListFamilyPhotosRequest struct {
 }
 
 type PhotoWithPeople struct {
-	Image   Image       `json:"image"`
-	People  []Person    `json:"people"`
-	Similar []int       `json:"similar,omitempty"`
-	Match   *MediaMatch `json:"match,omitempty"`
+	Image     Image       `json:"image"`
+	People    []Person    `json:"people"`
+	Similar   []int       `json:"similar,omitempty"`
+	Match     *MediaMatch `json:"match,omitempty"`
+	ClipCount int         `json:"clipCount,omitempty"`
 }
 
 const (
@@ -831,6 +832,10 @@ func servePhotoHandler(w http.ResponseWriter, r *http.Request) {
 		serveVideoFrame(w, r, image, pathParts[2])
 		return
 	}
+	if sizeVariant == "clip" && len(pathParts) == 4 {
+		serveClipThumb(w, r, image, pathParts[2])
+		return
+	}
 	if sizeVariant == "captions" {
 		serveVideoCaptions(w, image)
 		return
@@ -1094,6 +1099,7 @@ func deletePhotoRecordTx(tx *vbolt.Tx, photo Image) {
 	removePhotoFromActivities(tx, photo.Id)
 	removePhotoFromInterviews(tx, photo)
 	removeAllPhotoTags(tx, photo.Id)
+	deleteVideoClipsTx(tx, photo.Id)
 	queueVideoObjectDeletionsTx(tx, photo)
 
 	deleteImage(tx, photo.Id)
@@ -1203,9 +1209,10 @@ func photosWithPeople(tx *vbolt.Tx, page []Image, similarTo map[int][]int) []Pho
 		}
 		image.TagIds = GetPhotoTagIds(tx, image.Id)
 		out = append(out, PhotoWithPeople{
-			Image:   image,
-			People:  people,
-			Similar: similarTo[image.Id],
+			Image:     image,
+			People:    people,
+			Similar:   similarTo[image.Id],
+			ClipCount: countVideoClips(tx, image),
 		})
 	}
 	return out

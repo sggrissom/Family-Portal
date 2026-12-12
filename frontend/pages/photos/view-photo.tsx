@@ -11,6 +11,7 @@ import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { FullImage } from "../../components/ResponsiveImage";
 import { VideoPlayer } from "../../components/VideoPlayer";
+import { VideoClips, playerBounds, syncClips, trackPlayhead, useVideoClips } from "./video-clips";
 import { uploadUrl } from "../../lib/videoUpload";
 import { CropSelector } from "../../components/CropSelector";
 import { FaceCrop } from "../../components/FaceCrop";
@@ -23,10 +24,13 @@ import { copy } from "../../lib/copy";
 import "./view-photo-styles";
 
 import { getIdFromRoute } from "../../lib/routeHelpers";
+import { videoDeleteWarning } from "../../lib/clipTimes";
 import {
   loadSequence,
   routeHasSequence,
   routeStartSeconds,
+  routeClipId,
+  linkedClipMissing,
   sequencePosition,
   swipeDirection,
   viewPhotoRoute,
@@ -47,6 +51,7 @@ type ViewPhotoData = {
   compareHref: string;
   playback: server.GetVideoPlaybackResponse | null;
   transcript: server.GetVideoTranscriptResponse | null;
+  clips: server.VideoClip[];
 };
 
 const CHILD_MAX_MONTHS = 18 * 12;
@@ -80,28 +85,35 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
     ? firstChildIn(photoResp.people ?? [], photoResp.image)
     : [0, 0];
   const isVideo = photoResp?.image.mediaKind === server.MediaVideo;
-  const [[tagsResp], [facesResp], [sameAge], [playback], [transcript]] = await Promise.all([
-    server.ListTags({}),
-    server.GetPhotoFaces({ photoId }),
-    childId
-      ? server.GetSameAge({
-          includeAvailableAges: false,
-          details: false,
-          ageMonths: childAge,
-          fromPersonId: childId,
-          today: localDateString(new Date()),
-        })
-      : Promise.resolve([null, ""] as rpc.Response<server.GetSameAgeResponse>),
-    isVideo
-      ? server.GetVideoPlayback({ id: photoId })
-      : Promise.resolve([null, ""] as rpc.Response<server.GetVideoPlaybackResponse>),
-    isVideo
-      ? server.GetVideoTranscript({ id: photoId })
-      : Promise.resolve([null, ""] as rpc.Response<server.GetVideoTranscriptResponse>),
-  ]);
+  const [[tagsResp], [facesResp], [sameAge], [playback], [transcript], [clips]] = await Promise.all(
+    [
+      server.ListTags({}),
+      server.GetPhotoFaces({ photoId }),
+      childId
+        ? server.GetSameAge({
+            includeAvailableAges: false,
+            details: false,
+            ageMonths: childAge,
+            fromPersonId: childId,
+            today: localDateString(new Date()),
+          })
+        : Promise.resolve([null, ""] as rpc.Response<server.GetSameAgeResponse>),
+      isVideo
+        ? server.GetVideoPlayback({ id: photoId })
+        : Promise.resolve([null, ""] as rpc.Response<server.GetVideoPlaybackResponse>),
+      isVideo
+        ? server.GetVideoTranscript({ id: photoId })
+        : Promise.resolve([null, ""] as rpc.Response<server.GetVideoTranscriptResponse>),
+      isVideo
+        ? server.ListVideoClips({ videoId: photoId })
+        : Promise.resolve([null, ""] as rpc.Response<server.ListVideoClipsResponse>),
+    ]
+  );
+  const linkedClipId = routeClipId(route);
+  const clipFound = !linkedClipMissing(linkedClipId, clips?.clips ?? null);
   return [
     {
-      image: photoResp?.image ?? null,
+      image: clipFound ? (photoResp?.image ?? null) : null,
       people: photoResp?.people ?? null,
       place: photoResp?.place ?? null,
       suggestions: photoResp?.suggestions ?? [],
@@ -112,6 +124,7 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
       compareHref: photoResp ? compareHref(route, photoResp.people ?? [], photoResp.image) : "",
       playback: playback ?? null,
       transcript: transcript ?? null,
+      clips: clips?.clips ?? [],
     },
     "",
   ];
@@ -165,6 +178,8 @@ export function view(route: string, prefix: string, data: ViewPhotoData): preact
           compareHref={data.compareHref}
           playback={data.playback}
           transcript={data.transcript}
+          clips={data.clips}
+          linkedClipId={routeClipId(route)}
           startAt={routeStartSeconds(route)}
           position={position}
           backRoute={sequence?.backRoute || "/photos"}
@@ -187,6 +202,8 @@ interface ViewPhotoPageProps {
   compareHref: string;
   playback: server.GetVideoPlaybackResponse | null;
   transcript: server.GetVideoTranscriptResponse | null;
+  clips: server.VideoClip[];
+  linkedClipId: number;
   startAt: number;
   position: SequencePosition | null;
   backRoute: string;
@@ -344,10 +361,8 @@ const PhotoFaces = ({
   );
 };
 
-async function handleDeletePhoto(photo: server.Image, backRoute: string) {
-  const confirmed = confirm(
-    `Are you sure you want to delete "${photo.title}"? This action cannot be undone.`
-  );
+async function handleDeletePhoto(photo: server.Image, clipCount: number, backRoute: string) {
+  const confirmed = confirm(videoDeleteWarning(photo.title, clipCount));
   if (!confirmed) return;
 
   try {
@@ -556,6 +571,8 @@ const ViewPhotoPage = ({
   compareHref,
   playback,
   transcript,
+  clips,
+  linkedClipId,
   startAt,
   position,
   backRoute,
@@ -563,6 +580,9 @@ const ViewPhotoPage = ({
   const photoStatus = usePhotoStatus();
   const cropModalState = useCropModalState();
   const isVideo = photo.mediaKind === server.MediaVideo;
+  const clipState = useVideoClips();
+  syncClips(clipState, photo.id, clips, linkedClipId);
+  const { clip, loop } = playerBounds(clipState);
   const profileCandidates =
     !isVideo && auth.roleIn(photo.familyId) >= auth.ROLE_VIEW
       ? people.filter(person => auth.canContribute(person.familyId))
@@ -605,7 +625,12 @@ const ViewPhotoPage = ({
           <VideoPlayer
             photo={photo}
             playback={playback}
-            startAt={startAt}
+            startAt={clip ? clip.startMs / 1000 : startAt}
+            endAt={clip ? clip.endMs / 1000 : undefined}
+            loop={loop}
+            playOnChange={clipState.playOnChange}
+            playRequest={clipState.playRequest}
+            onTime={seconds => trackPlayhead(clipState, seconds)}
             transcript={transcript}
           />
         ) : (
@@ -639,6 +664,8 @@ const ViewPhotoPage = ({
           </>
         )}
       </div>
+
+      {isVideo && <VideoClips state={clipState} photo={photo} playback={playback} />}
 
       <div className="photo-info-panel">
         <div className="photo-metadata">
@@ -802,7 +829,10 @@ const ViewPhotoPage = ({
           )}
 
           {auth.canAdmin(photo.familyId) && (
-            <button className="btn btn-danger" onClick={() => handleDeletePhoto(photo, backRoute)}>
+            <button
+              className="btn btn-danger"
+              onClick={() => handleDeletePhoto(photo, clipState.clips.length, backRoute)}
+            >
               <Icon symbol={Trash2} /> Delete
             </button>
           )}

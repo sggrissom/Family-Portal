@@ -628,6 +628,77 @@ To play, call **`GetVideoPlayback`** `{id}` →
   original is still kept — including for a video whose processing failed —
   and absent for one that was rejected.
 
+### Video clips
+
+A clip is a named stretch of one video. It has no file of its own: play it
+from the video's `playbackUrl`, holding the player to the clip's bounds. The
+bounds are a convenience, not access control. Clips are never gallery items;
+a client that ignores them still sees each video as one item.
+
+A clip is `{id, familyId, sourceImageId, startMs, endMs, posterMs, title,
+createdBy, createdByName, createdAt, updatedAt, revision, thumbUrl,
+unplayable}`;
+`createdByName` is who added it, for display. Times are whole milliseconds from
+the start of the video; `endMs` is exclusive and `posterMs` lies in
+`[startMs, endMs)`. An empty `title` means "show the time range". A clip has
+no record time of its own; show its video's.
+
+If the video is processed again and comes out shorter, clips are returned
+trimmed to its new `durationMs` (with `posterMs` moved to the middle if the
+trim left it outside). One left under 500 ms comes back with `unplayable`
+true: list it, but don't play it. Nothing is deleted; editing it to bounds
+that fit, or deleting it, works as usual.
+
+**`ListVideoClips`** `{videoId}` → `{clips}`
+
+- Needs view access to the video. Clips come in start order, ties by `id`.
+- A missing video, a photo, or one in another family is `ErrClipNotFound`.
+
+**`CreateVideoClip`** `{videoId, startMs, endMs, posterMs, title}` → `{clip}`
+
+- Needs edit access to the video; view-only members get `ErrClipNotFound`.
+- The video must be ready (`status` 0 with a playback file), else
+  `ErrClipVideoNotReady`.
+- `0 <= startMs`, `endMs - startMs >= 500`, `endMs <= durationMs`, and
+  `posterMs` inside the clip. The title is trimmed, at most 120 characters.
+- Clips do not count toward the upload allowance.
+
+**`UpdateVideoClip`** `{id, revision, startMs, endMs, posterMs, title}` →
+`{clip}`
+
+- Anyone with edit access to the video can edit any of its clips, whoever
+  added them. The clip keeps its `id`, its video and `createdBy`; `revision`
+  goes up by one.
+- `revision` must be the one the client last read, else `ErrClipChanged`:
+  offer to reload. Bounds and title are checked as on create.
+- A missing clip, or one the caller cannot edit, is `ErrClipNotFound`.
+
+**`DeleteVideoClip`** `{id, revision}` → `{}`
+
+- Same access and `revision` rules as `UpdateVideoClip`. The video and its
+  other clips are untouched.
+
+Deleting a video (`DeletePhoto`) deletes its clips and their thumbnails with
+it. Say how many go with it in the delete confirmation.
+
+Gallery items (`PhotoWithPeople` from `ListFamilyPhotos`, `GetDashboard` and
+`Search`) carry `clipCount` on videos that have clips; it is left out when
+zero. Show it as an "N clips" badge.
+
+A clip link is the video's page with the clip id:
+`https://<host>/view-photo/<videoId>?clip=<clipId>`. It is a family link for
+signed-in members, covered by the `/view-photo/*` universal link; open the
+video with that clip selected, ready to play. If `ListVideoClips` for the
+video has no clip with that id, show the usual not-found. There is no
+public access to clips.
+
+**Clip thumbnails.** The server grabs a JPEG at `posterMs` in the background
+after a clip is saved or its `posterMs` changes. Until then `thumbUrl` is
+empty: show a placeholder and pick it up on the next list. `thumbUrl`
+(`/api/photo/<videoId>/clip/<clipId>/<posterMs>`) changes with the poster, so
+it can be cached. Fetching it needs view access to the video; anything else is
+404. Thumbnails do not count toward the upload allowance.
+
 ### Saving every original
 
 The Everything archive (`/api/archive?kind=everything`) carries every
