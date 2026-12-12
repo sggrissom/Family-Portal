@@ -7,6 +7,9 @@ import {
   swipeDirection,
   viewPhotoRoute,
   routeStartSeconds,
+  clipRoute,
+  routeClipId,
+  linkedClipMissing,
 } from "./photoSequence";
 
 describe("sequencePosition", () => {
@@ -52,6 +55,16 @@ describe("viewer route", () => {
     expect(routeStartSeconds("/view-photo/7?t=-3")).toBe(0);
     expect(routeStartSeconds("/view-photo/7?t=abc")).toBe(0);
   });
+
+  it("links straight to a clip", () => {
+    expect(clipRoute(7, 31)).toBe("/view-photo/7?clip=31");
+    expect(routeClipId(clipRoute(7, 31))).toBe(31);
+    expect(routeClipId("/view-photo/7?seq=1&clip=31")).toBe(31);
+    expect(routeClipId("/view-photo/7")).toBe(0);
+    expect(routeClipId("/view-photo/7?clip=abc")).toBe(0);
+    expect(routeClipId("/view-photo/7?clip=-2")).toBe(0);
+    expect(routeClipId("/view-photo/7?clip=2.5")).toBe(0);
+  });
 });
 
 describe("swipeDirection", () => {
@@ -63,5 +76,17 @@ describe("swipeDirection", () => {
   it("ignores short or mostly vertical movement", () => {
     expect(swipeDirection(30, 0)).toBeNull();
     expect(swipeDirection(80, 70)).toBeNull();
+  });
+});
+
+describe("linkedClipMissing", () => {
+  it("is missing only when the clip list loaded without the linked clip", () => {
+    expect(linkedClipMissing(7, [{ id: 3 }])).toBe(true);
+    expect(linkedClipMissing(7, [{ id: 3 }, { id: 7 }])).toBe(false);
+    expect(linkedClipMissing(0, [])).toBe(false);
+  });
+
+  it("isn't missing when the clip list couldn't be loaded", () => {
+    expect(linkedClipMissing(7, null)).toBe(false);
   });
 });
