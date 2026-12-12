@@ -256,7 +256,7 @@ test("a clip can be made and saved from the keyboard alone", async ({ page, requ
   await expect(editor).toHaveCount(0);
   const saved = page
     .getByRole("list", { name: "Clips" })
-    .getByRole("button", { name: /From the keys/ });
+    .getByRole("button", { name: /^From the keys/ });
   await expect(saved).toBeFocused();
   await expect(saved).toHaveAttribute("aria-pressed", "true");
 });
