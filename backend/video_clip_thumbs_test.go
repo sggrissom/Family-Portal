@@ -291,3 +291,27 @@ func TestDeletedVideoTakesItsClipsAndThumbnails(t *testing.T) {
 		}
 	}
 }
+
+func TestClipThumbnailRetriesAFailedGrabAFewTimes(t *testing.T) {
+	fx := setupClipThumbs(t)
+	clip := fx.createClip(t, CreateVideoClipRequest{VideoId: fx.video.Id, StartMs: 500, EndMs: 3500, PosterMs: 1000})
+
+	tools := fx.thumbs.tools
+	fx.thumbs.tools.ffmpeg = "false"
+	for i := 1; i < maxClipThumbAttempts; i++ {
+		if err := fx.thumbs.process(clip.Id); !errors.Is(err, errRetryLater) {
+			t.Fatalf("failed attempt %d = %v, want retry later", i, err)
+		}
+	}
+	if err := fx.thumbs.process(clip.Id); err != nil {
+		t.Fatalf("last failed attempt = %v, want the job dropped", err)
+	}
+
+	fx.thumbs.tools = tools
+	if err := fx.thumbs.process(clip.Id); err != nil {
+		t.Fatal(err)
+	}
+	if got := fx.listedClip(t, clip.Id); got.ThumbUrl == "" {
+		t.Fatal("no thumbnail once ffmpeg works again")
+	}
+}

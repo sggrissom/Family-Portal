@@ -13,7 +13,10 @@ import (
 	"go.hasen.dev/vbolt"
 )
 
-const clipThumbTimeout = time.Minute
+const (
+	clipThumbTimeout     = time.Minute
+	maxClipThumbAttempts = 3
+)
 
 type clipThumbWorker struct {
 	*backlogWorker[int]
@@ -23,13 +26,14 @@ type clipThumbWorker struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	beforeSave func(clipId int)
+	failures   map[int]int
 }
 
 var globalClipThumbWorker *clipThumbWorker
 
 func newClipThumbWorker(db *vbolt.DB, tools mediaTools, scratch string) *clipThumbWorker {
 	ctx, cancel := context.WithCancel(context.Background())
-	w := &clipThumbWorker{db: db, tools: tools, scratch: scratch, ctx: ctx, cancel: cancel}
+	w := &clipThumbWorker{db: db, tools: tools, scratch: scratch, ctx: ctx, cancel: cancel, failures: map[int]int{}}
 	w.backlogWorker = newBacklogWorker("Clip thumbnail worker", w.process)
 	return w
 }
@@ -109,6 +113,7 @@ func (w *clipThumbWorker) process(clipId int) error {
 		video = GetImageById(tx, clip.SourceImageId)
 	})
 	if clip.Id == 0 || !clipThumbStale(clip) || !video.IsVideo() || video.Status != PhotoReady || video.PlaybackKey == "" {
+		delete(w.failures, clipId)
 		return nil
 	}
 	store := activeMediaStore()
@@ -137,9 +142,15 @@ func (w *clipThumbWorker) process(clipId int) error {
 		_, err = writeFrameThumb(frame, thumb)
 	}
 	if err != nil {
+		w.failures[clipId]++
+		if w.failures[clipId] < maxClipThumbAttempts {
+			return errRetryLater
+		}
+		delete(w.failures, clipId)
 		LogWarn(LogCategoryWorker, "Clip thumbnail could not be made", map[string]interface{}{"clipId": clipId, "error": err.Error()})
 		return nil
 	}
+	delete(w.failures, clipId)
 	id, err := newMediaId()
 	if err != nil {
 		return errRetryLater
