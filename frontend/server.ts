@@ -2917,6 +2917,7 @@ export interface VideoClip {
     createdAt: string
     updatedAt: string
     revision: number
+    thumbUrl: string
 }
 
 export interface ImportSection {

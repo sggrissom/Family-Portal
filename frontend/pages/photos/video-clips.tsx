@@ -6,6 +6,7 @@ import * as auth from "../../lib/authCache";
 import { Icon } from "../../components/Icon";
 import { formatDuration } from "../../lib/videoFiles";
 import {
+  choosePoster,
   clipLabel,
   clipLengthMs,
   defaultPosterMs,
@@ -95,6 +96,13 @@ function moveEdge(state: ClipsState, photo: server.Image, edge: ClipEdge, videoM
   if (!draft) return;
   const bounds = setBoundary(draft, edge, videoMs, photo.durationMs);
   state.draft = { ...draft, ...bounds, posterMs: keepPosterInside(bounds, draft.posterMs) };
+  vlens.scheduleRedraw();
+}
+
+function movePoster(state: ClipsState, videoMs: number) {
+  const draft = state.draft;
+  if (!draft) return;
+  state.draft = { ...draft, posterMs: choosePoster(draft, videoMs) };
   vlens.scheduleRedraw();
 }
 
@@ -191,6 +199,27 @@ const ClipEditor = ({
           Set end at playhead
         </button>
       </div>
+      <div className="clip-poster">
+        <label className="clip-poster-field">
+          Poster frame
+          <input
+            type="range"
+            min={draft.startMs / 1000}
+            max={(draft.endMs - 1) / 1000}
+            step={0.1}
+            value={draft.posterMs / 1000}
+            onInput={e => movePoster(state, Number(e.currentTarget.value) * 1000)}
+          />
+        </label>
+        <span>Poster {formatDuration(draft.posterMs)}</span>
+        <button
+          type="button"
+          className="btn btn-outline btn-small"
+          onClick={() => movePoster(state, state.playheadMs)}
+        >
+          Set poster at playhead
+        </button>
+      </div>
       <label className="clip-title-field">
         Title
         <input
@@ -268,7 +297,11 @@ export const VideoClips = ({
                 onClick={() => select(state, clip.id)}
               >
                 <span className="video-clip-thumb" aria-hidden="true">
-                  <Icon symbol={Film} />
+                  {clip.thumbUrl ? (
+                    <img src={clip.thumbUrl} alt="" loading="lazy" />
+                  ) : (
+                    <Icon symbol={Film} />
+                  )}
                 </span>
                 <span className="video-clip-label">{clipLabel(clip)}</span>
                 <span className="video-clip-length">{formatDuration(clipLengthMs(clip))}</span>

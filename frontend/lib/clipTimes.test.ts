@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  choosePoster,
   clipLabel,
   clipLastSeconds,
   clipLengthMs,
@@ -157,5 +158,19 @@ describe("moving a boundary", () => {
       startMs: 24_000,
       endMs: 120_000,
     });
+  });
+});
+
+describe("choosing the poster frame", () => {
+  const clip = { startMs: 4_000, endMs: 6_000 };
+
+  it("takes the chosen moment inside the clip", () => {
+    expect(choosePoster(clip, 5_250.4)).toBe(5_250);
+  });
+
+  it("keeps a choice before the start or at the end inside the clip", () => {
+    expect(choosePoster(clip, 1_000)).toBe(4_000);
+    expect(choosePoster(clip, 6_000)).toBe(5_999);
+    expect(choosePoster(clip, 9_000)).toBe(5_999);
   });
 });

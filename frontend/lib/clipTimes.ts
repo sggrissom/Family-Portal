@@ -34,6 +34,9 @@ export const defaultPosterMs = (clip: ClipBounds) =>
 export const keepPosterInside = (clip: ClipBounds, posterMs: number) =>
   posterMs >= clip.startMs && posterMs < clip.endMs ? posterMs : defaultPosterMs(clip);
 
+export const choosePoster = (clip: ClipBounds, videoMs: number) =>
+  clamp(Math.round(videoMs), clip.startMs, clip.endMs - 1);
+
 export type ClipEdge = "start" | "end";
 
 export function setBoundary(

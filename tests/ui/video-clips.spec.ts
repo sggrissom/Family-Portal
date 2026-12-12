@@ -59,6 +59,9 @@ test("two overlapping clips are saved from a video, and one plays only its stret
     await editor.getByLabel("Clip end").fill("6");
     await editor.getByLabel("Clip start").fill("4");
     await expect(editor.getByText("Length 0:02")).toBeVisible();
+    await expect(editor.getByText("Poster 0:05")).toBeVisible();
+    await editor.getByLabel("Poster frame").fill("4.2");
+    await expect(editor.getByText("Poster 0:04")).toBeVisible();
     await editor.getByLabel("Title").fill("The joke");
     await editor.getByRole("button", { name: "Save clip" }).click();
 
@@ -97,8 +100,16 @@ test("two overlapping clips are saved from a video, and one plays only its stret
   });
 
   await test.step("the clips are still there after a reload, and the video is one gallery item", async () => {
-    await page.reload();
+    await expect(async () => {
+      await page.reload();
+      await expect(clips.locator(".video-clip-thumb img")).toHaveCount(2, { timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
     await expect(clips.getByRole("button")).toHaveCount(2);
+    for (const thumb of await clips.locator(".video-clip-thumb img").all()) {
+      await expect
+        .poll(() => thumb.evaluate(img => (img as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0);
+    }
     await page.goto("/photos");
     await expect(page.locator(".photo-card")).toHaveCount(1);
   });
