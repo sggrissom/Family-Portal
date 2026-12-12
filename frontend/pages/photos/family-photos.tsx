@@ -11,7 +11,7 @@ import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { ensureAuthInFetch, requireAuthInView } from "../../lib/authHelpers";
 import { ThumbnailImage } from "../../components/ResponsiveImage";
-import { VideoBadge } from "../../components/VideoBadge";
+import { ClipCountBadge, VideoBadge } from "../../components/VideoBadge";
 import { usePhotoStatus, Status } from "../../hooks/usePhotoStatus";
 import { usePhotoFilter } from "../../hooks/usePhotoFilter";
 import {
@@ -396,6 +396,7 @@ const FamilyPhotosPage = ({ user, data }: FamilyPhotosPageProps) => {
                           frameMs={matchStartMs(photoWithPeople)}
                         />
                         <VideoBadge image={photoWithPeople.image} />
+                        <ClipCountBadge count={photoWithPeople.clipCount} />
                       </div>
                       {photoWithPeople.image.tagIds && photoWithPeople.image.tagIds.length > 0 && (
                         <div className="tag-badges">

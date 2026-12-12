@@ -28,6 +28,7 @@ import {
   loadSequence,
   routeHasSequence,
   routeStartSeconds,
+  routeClipId,
   sequencePosition,
   swipeDirection,
   viewPhotoRoute,
@@ -106,9 +107,11 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
         : Promise.resolve([null, ""] as rpc.Response<server.ListVideoClipsResponse>),
     ]
   );
+  const linkedClipId = routeClipId(route);
+  const clipFound = !linkedClipId || !!clips?.clips.some(c => c.id === linkedClipId);
   return [
     {
-      image: photoResp?.image ?? null,
+      image: clipFound ? (photoResp?.image ?? null) : null,
       people: photoResp?.people ?? null,
       place: photoResp?.place ?? null,
       suggestions: photoResp?.suggestions ?? [],
@@ -174,6 +177,7 @@ export function view(route: string, prefix: string, data: ViewPhotoData): preact
           playback={data.playback}
           transcript={data.transcript}
           clips={data.clips}
+          linkedClipId={routeClipId(route)}
           startAt={routeStartSeconds(route)}
           position={position}
           backRoute={sequence?.backRoute || "/photos"}
@@ -197,6 +201,7 @@ interface ViewPhotoPageProps {
   playback: server.GetVideoPlaybackResponse | null;
   transcript: server.GetVideoTranscriptResponse | null;
   clips: server.VideoClip[];
+  linkedClipId: number;
   startAt: number;
   position: SequencePosition | null;
   backRoute: string;
@@ -567,6 +572,7 @@ const ViewPhotoPage = ({
   playback,
   transcript,
   clips,
+  linkedClipId,
   startAt,
   position,
   backRoute,
@@ -575,7 +581,7 @@ const ViewPhotoPage = ({
   const cropModalState = useCropModalState();
   const isVideo = photo.mediaKind === server.MediaVideo;
   const clipState = useVideoClips();
-  syncClips(clipState, photo.id, clips);
+  syncClips(clipState, photo.id, clips, linkedClipId);
   const { clip, loop } = playerBounds(clipState);
   const profileCandidates =
     !isVideo && auth.roleIn(photo.familyId) >= auth.ROLE_VIEW

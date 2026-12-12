@@ -114,10 +114,11 @@ type ListFamilyPhotosRequest struct {
 }
 
 type PhotoWithPeople struct {
-	Image   Image       `json:"image"`
-	People  []Person    `json:"people"`
-	Similar []int       `json:"similar,omitempty"`
-	Match   *MediaMatch `json:"match,omitempty"`
+	Image     Image       `json:"image"`
+	People    []Person    `json:"people"`
+	Similar   []int       `json:"similar,omitempty"`
+	Match     *MediaMatch `json:"match,omitempty"`
+	ClipCount int         `json:"clipCount,omitempty"`
 }
 
 const (
@@ -1203,9 +1204,10 @@ func photosWithPeople(tx *vbolt.Tx, page []Image, similarTo map[int][]int) []Pho
 		}
 		image.TagIds = GetPhotoTagIds(tx, image.Id)
 		out = append(out, PhotoWithPeople{
-			Image:   image,
-			People:  people,
-			Similar: similarTo[image.Id],
+			Image:     image,
+			People:    people,
+			Similar:   similarTo[image.Id],
+			ClipCount: countVideoClips(tx, image),
 		})
 	}
 	return out

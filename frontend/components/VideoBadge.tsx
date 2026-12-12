@@ -14,3 +14,8 @@ export const VideoBadge = ({ image }: { image: server.Image | undefined }) => {
     </span>
   );
 };
+
+export const ClipCountBadge = ({ count }: { count: number | undefined }) => {
+  if (!count) return null;
+  return <span className="clip-count-badge">{count === 1 ? "1 clip" : `${count} clips`}</span>;
+};

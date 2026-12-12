@@ -84,6 +84,51 @@ block(`
 `);
 
 block(`
+.video-clip-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.25rem;
+}
+`);
+
+block(`
+.video-clip-list .video-clip-item {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+`);
+
+block(`
+.video-clip-copy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+`);
+
+block(`
+.video-clip-copy:hover {
+  color: var(--text);
+}
+`);
+
+block(`
+.video-clip-copied {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+`);
+
+block(`
 .clip-editor {
   display: flex;
   flex-direction: column;
@@ -217,6 +262,7 @@ block(`
 
 block(`
 .video-clip-meta {
+  flex-basis: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;

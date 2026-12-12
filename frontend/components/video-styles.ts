@@ -21,6 +21,22 @@ block(`
 `);
 
 block(`
+.clip-count-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+  z-index: 1;
+}
+`);
+
+block(`
 .has-video-badge {
   position: relative;
   display: block;
