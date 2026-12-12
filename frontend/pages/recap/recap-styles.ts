@@ -738,3 +738,33 @@ block(`
   cursor: pointer;
 }
 `);
+
+block(`
+.recap-introduction {
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+`);
+
+block(`
+.recap-cast {
+  margin-block: 1rem;
+}
+`);
+
+block(`
+.recap-cast ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem 1rem;
+}
+`);
+
+block(`
+.recap-cast li span {
+  display: block;
+}
+`);

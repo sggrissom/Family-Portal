@@ -563,7 +563,7 @@ const ActivityForm = ({ state }: { state: ActivitiesState }) => (
       </div>
     </div>
     <p className="form-hint">
-      Kind only picks the wording — "routine" for dance, "team" for a sport.
+      Choose Theater for productions and cast roles, Dance for routines, or Sport for teams.
     </p>
     <div className="form-actions">
       <button

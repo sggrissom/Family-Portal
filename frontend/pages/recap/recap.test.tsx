@@ -52,6 +52,7 @@ const token = "0123456789abcdef0123456789abcdef";
 const recap = (media: server.RecapMedia[]): server.PublishedRecap => ({
   eventName: "Recap Classic",
   noncompetitive: false,
+  introduction: "",
   seasonName: "",
   startDay: "0001-01-01T00:00:00Z",
   endDay: "0001-01-01T00:00:00Z",
@@ -69,6 +70,7 @@ const recap = (media: server.RecapMedia[]): server.PublishedRecap => ({
       style: "",
       division: "",
       level: "",
+      cast: [],
       dancers: [],
       performances: [
         {
@@ -101,6 +103,7 @@ const result = (fields: Partial<server.PublishedResult>): server.PublishedResult
 const weekend: server.PublishedRecap = {
   eventName: "Starlight Regionals",
   noncompetitive: false,
+  introduction: "",
   seasonName: "2025-26",
   startDay: "2026-11-14T00:00:00Z",
   endDay: "2026-11-15T00:00:00Z",
@@ -118,6 +121,7 @@ const weekend: server.PublishedRecap = {
       style: "Contemporary",
       division: "Teen",
       level: "",
+      cast: [],
       dancers: ["Carol"],
       performances: [
         {
@@ -149,6 +153,7 @@ const weekend: server.PublishedRecap = {
       style: "",
       division: "",
       level: "",
+      cast: [],
       dancers: [],
       performances: [
         {
@@ -266,6 +271,36 @@ const page = (recap: server.PublishedRecap, createdAt = "2026-11-14T18:00:00Z") 
 
 /** ICU puts thin or plain spaces around the range dash depending on its version. */
 const squeezed = (lines: string[]) => lines.map(line => line.replace(/\s/g, ""));
+
+describe("performance recap", () => {
+  it("shows cast and introduction once with no missing-results warning", () => {
+    const template = weekend.routines[0];
+    const shown = texts(
+      page({
+        ...weekend,
+        eventName: "The Winter Show",
+        noncompetitive: true,
+        introduction: "Opening night.",
+        isSnapshot: false,
+        groupBy: "none",
+        routines: [
+          {
+            ...template,
+            name: "The Winter Show",
+            dancers: ["Alice"],
+            cast: [{ name: "Alice", role: "Narrator" }],
+            performances: [{ ...template.performances[0], results: [] }],
+          },
+        ],
+      })
+    );
+    expect(shown.filter(line => line === "The Winter Show")).toHaveLength(1);
+    expect(shown).toEqual(
+      expect.arrayContaining(["Opening night.", "Cast and crew", "Alice", "Narrator"])
+    );
+    expect(shown).not.toContain("No results recorded");
+  });
+});
 
 describe("recap cover", () => {
   it.each([
@@ -514,6 +549,7 @@ describe("recap days", () => {
     style: "",
     division: "",
     level: "",
+    cast: [],
     dancers: [],
     performances: days.map(performance),
   });
