@@ -368,7 +368,9 @@ const ClipEditor = ({
           maxLength={120}
           placeholder="Optional"
           value={draft.title}
-          onInput={e => (draft.title = e.currentTarget.value)}
+          onInput={e => {
+            if (state.draft) state.draft.title = e.currentTarget.value;
+          }}
         />
       </label>
       {state.error && (
