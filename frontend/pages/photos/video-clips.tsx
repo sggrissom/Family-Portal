@@ -1,6 +1,6 @@
 import * as preact from "preact";
 import * as vlens from "vlens";
-import { Film, RotateCcw, Scissors } from "lucide-preact";
+import { Film, Link, RotateCcw, Scissors } from "lucide-preact";
 import * as server from "../../server";
 import * as auth from "../../lib/authCache";
 import { Icon } from "../../components/Icon";
@@ -15,15 +15,18 @@ import {
   type ClipBounds,
   type ClipEdge,
 } from "../../lib/clipTimes";
+import { clipRoute } from "../../lib/photoSequence";
 import "./video-clips-styles";
 
 type ClipDraft = ClipBounds & { posterMs: number; title: string };
 
 type ClipsState = {
   photoId: number;
+  linkedId: number;
   source: server.VideoClip[] | null;
   clips: server.VideoClip[];
   selectedId: number;
+  copiedId: number;
   playOnChange: boolean;
   playheadMs: number;
   draft: ClipDraft | null;
@@ -34,9 +37,11 @@ type ClipsState = {
 export const useVideoClips = vlens.declareHook(
   (): ClipsState => ({
     photoId: 0,
+    linkedId: 0,
     source: null,
     clips: [],
     selectedId: 0,
+    copiedId: 0,
     playOnChange: false,
     playheadMs: 0,
     draft: null,
@@ -45,11 +50,18 @@ export const useVideoClips = vlens.declareHook(
   })
 );
 
-export function syncClips(state: ClipsState, photoId: number, clips: server.VideoClip[]) {
-  if (state.photoId !== photoId) {
+export function syncClips(
+  state: ClipsState,
+  photoId: number,
+  clips: server.VideoClip[],
+  linkedId = 0
+) {
+  if (state.photoId !== photoId || state.linkedId !== linkedId) {
     Object.assign(state, {
       photoId,
-      selectedId: 0,
+      linkedId,
+      selectedId: linkedId,
+      copiedId: 0,
       playOnChange: false,
       playheadMs: 0,
       draft: null,
@@ -77,6 +89,18 @@ export const canClip = (photo: server.Image, playback: server.GetVideoPlaybackRe
 function select(state: ClipsState, clipId: number) {
   state.selectedId = clipId;
   state.playOnChange = clipId !== 0;
+  vlens.scheduleRedraw();
+}
+
+async function copyLink(state: ClipsState, clip: server.VideoClip) {
+  try {
+    await navigator.clipboard.writeText(
+      window.location.origin + clipRoute(clip.sourceImageId, clip.id)
+    );
+    state.copiedId = clip.id;
+  } catch {
+    state.copiedId = 0;
+  }
   vlens.scheduleRedraw();
 }
 
@@ -273,6 +297,20 @@ export const VideoClips = ({
                 <span className="video-clip-label">{clipLabel(clip)}</span>
                 <span className="video-clip-length">{formatDuration(clipLengthMs(clip))}</span>
               </button>
+              <button
+                type="button"
+                className="video-clip-copy"
+                aria-label={`Copy link to ${clipLabel(clip)}`}
+                title="Copy link"
+                onClick={() => copyLink(state, clip)}
+              >
+                <Icon symbol={Link} size={16} />
+              </button>
+              {state.copiedId === clip.id && (
+                <span className="video-clip-copied" role="status">
+                  Link copied
+                </span>
+              )}
             </li>
           ))}
         </ul>

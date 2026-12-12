@@ -69,6 +69,16 @@ export function routeStartSeconds(route: string): number {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
 }
 
+export const CLIP_PARAM = "clip";
+
+export const clipRoute = (videoId: number, clipId: number) =>
+  `/view-photo/${videoId}?${CLIP_PARAM}=${clipId}`;
+
+export function routeClipId(route: string): number {
+  const id = Number(new URLSearchParams(route.split("?")[1] ?? "").get(CLIP_PARAM));
+  return Number.isInteger(id) && id > 0 ? id : 0;
+}
+
 export function matchStartMs(photo: server.PhotoWithPeople): number {
   return photo.match?.offsetMs ?? 0;
 }
