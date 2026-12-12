@@ -1,14 +1,17 @@
 package backend
 
 import (
+	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"go.hasen.dev/vbolt"
 	"golang.org/x/oauth2"
 )
 
@@ -46,9 +49,6 @@ func TestGoogleOAuthSetup(t *testing.T) {
 			t.Errorf("Expected redirect URL 'https://example.com/api/google/callback', got '%s'", oauthConf.RedirectURL)
 		}
 
-		if oauthStateString == "" {
-			t.Error("OAuth state string was not generated")
-		}
 	})
 
 	t.Run("DefaultSiteRoot", func(t *testing.T) {
@@ -124,7 +124,7 @@ func TestGoogleLoginHandler(t *testing.T) {
 		os.Setenv("GOOGLE_CLIENT_SECRET", "test_client_secret")
 		SetupGoogleOAuth()
 
-		req := httptest.NewRequest("GET", "/api/google/login", nil)
+		req := httptest.NewRequest("GET", "/api/login/google", nil)
 		w := httptest.NewRecorder()
 
 		googleLoginHandler(w, req)
@@ -140,15 +140,24 @@ func TestGoogleLoginHandler(t *testing.T) {
 		if !strings.Contains(location, "test_client_id") {
 			t.Errorf("Expected client ID in URL, got: %s", location)
 		}
-		if !strings.Contains(location, oauthStateString) {
-			t.Errorf("Expected state string in URL, got: %s", location)
+		redirect, err := url.Parse(location)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cookie := findCookie(w, googleOAuthCookieName)
+		if cookie == nil || !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/" || cookie.MaxAge <= 0 {
+			t.Fatalf("expected a short-lived, secure browser cookie, got %+v", cookie)
+		}
+		query := redirect.Query()
+		if query.Get("state") == "" || query.Get("code_challenge_method") != "S256" || query.Get("code_challenge") != oauth2.S256ChallengeFromVerifier(cookie.Value) {
+			t.Fatal("expected a fresh state and the browser's S256 PKCE challenge")
 		}
 	})
 
 	t.Run("WithoutConfig", func(t *testing.T) {
 		oauthConf = nil
 
-		req := httptest.NewRequest("GET", "/api/google/login", nil)
+		req := httptest.NewRequest("GET", "/api/login/google", nil)
 		w := httptest.NewRecorder()
 
 		googleLoginHandler(w, req)
@@ -301,7 +310,7 @@ func TestOAuthURLGeneration(t *testing.T) {
 		t.Fatalf("Failed to setup OAuth: %v", err)
 	}
 
-	url := oauthConf.AuthCodeURL(oauthStateString, oauth2.AccessTypeOffline)
+	url := oauthConf.AuthCodeURL("test-state", oauth2.AccessTypeOffline)
 
 	if !strings.Contains(url, "accounts.google.com") {
 		t.Error("URL should contain Google OAuth endpoint")
@@ -309,7 +318,7 @@ func TestOAuthURLGeneration(t *testing.T) {
 	if !strings.Contains(url, "client_id=test_client_id") {
 		t.Error("URL should contain client ID")
 	}
-	if !strings.Contains(url, fmt.Sprintf("state=%s", oauthStateString)) {
+	if !strings.Contains(url, "state=test-state") {
 		t.Error("URL should contain state parameter")
 	}
 	if !strings.Contains(url, "redirect_uri=https%3A%2F%2Fexample.com%2Fapi%2Fgoogle%2Fcallback") {
@@ -359,29 +368,114 @@ func TestUnverifiedEmailHandling(t *testing.T) {
 	}
 }
 
-func TestStateStringGeneration(t *testing.T) {
-	states := make(map[string]bool)
-
-	for i := 0; i < 10; i++ {
-		os.Setenv("GOOGLE_CLIENT_ID", "test_client_id")
-		os.Setenv("GOOGLE_CLIENT_SECRET", "test_client_secret")
-
-		err := SetupGoogleOAuth()
-		if err != nil {
-			t.Fatalf("Failed to setup OAuth: %v", err)
-		}
-
-		if oauthStateString == "" {
-			t.Error("State string should not be empty")
-		}
-
-		if len(oauthStateString) < 10 {
-			t.Error("State string should be at least 10 characters for security")
-		}
-
-		if states[oauthStateString] {
-			t.Error("State strings should be unique")
-		}
-		states[oauthStateString] = true
+func TestGoogleOAuthAttempts(t *testing.T) {
+	t.Setenv("GOOGLE_CLIENT_ID", "test_client_id")
+	t.Setenv("GOOGLE_CLIENT_SECRET", "test_client_secret")
+	if err := SetupGoogleOAuth(); err != nil {
+		t.Fatal(err)
 	}
+
+	begin := func(path string) (string, *http.Cookie) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		googleLoginHandler(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		location, err := url.Parse(rec.Header().Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		state, cookie := location.Query().Get("state"), findCookie(rec, googleOAuthCookieName)
+		if state == "" || cookie == nil {
+			t.Fatalf("expected state and cookie, got status %d", rec.Code)
+		}
+		return state, cookie
+	}
+
+	state, cookie := begin("/api/login/google?code=family-invite")
+	otherState, otherCookie := begin("/api/login/google")
+	if state == otherState || cookie.Value == otherCookie.Value {
+		t.Fatal("each sign-in must have separate state and a separate verifier")
+	}
+	callback := func(state string, cookie *http.Cookie) *http.Request {
+		req := httptest.NewRequest(http.MethodGet, "/api/google/callback?state="+url.QueryEscape(state), nil)
+		req.AddCookie(cookie)
+		return req
+	}
+
+	if _, ok := consumeGoogleOAuthAttempt(callback(state, otherCookie)); ok {
+		t.Fatal("state must be bound to the browser that started the sign-in")
+	}
+	if attempt, ok := consumeGoogleOAuthAttempt(callback(state, cookie)); !ok || attempt.inviteCode != "family-invite" {
+		t.Fatal("the matching sign-in must retain its own invite")
+	}
+	if _, ok := consumeGoogleOAuthAttempt(callback(state, cookie)); ok {
+		t.Fatal("a consumed sign-in must be rejected")
+	}
+	if attempt, ok := consumeGoogleOAuthAttempt(callback(otherState, otherCookie)); !ok || attempt.inviteCode != "" {
+		t.Fatal("a sign-in without an invite must not inherit another attempt's invite")
+	}
+
+	expiredAt := time.Now().Add(-time.Minute)
+	if !storeGoogleOAuthAttempt("expired", googleOAuthAttempt{verifier: cookie.Value, expiresAt: expiredAt}, expiredAt.Add(-time.Minute)) {
+		t.Fatal("could not prepare expired sign-in")
+	}
+	if _, ok := consumeGoogleOAuthAttempt(callback("expired", cookie)); ok {
+		t.Fatal("an expired sign-in must be rejected even with the original cookie")
+	}
+}
+
+func TestGoogleCallbackCompletesInvitedSignIn(t *testing.T) {
+	family := setupInviteTest(t)
+	t.Setenv("GOOGLE_CLIENT_ID", "test_client_id")
+	t.Setenv("GOOGLE_CLIENT_SECRET", "test_client_secret")
+	if err := SetupGoogleOAuth(); err != nil {
+		t.Fatal(err)
+	}
+	login := httptest.NewRecorder()
+	googleLoginHandler(login, httptest.NewRequest(http.MethodGet, "/api/login/google?code="+url.QueryEscape(family.InviteCode), nil))
+	redirect, err := url.Parse(login.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie := findCookie(login, googleOAuthCookieName)
+	if cookie == nil {
+		t.Fatal("expected a Google sign-in cookie")
+	}
+	state := redirect.Query().Get("state")
+	challenge := redirect.Query().Get("code_challenge")
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/token":
+			verifier := r.PostFormValue("code_verifier")
+			if verifier == "" || oauth2.S256ChallengeFromVerifier(verifier) != challenge {
+				t.Error("token exchange did not receive the verifier for this authorization request")
+				http.Error(w, "invalid verifier", http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write([]byte(`{"access_token":"test-access","token_type":"Bearer"}`))
+		case "/oauth2/v2/userinfo":
+			_, _ = w.Write([]byte(`{"name":"Invitee","email":"google-invitee@example.com","verified_email":true}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(provider.Close)
+	oauthConf.Endpoint.TokenURL = provider.URL + "/token"
+	client := &http.Client{Transport: rewriteTransport{provider.URL, http.DefaultTransport}}
+	req := httptest.NewRequest(http.MethodGet, "/api/google/callback?code=test-code&state="+url.QueryEscape(state), nil)
+	req.AddCookie(cookie)
+	callback := httptest.NewRecorder()
+	googleCallbackHandler(callback, req.WithContext(context.WithValue(req.Context(), oauth2.HTTPClient, client)))
+	if callback.Code != http.StatusFound || callback.Header().Get("Location") != "/dashboard" {
+		t.Fatalf("callback returned %d: %s", callback.Code, callback.Body.String())
+	}
+	if cleared := findCookie(callback, googleOAuthCookieName); cleared == nil || cleared.MaxAge >= 0 {
+		t.Fatal("the callback must clear the browser's sign-in cookie")
+	}
+	vbolt.WithReadTx(appDb, func(tx *vbolt.Tx) {
+		userID := GetUserId(tx, "google-invitee@example.com")
+		if _, found := FindMembership(tx, userID, family.Id); !found {
+			t.Error("Google sign-in did not add the invitee to the inviting family")
+		}
+	})
 }
