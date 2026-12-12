@@ -228,3 +228,34 @@ block(`
   margin: 0;
 }
 `);
+
+block(`
+.clip-timeline input[type="range"]:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+`);
+
+block(`
+.clip-edge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+`);
+
+block(`
+.clip-edge-name {
+  min-width: 2.5rem;
+  font-weight: 600;
+}
+`);
+
+block(`
+.clip-edge-time {
+  min-width: 4rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+`);

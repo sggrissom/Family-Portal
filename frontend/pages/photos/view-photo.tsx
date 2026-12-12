@@ -11,7 +11,7 @@ import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { FullImage } from "../../components/ResponsiveImage";
 import { VideoPlayer } from "../../components/VideoPlayer";
-import { VideoClips, selectedClip, syncClips, useVideoClips } from "./video-clips";
+import { VideoClips, playerBounds, syncClips, trackPlayhead, useVideoClips } from "./video-clips";
 import { uploadUrl } from "../../lib/videoUpload";
 import { CropSelector } from "../../components/CropSelector";
 import { FaceCrop } from "../../components/FaceCrop";
@@ -582,7 +582,7 @@ const ViewPhotoPage = ({
   const isVideo = photo.mediaKind === server.MediaVideo;
   const clipState = useVideoClips();
   syncClips(clipState, photo.id, clips, linkedClipId);
-  const clip = selectedClip(clipState);
+  const { clip, loop } = playerBounds(clipState);
   const profileCandidates =
     !isVideo && auth.roleIn(photo.familyId) >= auth.ROLE_VIEW
       ? people.filter(person => auth.canContribute(person.familyId))
@@ -627,8 +627,9 @@ const ViewPhotoPage = ({
             playback={playback}
             startAt={clip ? clip.startMs / 1000 : startAt}
             endAt={clip ? clip.endMs / 1000 : undefined}
+            loop={loop}
             playOnChange={clipState.playOnChange}
-            onTime={seconds => (clipState.playheadMs = seconds * 1000)}
+            onTime={seconds => trackPlayhead(clipState, seconds)}
             transcript={transcript}
           />
         ) : (

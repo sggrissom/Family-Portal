@@ -177,3 +177,86 @@ test("a copied clip link opens the video with that clip ready, and plays only it
     await expect(page.getByText("Photo not found or access denied")).toBeVisible();
   });
 });
+
+test("a clip can be made and saved from the keyboard alone", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const email = `ui-clips-keys-${Date.now()}@family-portal.invalid`;
+  await page.goto("/create-account");
+  await page.getByLabel("Full Name").fill("Keyboard Parent");
+  await page.getByLabel("Email Address").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("ui-portal-password");
+  await page.getByLabel("Confirm Password").fill("ui-portal-password");
+  await page.getByLabel("Birthday").fill("1988-02-01");
+  await page.getByRole("button", { name: "Create Account" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await enableVideoFor(request, email);
+  await page.reload();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.locator("#addSheetPhotoInput").setInputFiles("tests/ui/clips-video.mp4");
+  await expect(page.locator(".upload-tile.upload-done")).toHaveCount(1, { timeout: 30_000 });
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto("/photos");
+  await page.locator(".photo-card").first().click();
+  await expect(page.locator(".video-player video")).toBeVisible({ timeout: 60_000 });
+
+  const lastTen = page.getByRole("button", { name: "Clip last 10 seconds" });
+  await expect(lastTen).toBeDisabled();
+  await page.locator(".video-player video").evaluate(async v => {
+    const video = v as HTMLVideoElement;
+    if (video.readyState < 1) {
+      await new Promise(resolve => video.addEventListener("loadedmetadata", resolve));
+    }
+    video.currentTime = 7;
+    video.dispatchEvent(new Event("timeupdate"));
+  });
+  await expect(lastTen).toBeEnabled();
+
+  const editor = page.getByRole("region", { name: "New clip" });
+  const readouts = editor.locator(".clip-readouts");
+  await lastTen.focus();
+  await page.keyboard.press("Enter");
+  await expect(editor.getByLabel("Clip start")).toBeFocused();
+  await expect(readouts).toHaveText(/Start 0:00\.0\s*End 0:07\.0\s*Length 0:07\.0/);
+
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+  await expect(readouts).toContainText("Start 0:00.5");
+  await page.keyboard.press("Tab");
+  await expect(editor.getByLabel("Clip end")).toBeFocused();
+  for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowLeft");
+  await expect(readouts).toHaveText(/Start 0:00\.5\s*End 0:06\.0\s*Length 0:05\.5/);
+
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("End");
+  await expect(readouts).toHaveText(/Start 0:05\.5\s*End 0:06\.0\s*Length 0:00\.5/);
+  await page.keyboard.press("Home");
+  await expect(readouts).toContainText("Start 0:00.0");
+
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(editor.getByRole("button", { name: "Start 0.1 seconds later" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(readouts).toHaveText(/Start 0:00\.1\s*End 0:06\.0\s*Length 0:05\.9/);
+
+  for (let i = 0; i < 5; i++) await page.keyboard.press("Tab");
+  const preview = editor.getByRole("button", { name: "Loop preview" });
+  await expect(preview).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(preview).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => videoTime(page), { timeout: 15_000 }).toBeGreaterThan(5);
+  await expect.poll(() => videoTime(page), { timeout: 5_000 }).toBeLessThan(2);
+
+  await page.keyboard.press("Tab");
+  await expect(editor.getByLabel("Title")).toBeFocused();
+  await page.keyboard.type("From the keys");
+  await page.keyboard.press("Tab");
+  await expect(editor.getByRole("button", { name: "Save clip" })).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(editor).toHaveCount(0);
+  const saved = page
+    .getByRole("list", { name: "Clips" })
+    .getByRole("button", { name: /From the keys/ });
+  await expect(saved).toBeFocused();
+  await expect(saved).toHaveAttribute("aria-pressed", "true");
+});

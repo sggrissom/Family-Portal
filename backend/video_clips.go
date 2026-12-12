@@ -99,7 +99,11 @@ func checkClipBounds(video Image, startMs, endMs, posterMs int) error {
 	if video.Status != PhotoReady || video.PlaybackKey == "" {
 		return ErrClipVideoNotReady
 	}
-	if startMs < 0 || endMs > video.DurationMs {
+	return clipBoundsError(video.DurationMs, startMs, endMs, posterMs)
+}
+
+func clipBoundsError(durationMs, startMs, endMs, posterMs int) error {
+	if startMs < 0 || endMs > durationMs {
 		return errors.New("A clip has to fit inside its video")
 	}
 	if endMs-startMs < minClipMs {
