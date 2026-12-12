@@ -252,7 +252,7 @@ export function renderMeasurementShare(share: MeasurementShare): Promise<Rendere
 export function renderCompetitionShare(share: CompetitionShare): Promise<RenderedShare> {
   const measure = canvasMeasure();
   const groups = competitionGroups(share);
-  const name = fileName(`${share.eventName} results`);
+  const name = fileName(share.noncompetitive ? share.eventName : `${share.eventName} results`);
   const inner = imageWidth - margin * 2;
   const height = stackHeight(
     groups.flat().map(block => layoutBlock(block, inner, measure)),

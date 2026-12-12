@@ -2515,6 +2515,7 @@ export interface HomeSeason {
 }
 
 export interface RecapInput {
+    introduction: string
     showsNames: boolean
     isSnapshot: boolean
     routines: RecapRoutineInput[]
@@ -2537,6 +2538,7 @@ export interface RecapLinkView {
 }
 
 export interface PublishedRecap {
+    introduction: string
     noncompetitive: boolean
     eventName: string
     seasonName: string
@@ -3299,6 +3301,7 @@ export interface RecapRoutineInput {
 }
 
 export interface PublishedRoutine {
+    cast: PublishedCastMember[]
     name: string
     format: string
     style: string
@@ -3457,6 +3460,11 @@ export interface RecapPerformanceInput {
     appearanceId: number
     revision: number
     mediaIds: number[]
+}
+
+export interface PublishedCastMember {
+    name: string
+    role: string
 }
 
 export interface PublishedPerformance {

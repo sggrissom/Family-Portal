@@ -192,12 +192,16 @@ const Recap = ({
   token: string;
   viewer: Viewer;
 }) => {
+  const singlePerformance = recap.noncompetitive && recap.routines.length === 1;
+  const mainRoutine = singlePerformance ? recap.routines[0] : null;
   const routine = (i: number, day: string, datesEach = false) => (
     <Routine
       key={i}
       id={routineAnchor(i)}
       routine={recap.routines[i]}
       noncompetitive={recap.noncompetitive}
+      titleInCover={mainRoutine?.name === recap.eventName}
+      castInHeader={singlePerformance}
       day={day}
       datesEach={datesEach}
       token={token}
@@ -205,21 +209,36 @@ const Recap = ({
     />
   );
   const groups = routineGroups(recap);
+  const showingHasVideo = mainRoutine?.performances.some(showing =>
+    showing.media?.some(item => item.kind === "video")
+  );
   const cover =
     recap.cover ?? (!recap.groupBy ? recap.media?.find(item => item.kind === "photo") : undefined);
   const spansDays =
     isRealDate(recap.endDay) && toDateInputValue(recap.startDay) !== toDateInputValue(recap.endDay);
+  const eventMedia = (
+    <EventMedia media={recap.media ?? []} cover={cover} token={token} viewer={viewer} />
+  );
   return (
     <article className="recap-page">
       <Cover recap={recap} createdAt={createdAt} viewer={viewer} media={cover} />
-      <JumpIndex routines={recap.routines} groups={groups} byDancer={recap.groupBy === "dancer"} />
-      <EventMedia media={recap.media ?? []} cover={cover} token={token} viewer={viewer} />
+      {recap.introduction && <p className="recap-introduction">{recap.introduction}</p>}
+      {mainRoutine && <Cast members={mainRoutine.cast} />}
+      {!recap.noncompetitive && (
+        <JumpIndex
+          routines={recap.routines}
+          groups={groups}
+          byDancer={recap.groupBy === "dancer"}
+        />
+      )}
+      {!showingHasVideo && eventMedia}
       {groups.map(group => (
         <preact.Fragment key={group.label}>
           {group.label && <h2 className="recap-day">{group.label}</h2>}
           {group.routines.map(i => routine(i, group.day, spansDays))}
         </preact.Fragment>
       ))}
+      {showingHasVideo && eventMedia}
     </article>
   );
 };
@@ -313,6 +332,8 @@ const Routine = ({
   id,
   routine,
   noncompetitive,
+  titleInCover,
+  castInHeader,
   day,
   datesEach,
   token,
@@ -321,12 +342,14 @@ const Routine = ({
   id: string;
   routine: server.PublishedRoutine;
   noncompetitive?: boolean;
+  titleInCover: boolean;
+  castInHeader: boolean;
   day: string;
   datesEach: boolean;
   token: string;
   viewer: Viewer;
 }) => {
-  const dancers = joined(routine.dancers ?? [], ", ");
+  const dancers = routine.cast?.length ? "" : joined(routine.dancers ?? [], ", ");
   const style = joined([routine.format, routine.style, routine.division, routine.level]);
   const run = routine.performances.length > 1 ? runSummary(routine.performances) : "";
   const when = (performance: server.PublishedPerformance) => {
@@ -335,10 +358,18 @@ const Routine = ({
     return datesEach ? naturalWeekday(performance.day) : "";
   };
   return (
-    <section id={id} className="recap-routine" tabIndex={-1} aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className="recap-routine-title">
-        {routine.name}
-      </h2>
+    <section
+      id={id}
+      className="recap-routine"
+      tabIndex={-1}
+      aria-labelledby={titleInCover ? undefined : `${id}-title`}
+    >
+      {!titleInCover && (
+        <h2 id={`${id}-title`} className="recap-routine-title">
+          {routine.name}
+        </h2>
+      )}
+      {!castInHeader && <Cast members={routine.cast} />}
       {(dancers || style) && (
         <p className="recap-byline">
           {dancers && <strong className="recap-dancers">{dancers}</strong>}
@@ -360,6 +391,21 @@ const Routine = ({
     </section>
   );
 };
+
+const Cast = ({ members }: { members: server.PublishedCastMember[] | null | undefined }) =>
+  members?.length ? (
+    <div className="recap-cast">
+      <h3>Cast and crew</h3>
+      <ul>
+        {members.map((member, i) => (
+          <li key={i}>
+            <strong>{member.name}</strong>
+            {member.role && <span>{member.role}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  ) : null;
 
 const Cover = ({
   recap,

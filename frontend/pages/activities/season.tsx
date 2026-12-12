@@ -248,14 +248,16 @@ export function view(route: string, prefix: string, data: SeasonPageData): preac
 
         {state.events.length > 0 && state.entries.length > 0 && (
           <section className="activities-section">
-            <h2 className="activities-heading">Results</h2>
+            <h2 className="activities-heading">
+              {state.events.some(event => event.noncompetitive) ? "Season at a glance" : "Results"}
+            </h2>
             <ResultsGrid state={state} labels={labels} today={today} />
           </section>
         )}
 
         <section className="activities-section">
           <div className="activities-section-head">
-            <h2>{labels.eventPlural}</h2>
+            <h2>Events</h2>
             {editable && !state.addingEvent && (
               <button
                 className="btn btn-secondary btn-small"
@@ -266,7 +268,7 @@ export function view(route: string, prefix: string, data: SeasonPageData): preac
                 )}
                 disabled={state.saving}
               >
-                Add {labels.event.toLowerCase()}
+                Add event
               </button>
             )}
           </div>
@@ -275,7 +277,7 @@ export function view(route: string, prefix: string, data: SeasonPageData): preac
             <EventFormFields
               state={state}
               labels={labels}
-              submitLabel={`Add ${labels.event.toLowerCase()}`}
+              submitLabel="Add event"
               onSubmit={vlens.cachePartial(onCreateEvent, state)}
               onCancel={vlens.cachePartial(onCancelEventForm, state)}
             />
@@ -283,10 +285,7 @@ export function view(route: string, prefix: string, data: SeasonPageData): preac
 
           {state.events.length === 0 ? (
             <div className="empty-state">
-              <p>
-                No {labels.eventPlural.toLowerCase()} yet.
-                {editable && " Add the first one to start recording results."}
-              </p>
+              <p>No events yet.</p>
             </div>
           ) : (
             <ul className="schedule">

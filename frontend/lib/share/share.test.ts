@@ -301,6 +301,7 @@ describe("competition share", () => {
         details
       );
     expect(choose({})).toEqual({
+      introduction: "",
       showsNames: false,
       isSnapshot: false,
       routines: [{ entryId: 1, performances: [{ appearanceId: 10, revision: 4, mediaIds: [] }] }],
