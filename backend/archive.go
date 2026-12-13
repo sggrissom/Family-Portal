@@ -93,6 +93,7 @@ var archiveBuckets = map[string]archiveBucket{
 	"family_pages_by_slug":        excluded(reasonSharing),
 	"recap_links":                 excluded(reasonSharing),
 	"recap_links_by_hash":         excluded(reasonSharing),
+	"clip_renders":                excluded("clip files rendered for sharing outside the family"),
 	"tag_suggestions":             excluded("tag-suggestion state, regenerated as photos are analysed"),
 	"suggest_state":               excluded("tag-suggestion state, regenerated as photos are analysed"),
 	"family_suggest_gen":          excluded("tag-suggestion state, regenerated as photos are analysed"),

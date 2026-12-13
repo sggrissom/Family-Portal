@@ -109,7 +109,7 @@ them again.
 | memberships (`family_membership`) | account state. Whoever imports is a member of the target family already |
 | the family's **video setting** | account state. Only an admin turns video on, so an import mustn't. Restored families get video when an admin turns it on |
 | chat | conversation between accounts, not family records |
-| family links, person-family links, the family page, recap links | sharing state, set up again on the target site |
+| family links, person-family links, the family page, recap links and the clip files rendered for them | sharing state, set up again on the target site |
 | tag suggestions and their bookkeeping | regenerated as photos are analysed |
 | appearance sync mutations and tombstones | bookkeeping for offline clients |
 | in-flight video uploads and archive imports | not finished media or family data |
