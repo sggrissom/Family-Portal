@@ -731,8 +731,9 @@ highlights" (with the activity's word for the event) and a person's
 
 A set is `{personId, name, revision, clips}`: `personId` 0 and an empty `name`
 for the event's own set. `clips` are full clips as `ListVideoClips` returns
-them (`createdByName` empty), in the set's order. A set with no clips is the
-same as no set: it reads with `revision` 0.
+them (`createdByName` empty), in the set's order. A set that has never had
+clips reads empty with `revision` 0; one emptied later keeps its `revision`,
+so a revision is never reused for the same event and person.
 
 **`GetEventHighlights`** `{eventId}` → `{eventId, show, people, clips}`
 
@@ -760,8 +761,8 @@ same as no set: it reads with `revision` 0.
   `ErrHighlightClipNotHere`. A person must be in the event's cast, else
   `ErrHighlightPersonNotInCast`.
 
-Deleting a clip, or its video, removes it from every set (advancing the set's
-`revision`, or removing a set it leaves empty). Deleting a person or an event
+Deleting a clip, or its video, removes it from every set, advancing the set's
+`revision` (a set it leaves empty reads empty, keeping that revision). Deleting a person or an event
 deletes their sets. Merging people moves the source's sets to the person
 merged into, adding its clips to the end of any set they already have.
 
@@ -1194,11 +1195,12 @@ reach it.
   cast members whose highlights to include. Offer every non-empty set, ticked.
   When names are hidden, `highlightPersonIds` is ignored and only the show's
   highlights are carried. When the link is made, the server copies each
-  included set's clips in the set's order, freezing each clip's bounds,
+  included set's clips in the set's order, limited to clips of the included
+  performances' videos and to the cast of the included routines, freezing each clip's bounds,
   poster, title and framing, so later curating and clip edits don't reach the
   link, and renders each stretch into its own file. A clip no longer allowed
   in the event's highlights is skipped, and a set left empty isn't carried. A
-  person not in the event's cast is ignored. Older apps that send neither
+  person not in the included routines' cast is ignored. Older apps that send neither
   field create links without highlights.
 - The recap itself may send `mediaIds` for the event's own photos and videos
   (team photo, venue), ticked by default like a performance's. Each must be
@@ -1214,9 +1216,11 @@ reach it.
 - Instead of `previewMediaId`, the recap may send `previewClipId`: a clip in
   one of the included highlights, whose poster as frozen into the link becomes
   the preview. Offer those clips of ready videos that have a poster, after the
-  photos and videos. Sending both, or a clip outside the included highlights
-  or whose video isn't ready, is refused with the same error. Older apps that
-  send neither keep working.
+  photos and videos. Sending both, a clip that isn't the family's, or an
+  included clip whose video isn't ready, is refused with the same error. A
+  family clip outside the included highlights becomes 0, as older apps still
+  send a picked clip and a set may change while the dialog is open. Older
+  apps that send neither keep working.
 - The recap may also send how the page is presented. All of it is optional,
   and older apps that send none of it get the defaults:
   - `coverFocus` `{x, y}`: the point of the preview picture that the page's

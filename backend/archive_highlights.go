@@ -18,6 +18,9 @@ type ExportHighlights struct {
 func buildHighlightExport(tx *vbolt.Tx, familyId int) []ExportHighlights {
 	var result []ExportHighlights
 	for _, set := range readByTerm(tx, HighlightSetByFamilyIndex, HighlightSetBkt, familyId) {
+		if len(set.ClipIds) == 0 {
+			continue
+		}
 		result = append(result, ExportHighlights{
 			EventId: set.EventId, PersonId: set.PersonId, ClipIds: set.ClipIds, UpdatedAt: set.UpdatedAt,
 		})
@@ -28,7 +31,7 @@ func buildHighlightExport(tx *vbolt.Tx, familyId int) []ExportHighlights {
 // importHighlights restores the archive's highlights onto the events,
 // people and clips the import brought in or matched, under the same rules as
 // SetHighlights. A set the family already has keeps its clips and gains the
-// archive's missing ones.
+// archive's missing ones; an emptied one is refilled under its next revision.
 func importHighlights(tx *vbolt.Tx, sets []ExportHighlights, familyId int, l *archiveLedger) (counts ImportSection, warnings []string) {
 	stages := map[int]eventStage{}
 	for _, source := range sets {
@@ -65,6 +68,14 @@ func importHighlights(tx *vbolt.Tx, sets []ExportHighlights, familyId int, l *ar
 			continue
 		}
 		set := getHighlightSet(tx, eventId, personId)
+		if set.Id != 0 && len(set.ClipIds) == 0 {
+			set.ClipIds = clipIds
+			set.Revision++
+			set.UpdatedAt = orNow(source.UpdatedAt)
+			writeHighlightSetTx(tx, set)
+			counts.Imported++
+			continue
+		}
 		if set.Id != 0 {
 			merged := set.ClipIds
 			for _, id := range clipIds {

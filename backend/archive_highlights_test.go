@@ -85,6 +85,54 @@ func TestArchiveRestoresHighlightsInTheirOrder(t *testing.T) {
 	}
 }
 
+func TestEmptiedHighlightsAreLeftOutOfTheArchiveAndRefilledOnImport(t *testing.T) {
+	fx := setupArchiveFixture(t)
+	source := fx.highlightsOf(t, fx.owner)
+	ada := source.People[0]
+	if _, err := callProc(t, fx.owner, SetHighlights, SetHighlightsRequest{EventId: source.EventId, PersonId: ada.PersonId, Revision: ada.Revision}); err != nil {
+		t.Fatalf("SetHighlights() error = %v", err)
+	}
+	emptied := fx.downloadArchive(t, fx.owner, "everything")
+	var records struct {
+		Highlights []ExportHighlights `json:"highlights"`
+	}
+	if err := json.Unmarshal(bundleRecords(t, emptied), &records); err != nil {
+		t.Fatal(err)
+	}
+	if len(records.Highlights) != 1 || records.Highlights[0].PersonId != 0 {
+		t.Fatalf("exported highlights %+v, want only the show's set", records.Highlights)
+	}
+
+	restorer := fx.newUser(t, "restorer")
+	full := fx.importArchive(t, restorer, emptied, importEverything)
+	if got := full.section("highlights"); got != (ImportSection{Section: "highlights", Imported: 1}) {
+		t.Errorf("highlights section %+v, want 1 imported", got)
+	}
+
+	if _, err := callProc(t, fx.owner, SetHighlights, SetHighlightsRequest{EventId: source.EventId, PersonId: ada.PersonId, Revision: ada.Revision + 1, ClipIds: clipIdsOf(ada.Clips)}); err != nil {
+		t.Fatalf("SetHighlights(refill) error = %v", err)
+	}
+	refilled := fx.downloadArchive(t, fx.owner, "everything")
+	restoredAda := fx.highlightsOf(t, restorer).People
+	if len(restoredAda) != 1 {
+		t.Fatalf("restored people %+v", restoredAda)
+	}
+	if _, err := callProc(t, restorer, SetHighlights, SetHighlightsRequest{EventId: fx.highlightsOf(t, restorer).EventId, PersonId: restoredAda[0].PersonId, Revision: restoredAda[0].Revision, ClipIds: []int{fx.highlightsOf(t, restorer).Clips[0].Id}}); err != nil {
+		t.Fatalf("SetHighlights(restorer) error = %v", err)
+	}
+	if _, err := callProc(t, restorer, SetHighlights, SetHighlightsRequest{EventId: fx.highlightsOf(t, restorer).EventId, PersonId: restoredAda[0].PersonId, Revision: restoredAda[0].Revision + 1}); err != nil {
+		t.Fatalf("SetHighlights(restorer clears) error = %v", err)
+	}
+	again := fx.importArchive(t, restorer, refilled, importEverything)
+	if got := again.section("highlights"); got != (ImportSection{Section: "highlights", Imported: 1, Merged: 1}) {
+		t.Errorf("reimport highlights section %+v, want Ada's emptied set imported and the show's merged", got)
+	}
+	after := fx.highlightsOf(t, restorer).People[0]
+	if got := setTitles(after); !reflect.DeepEqual(got, setTitles(ada)) || after.Revision != restoredAda[0].Revision+3 {
+		t.Errorf("Ada's restored highlights %v at revision %d, want %v at %d", got, after.Revision, setTitles(ada), restoredAda[0].Revision+3)
+	}
+}
+
 func TestHighlightReferencesMissingFromTheArchiveAreDroppedAndCounted(t *testing.T) {
 	fx := setupArchiveFixture(t)
 	bundle := withRecords(t, fx.downloadArchive(t, fx.owner, "everything"), func(records map[string]any) {

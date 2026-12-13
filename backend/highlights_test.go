@@ -122,17 +122,49 @@ func TestHighlightsAreReorderedAndClearedToNone(t *testing.T) {
 	}
 
 	cleared := fx.setHighlights(t, fx.event.Id, fx.alice.Id, reordered.Revision)
-	if cleared.Revision != 0 || len(cleared.Clips) != 0 {
-		t.Fatalf("cleared = %+v, want none", cleared)
+	if cleared.Revision != 3 || len(cleared.Clips) != 0 {
+		t.Fatalf("cleared = %+v, want none at revision 3", cleared)
 	}
 	alice, _ := fx.eventHighlights(t, fx.event.Id).person(fx.alice.Id)
-	if alice.Revision != 0 || len(alice.Clips) != 0 {
-		t.Fatalf("Alice's highlights after clearing = %+v, want none", alice)
+	if alice.Revision != 3 || len(alice.Clips) != 0 {
+		t.Fatalf("Alice's highlights after clearing = %+v, want none at revision 3", alice)
 	}
 
-	again := fx.setHighlights(t, fx.event.Id, fx.alice.Id, 0, fx.bow.Id)
-	if again.Revision != 1 || !reflect.DeepEqual(clipIdsOf(again.Clips), []int{fx.bow.Id}) {
+	again := fx.setHighlights(t, fx.event.Id, fx.alice.Id, alice.Revision, fx.bow.Id)
+	if again.Revision != 4 || !reflect.DeepEqual(clipIdsOf(again.Clips), []int{fx.bow.Id}) {
 		t.Fatalf("set after clearing = %+v", again)
+	}
+}
+
+func TestAStaleEditIsRefusedAfterASetIsClearedAndRefilled(t *testing.T) {
+	fx := setupHighlightsFixture(t)
+	first := fx.setHighlights(t, fx.event.Id, 0, 0, fx.song.Id)
+	opened := fx.eventHighlights(t, fx.event.Id).Show
+
+	cleared := fx.setHighlights(t, fx.event.Id, 0, first.Revision)
+	fx.setHighlights(t, fx.event.Id, 0, cleared.Revision, fx.solo.Id)
+
+	_, err := callAs(t, fx.resultsFixture, SetHighlights, SetHighlightsRequest{EventId: fx.event.Id, Revision: opened.Revision, ClipIds: []int{fx.bow.Id}})
+	if !errors.Is(err, ErrHighlightsChanged) {
+		t.Fatalf("stale edit after clear and refill: err = %v, want ErrHighlightsChanged", err)
+	}
+}
+
+func TestAStaleEditIsRefusedAfterTheLastClipIsDeletedAndTheSetRefilled(t *testing.T) {
+	fx := setupHighlightsFixture(t)
+	fx.setHighlights(t, fx.event.Id, 0, 0, fx.bow.Id)
+	opened := fx.eventHighlights(t, fx.event.Id).Show
+
+	bow := fx.currentClip(t, fx.bow.Id)
+	if _, err := callAs(t, fx.resultsFixture, DeleteVideoClip, DeleteVideoClipRequest{Id: bow.Id, Revision: bow.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	emptied := fx.eventHighlights(t, fx.event.Id).Show
+	fx.setHighlights(t, fx.event.Id, 0, emptied.Revision, fx.song.Id)
+
+	_, err := callAs(t, fx.resultsFixture, SetHighlights, SetHighlightsRequest{EventId: fx.event.Id, Revision: opened.Revision, ClipIds: []int{fx.solo.Id}})
+	if !errors.Is(err, ErrHighlightsChanged) {
+		t.Fatalf("stale edit after the clip was deleted and the set refilled: err = %v, want ErrHighlightsChanged", err)
 	}
 }
 
@@ -243,13 +275,13 @@ func TestDeletingAClipDropsItFromEverySet(t *testing.T) {
 		t.Fatalf("DeleteVideoClip() error = %v", err)
 	}
 
-	want := map[int][]int{fx.alice.Id: {fx.solo.Id}}
+	want := map[int][]int{0: {}, fx.alice.Id: {fx.solo.Id}}
 	if got := fx.storedHighlightSets(t); !reflect.DeepEqual(got, want) {
 		t.Fatalf("sets after deleting the song = %v, want %v", got, want)
 	}
 	resp := fx.eventHighlights(t, fx.event.Id)
-	if resp.Show.Revision != 0 || len(resp.Show.Clips) != 0 {
-		t.Fatalf("show's highlights = %+v, want none", resp.Show)
+	if resp.Show.Revision != 2 || len(resp.Show.Clips) != 0 {
+		t.Fatalf("show's highlights = %+v, want none at revision 2", resp.Show)
 	}
 	if alice, _ := resp.person(fx.alice.Id); !reflect.DeepEqual(clipIdsOf(alice.Clips), []int{fx.solo.Id}) {
 		t.Fatalf("Alice's highlights = %+v", alice)
@@ -264,8 +296,9 @@ func TestDeletingAVideoDropsItsClipsFromSets(t *testing.T) {
 	if _, err := callAs(t, fx.resultsFixture, DeletePhoto, DeletePhotoRequest{Id: fx.video.Id}); err != nil {
 		t.Fatalf("DeletePhoto() error = %v", err)
 	}
-	if got := fx.storedHighlightSets(t); len(got) != 0 {
-		t.Fatalf("sets after deleting the video = %v, want none", got)
+	want := map[int][]int{0: {}, fx.alice.Id: {}}
+	if got := fx.storedHighlightSets(t); !reflect.DeepEqual(got, want) {
+		t.Fatalf("sets after deleting the video = %v, want %v, emptied", got, want)
 	}
 }
 

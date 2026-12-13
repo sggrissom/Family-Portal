@@ -72,8 +72,8 @@ Everything a person entered or decided:
   Only the Everything archive carries them, since only it carries the video
   files; each video file is still exported once
 - **highlights**: each set's event, person (none for the event's own set) and
-  clip ids in their order. Like clips, only the Everything archive carries
-  them
+  clip ids in their order; emptied sets are left out. Like clips, only the
+  Everything archive carries them
 - **places**
 - **activities**, with their seasons, entries and rosters, events,
   performances, results and photos
@@ -219,7 +219,7 @@ An import always merges into the chosen family. There is one merge behaviour
 | performance | same event, entry, time, round and opponent |
 | book | same subject, preset, title and start date |
 | clip | same video, start and end |
-| highlights | same event and person. Clips it doesn't have are added at the end |
+| highlights | same event and person, unless emptied (then it's refilled). Clips it doesn't have are added at the end |
 
 - The family name is set only while the family still has the default name
   its creator was given.

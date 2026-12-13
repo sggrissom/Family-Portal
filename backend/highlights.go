@@ -18,7 +18,8 @@ func RegisterHighlightMethods(app *vbeam.Application) {
 }
 
 // HighlightSet is the family's ordered clips for one person at one event;
-// PersonId 0 is the event's own set. A set with no clips is not stored.
+// PersonId 0 is the event's own set. A set emptied of clips stays stored
+// with its revision, so a revision never repeats for an event and person.
 type HighlightSet struct {
 	Id        int       `json:"id"`
 	FamilyId  int       `json:"familyId"`
@@ -64,10 +65,6 @@ func getHighlightSet(tx *vbolt.Tx, eventId, personId int) HighlightSet {
 }
 
 func writeHighlightSetTx(tx *vbolt.Tx, set HighlightSet) {
-	if len(set.ClipIds) == 0 {
-		deleteHighlightSetTx(tx, set.Id)
-		return
-	}
 	var personTerms []int
 	if set.PersonId != 0 {
 		personTerms = []int{set.PersonId}
@@ -94,15 +91,14 @@ func deleteHighlightSetTx(tx *vbolt.Tx, id int) {
 // family's videos attached to its performances, in show order, and the
 // people who performed.
 type eventStage struct {
-	clips        []VideoClip
-	byId         map[int]VideoClip
-	appearanceOf map[int]int
-	videos       map[int]Image
-	cast         []int
+	clips  []VideoClip
+	byId   map[int]VideoClip
+	videos map[int]Image
+	cast   []int
 }
 
 func readEventStage(tx *vbolt.Tx, event Event) eventStage {
-	stage := eventStage{byId: map[int]VideoClip{}, appearanceOf: map[int]int{}, videos: map[int]Image{}}
+	stage := eventStage{byId: map[int]VideoClip{}, videos: map[int]Image{}}
 	appearances := GetEventAppearances(tx, event.Id)
 	sort.SliceStable(appearances, func(i, j int) bool {
 		at, bt := appearances[i].OccurredAt, appearances[j].OccurredAt
@@ -133,7 +129,6 @@ func readEventStage(tx *vbolt.Tx, event Event) eventStage {
 					continue
 				}
 				stage.byId[clip.Id] = clip
-				stage.appearanceOf[clip.Id] = appearance.Id
 				stage.videos[video.Id] = video
 				stage.clips = append(stage.clips, clip)
 			}
@@ -269,9 +264,6 @@ func SetHighlights(ctx *vbeam.Context, req SetHighlightsRequest) (resp SetHighli
 	set.Revision++
 	set.UpdatedAt = time.Now()
 	writeHighlightSetTx(ctx.Tx, set)
-	if len(clipIds) == 0 {
-		set = HighlightSet{}
-	}
 	resp.Highlights = stage.view(set, req.PersonId, name)
 	vbolt.TxCommit(ctx.Tx)
 	return
