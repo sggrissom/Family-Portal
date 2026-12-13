@@ -19,8 +19,10 @@ func RegisterRecapLinkMethods(app *vbeam.Application) {
 	vbeam.RegisterProc(app, GetRecap)
 	vbeam.RegisterProc(app, GetRecapVideoPlayback)
 	vbeam.RegisterProc(app, GetRecapHighlightPlayback)
+	vbeam.RegisterProc(app, PreviewRecapLink)
 	app.HandleFunc(recapMediaPattern, serveRecapMedia)
 	app.HandleFunc(recapHighlightPattern, serveRecapHighlightPoster)
+	app.HandleFunc(recapPortraitPattern, serveRecapPortrait)
 	app.HandleFunc(recapPreviewPattern, serveRecapPreview)
 	app.HandleFunc(recapPagePattern, serveRecapPage(func() fs.FS { return app.Frontend }))
 }
@@ -54,9 +56,11 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 	}
 
 	season := GetSeasonById(tx, event.SeasonId)
-	theater := GetActivityById(tx, season.ActivityId).Kind == ActivityKindTheater
+	kind := GetActivityById(tx, season.ActivityId).Kind
+	theater := kind == ActivityKindTheater
 	recap := PublishedRecap{
 		Introduction:    trimField(in.Introduction, 500),
+		Kind:            kind,
 		EventName:       event.Name,
 		SeasonName:      season.Name,
 		StartDay:        event.StartDate,
@@ -241,11 +245,7 @@ func CreateRecapLink(ctx *vbeam.Context, req CreateRecapLinkRequest) (resp Creat
 		err = ErrRecapLinkLimit
 		return
 	}
-	recap, picks, clips, err := buildPublishedRecap(ctx.Tx, event, req.Recap)
-	if err != nil {
-		return
-	}
-	previewId, previewClipId, err := recapPreview(ctx.Tx, req.Recap, picks, clips)
+	link, err := newRecapLink(ctx.Tx, event, req.Recap)
 	if err != nil {
 		return
 	}
@@ -256,20 +256,10 @@ func CreateRecapLink(ctx *vbeam.Context, req CreateRecapLinkRequest) (resp Creat
 	}
 
 	now := time.Now()
-	link := RecapLink{
-		FamilyId:  event.FamilyId,
-		EventId:   event.Id,
-		CreatedBy: user.Id,
-		TokenHash: hashRecapToken(token),
-		CreatedAt: now,
-		Recap:     recap,
-		Media:     picks,
-		Clips:     clips,
-
-		PreviewImageId: previewId,
-		PreviewClipId:  previewClipId,
-		SnapshotLabel:  req.Recap.legacySnapshotLabel,
-	}
+	link.CreatedBy = user.Id
+	link.TokenHash = hashRecapToken(token)
+	link.CreatedAt = now
+	clips := link.Clips
 	if req.ExpiresInDays > 0 {
 		link.ExpiresAt = now.AddDate(0, 0, req.ExpiresInDays)
 	}
@@ -285,6 +275,61 @@ func CreateRecapLink(ctx *vbeam.Context, req CreateRecapLinkRequest) (resp Creat
 	resp.URL = recapURL(token)
 	vbolt.TxCommit(ctx.Tx)
 	queueClipRenders(renders...)
+	return
+}
+
+// newRecapLink builds everything a link stores from the sender's choices,
+// short of who made it, when, and its token.
+func newRecapLink(tx *vbolt.Tx, event Event, in RecapInput) (RecapLink, error) {
+	recap, picks, clips, err := buildPublishedRecap(tx, event, in)
+	if err != nil {
+		return RecapLink{}, err
+	}
+	previewId, previewClipId, err := recapPreview(tx, in, picks, clips)
+	if err != nil {
+		return RecapLink{}, err
+	}
+	ordered := orderRecapClips(&recap, clips, in.ClipOrder)
+	link := RecapLink{
+		FamilyId: event.FamilyId,
+		EventId:  event.Id,
+		Recap:    recap,
+		Media:    picks,
+		Clips:    clips,
+
+		PreviewImageId: previewId,
+		PreviewClipId:  previewClipId,
+		SnapshotLabel:  in.legacySnapshotLabel,
+		ClipsOrdered:   ordered,
+		FeaturedClipId: featuredRecapClip(clips, in.FeaturedClipId),
+	}
+	if previewId != 0 || previewClipId != 0 {
+		link.CoverFocus = in.CoverFocus.clamped()
+	}
+	if in.ShowsNames && in.ShowsPortraits {
+		link.Portraits = pickRecapPortraits(tx, event.FamilyId, in)
+	}
+	return link, nil
+}
+
+// PreviewRecapLink shows the sender the page a link would make, without
+// making one.
+func PreviewRecapLink(ctx *vbeam.Context, req PreviewRecapLinkRequest) (resp PreviewRecapLinkResponse, err error) {
+	user, authErr := GetAuthUser(ctx)
+	if authErr != nil {
+		err = ErrAuthFailure
+		return
+	}
+	event, err := getEventForUser(ctx.Tx, req.EventId, user, AccessContribute)
+	if err != nil {
+		return
+	}
+	link, err := newRecapLink(ctx.Tx, event, req.Recap)
+	if err != nil {
+		return
+	}
+	resp.Recap = withEmptyLists(link.Recap)
+	fillRecapLink(ctx.Tx, link, familyRecapAddress{}, &resp.Recap)
 	return
 }
 
@@ -351,10 +396,15 @@ func GetRecap(ctx *vbeam.Context, req GetRecapRequest) (resp GetRecapResponse, e
 	if link.Recap.IsSnapshot {
 		resp.CreatedAt = link.CreatedAt
 	}
-	addLiveRecapMedia(ctx.Tx, link, token, &resp.Recap)
-	addLiveRecapHighlights(ctx.Tx, link, token, &resp.Recap)
-	addRecapClipCover(ctx.Tx, link, token, &resp.Recap)
+	fillRecapLink(ctx.Tx, link, publicRecapAddress{token: token}, &resp.Recap)
 	return
+}
+
+func fillRecapLink(tx *vbolt.Tx, link RecapLink, at recapAddress, recap *PublishedRecap) {
+	addLiveRecapMedia(tx, link, at, recap)
+	addLiveRecapHighlights(tx, link, at, recap)
+	addRecapClipCover(tx, link, at, recap)
+	addRecapPortraits(tx, link, at, recap)
 }
 
 // withEmptyLists sends [] rather than null for lists the snapshot stored empty.
@@ -378,6 +428,7 @@ func withEmptyLists(recap PublishedRecap) PublishedRecap {
 	recap.Routines = routines
 	recap.Media = []RecapMedia{}
 	recap.Highlights = []RecapHighlight{}
+	recap.People = []RecapPerson{}
 	return recap
 }
 

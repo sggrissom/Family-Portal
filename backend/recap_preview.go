@@ -119,14 +119,22 @@ func recapPreviewOf(tx *vbolt.Tx, link RecapLink) (recapPreviewPicture, bool) {
 	return recapPreviewPicture{}, false
 }
 
-// addRecapClipCover makes a clip preview the page's cover.
-func addRecapClipCover(tx *vbolt.Tx, link RecapLink, token string, recap *PublishedRecap) {
+// addRecapClipCover makes a clip preview the page's cover, framed by the
+// sender's cover focus or else the clip's own poster focus.
+func addRecapClipCover(tx *vbolt.Tx, link RecapLink, at recapAddress, recap *PublishedRecap) {
 	if recap.Cover != nil || link.PreviewClipId == 0 {
 		return
 	}
-	if picture, ok := recapPreviewOf(tx, link); ok && picture.posterKey != "" {
-		recap.Cover = &RecapMedia{Kind: RecapMediaPhoto, URL: recapHighlightURL(token, picture.highlight), Index: picture.highlight}
+	index, url, ok := at.clipCover(tx, link)
+	if !ok {
+		return
 	}
+	pick := link.Clips[index]
+	focus := link.CoverFocus
+	if focus == nil {
+		focus = pick.PosterFocus
+	}
+	recap.Cover = &RecapMedia{Kind: RecapMediaPhoto, URL: url, Index: index, Width: pick.Width, Height: pick.Height, Focus: focus}
 }
 
 func serveRecapPreview(w http.ResponseWriter, r *http.Request) {

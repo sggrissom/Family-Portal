@@ -108,11 +108,11 @@ func TestRecapLinkServesTheApprovedSnapshotWithoutSigningIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"eventName":"Nuvo Nashville","seasonName":"2025-26","startDay":"2026-02-07T00:00:00Z","endDay":"0001-01-01T00:00:00Z","location":"","host":"Nuvo","isSnapshot":false,` +
+	want := `{"kind":"dance","eventName":"Nuvo Nashville","seasonName":"2025-26","startDay":"2026-02-07T00:00:00Z","endDay":"0001-01-01T00:00:00Z","location":"","host":"Nuvo","isSnapshot":false,` +
 		`"routines":[{"name":"Rise Up","format":"group","style":"","division":"","level":"","dancers":["Alice","Bob"],` +
 		`"performances":[{"day":"0001-01-01T00:00:00Z","round":"","opponent":"","outcome":"","results":[` +
 		`{"kind":"placement","label":"","rank":1,"outOf":12,"category":"","dancerName":"","individual":false},` +
-		`{"kind":"award","label":"Judges' Choice","category":"","dancerName":"Alice","individual":true}],"media":[]}]}],"groupBy":"","sortByPlacement":false,"cover":null,"media":[],"highlights":[]}`
+		`{"kind":"award","label":"Judges' Choice","category":"","dancerName":"Alice","individual":true}],"media":[]}]}],"groupBy":"","sortByPlacement":false,"cover":null,"media":[],"highlights":[],"people":[]}`
 	if string(body) != want {
 		t.Errorf("public recap = %s\nwant            %s", body, want)
 	}
@@ -184,7 +184,7 @@ func TestRecapLinkBuildsEveryFieldFromTheRecords(t *testing.T) {
 		t.Errorf("GetRecap().CreatedAt = %v, want the link's creation time %v", read.CreatedAt, shown.Link.CreatedAt)
 	}
 	body, _ := json.Marshal(read.Recap)
-	want := `{"eventName":"Starlight Regionals","seasonName":"2025-26","startDay":"2026-11-14T00:00:00Z","endDay":"2026-11-15T00:00:00Z","location":"Maple Hall, Riverton","host":"Starlight Dance","isSnapshot":true,"routines":[` +
+	want := `{"kind":"dance","eventName":"Starlight Regionals","seasonName":"2025-26","startDay":"2026-11-14T00:00:00Z","endDay":"2026-11-15T00:00:00Z","location":"Maple Hall, Riverton","host":"Starlight Dance","isSnapshot":true,"routines":[` +
 		`{"name":"Head to Head","format":"Duo","style":"","division":"","level":"","dancers":["Bob","Alice"],"performances":[` +
 		`{"day":"0001-01-01T00:00:00Z","round":"Semifinal","opponent":"The Comets","outcome":"win","scoreFor":3,"scoreAgainst":1,"results":[],"media":[]}]},` +
 		`{"name":"Paper Wings","format":"Solo","style":"Contemporary","division":"Teen","level":"Competitive","dancers":["Carol"],"performances":[` +
@@ -194,7 +194,7 @@ func TestRecapLinkBuildsEveryFieldFromTheRecords(t *testing.T) {
 		`{"kind":"adjudication","label":"Elite","category":"","dancerName":"","individual":false},` +
 		`{"kind":"award","label":"Choreography Award","category":"","dancerName":"","individual":false},` +
 		`{"kind":"award","label":"Category Winner","category":"Open","dancerName":"Carol","individual":true},` +
-		`{"kind":"score","label":"","category":"","score":287.5,"dancerName":"","individual":false}],"media":[]}]}],"groupBy":"","sortByPlacement":false,"cover":null,"media":[],"highlights":[]}`
+		`{"kind":"score","label":"","category":"","score":287.5,"dancerName":"","individual":false}],"media":[]}]}],"groupBy":"","sortByPlacement":false,"cover":null,"media":[],"highlights":[],"people":[]}`
 	if string(body) != want {
 		t.Errorf("public recap = %s\nwant            %s", body, want)
 	}

@@ -316,6 +316,10 @@ describe("competition share", () => {
       previewClipId: 0,
       groupBy: "",
       sortByPlacement: false,
+      coverFocus: null,
+      featuredClipId: 0,
+      clipOrder: [],
+      showsPortraits: false,
     });
     const shown = choose({ showsNames: true, isSnapshot: true });
     expect([shown.showsNames, shown.isSnapshot]).toEqual([true, true]);
@@ -392,6 +396,7 @@ describe("competition share", () => {
     createdByName: "",
     thumbUrl: `/api/photo/${videoId}/clip/${id}/2000`,
     unplayable: false,
+    posterFocus: null,
     ...fields,
   });
   const clips = {
@@ -464,6 +469,41 @@ describe("competition share", () => {
       )
     ).toEqual([]);
     expect(recapClipCount(share)).toBe(0);
+  });
+
+  it("sends the sender's featured clip, clip order and portraits only within what the link shares", () => {
+    const share = buildCompetitionShare(
+      { ...input(withMedia()), clips },
+      { ...options, showsNames: true, unpicked: new Set(["11:clip:71"]) },
+      "Nov 21, 2026"
+    );
+    const presentation = {
+      featuredClipId: 73,
+      clipOrder: [74, 73, 71],
+      showsPortraits: true,
+      coverFocus: { x: 0.2, y: 0.1 },
+    };
+    const sent = recapLinkInput(share, withMedia(), undefined, presentation);
+    expect([sent.featuredClipId, sent.clipOrder, sent.showsPortraits]).toEqual([73, [73], true]);
+    expect(sent.coverFocus).toBe(share.preview ? presentation.coverFocus : null);
+
+    const left = recapLinkInput(share, withMedia(), undefined, { featuredClipId: 71 });
+    expect([left.featuredClipId, left.clipOrder, left.showsPortraits]).toEqual([0, [], false]);
+
+    const nameless = recapLinkInput(
+      { ...share, showsNames: false },
+      withMedia(),
+      undefined,
+      presentation
+    );
+    expect(nameless.showsPortraits).toBe(false);
+    const coverless = recapLinkInput(
+      { ...share, preview: null },
+      withMedia(),
+      undefined,
+      presentation
+    );
+    expect(coverless.coverFocus).toBeNull();
   });
 
   const eventMedia = [

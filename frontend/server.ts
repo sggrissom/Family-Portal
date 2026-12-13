@@ -1081,6 +1081,15 @@ export interface GetRecapHighlightPlaybackRequest {
     index: number
 }
 
+export interface PreviewRecapLinkRequest {
+    eventId: number
+    recap: RecapInput
+}
+
+export interface PreviewRecapLinkResponse {
+    recap: PublishedRecap
+}
+
 export interface GetFamilyPageSettingsRequest {
     familyId: number
 }
@@ -1661,6 +1670,7 @@ export interface CreateVideoClipRequest {
     posterMs: number
     title: string
     personIds: number[]
+    posterFocus: Focus | null
 }
 
 export interface VideoClipResponse {
@@ -1675,6 +1685,7 @@ export interface UpdateVideoClipRequest {
     posterMs: number
     title: string
     personIds: number[]
+    posterFocus: Focus | null
 }
 
 export interface DeleteVideoClipRequest {
@@ -2577,6 +2588,10 @@ export interface RecapInput {
     previewClipId: number
     groupBy: string
     sortByPlacement: boolean
+    coverFocus: Focus | null
+    featuredClipId: number
+    clipOrder: number[]
+    showsPortraits: boolean
 }
 
 export interface RecapLinkView {
@@ -2593,6 +2608,7 @@ export interface RecapLinkView {
 
 export interface PublishedRecap {
     introduction: string
+    kind: string
     noncompetitive: boolean
     eventName: string
     seasonName: string
@@ -2607,6 +2623,7 @@ export interface PublishedRecap {
     cover: RecapMedia | null
     media: RecapMedia[]
     highlights: RecapHighlight[]
+    people: RecapPerson[]
 }
 
 export interface FamilyPageSettings {
@@ -2952,6 +2969,7 @@ export interface VideoClip {
     updatedAt: string
     revision: number
     personIds: number[]
+    posterFocus: Focus | null
     people: ClipPerson[]
     createdByName: string
     thumbUrl: string
@@ -2962,6 +2980,11 @@ export interface ClipPersonChoice {
     id: number
     name: string
     inCast: boolean
+}
+
+export interface Focus {
+    x: number
+    y: number
 }
 
 export interface ImportSection {
@@ -3401,6 +3424,9 @@ export interface RecapMedia {
     url: string
     index: number
     status: string
+    width: number
+    height: number
+    focus: Focus | null
 }
 
 export interface RecapHighlight {
@@ -3409,6 +3435,19 @@ export interface RecapHighlight {
     title: string
     status: string
     names: string[]
+    durationMs: number
+    width: number
+    height: number
+    focus: Focus | null
+    featured: boolean
+}
+
+export interface RecapPerson {
+    name: string
+    portrait: string
+    cropX: number
+    cropY: number
+    cropScale: number
 }
 
 export interface FamilyPageMemberSettings {
@@ -4016,6 +4055,10 @@ export async function GetRecapVideoPlayback(data: GetRecapVideoPlaybackRequest):
 
 export async function GetRecapHighlightPlayback(data: GetRecapHighlightPlaybackRequest): Promise<rpc.Response<GetRecapVideoPlaybackResponse>> {
     return await rpc.call<GetRecapVideoPlaybackResponse>('GetRecapHighlightPlayback', JSON.stringify(data));
+}
+
+export async function PreviewRecapLink(data: PreviewRecapLinkRequest): Promise<rpc.Response<PreviewRecapLinkResponse>> {
+    return await rpc.call<PreviewRecapLinkResponse>('PreviewRecapLink', JSON.stringify(data));
 }
 
 export async function GetFamilyPageSettings(data: GetFamilyPageSettingsRequest): Promise<rpc.Response<FamilyPageSettingsResponse>> {
