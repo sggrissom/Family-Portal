@@ -137,7 +137,7 @@ func seedArchiveFamily(t *testing.T, tx *vbolt.Tx, fx *archiveFixture) {
 	})
 	writeVideoClipTx(tx, VideoClip{
 		Id: vbolt.NextIntId(tx, VideoClipBkt), FamilyId: familyId, SourceImageId: video.Id,
-		StartMs: 200, EndMs: 1200, PosterMs: 700, Title: "The big wave", CreatedBy: fx.owner.Id,
+		StartMs: 200, EndMs: 1200, PosterMs: 700, Title: "The big wave", CreatedBy: fx.owner.Id, PersonIds: []int{ben.Id, ada.Id},
 		CreatedAt: archiveSeedTime, UpdatedAt: archiveSeedTime.Add(time.Hour), Revision: 1,
 	})
 

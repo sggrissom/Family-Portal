@@ -636,12 +636,18 @@ bounds are a convenience, not access control. Clips are never gallery items;
 a client that ignores them still sees each video as one item.
 
 A clip is `{id, familyId, sourceImageId, startMs, endMs, posterMs, title,
-createdBy, createdByName, createdAt, updatedAt, revision, thumbUrl,
-unplayable}`;
+personIds, people, createdBy, createdByName, createdAt, updatedAt, revision,
+thumbUrl, unplayable}`;
 `createdByName` is who added it, for display. Times are whole milliseconds from
 the start of the video; `endMs` is exclusive and `posterMs` lies in
 `[startMs, endMs)`. An empty `title` means "show the time range". A clip has
 no record time of its own; show its video's.
+
+`personIds` are the people in the clip, in the order they were tagged, and
+`people` is the same list as `{id, name}` for display. Both are empty for an
+untagged clip; tagging is optional. Deleting a person removes them from every
+clip (advancing its `revision`), and merging people moves the clip to the
+person merged into.
 
 If the video is processed again and comes out shorter, clips are returned
 trimmed to its new `durationMs` (with `posterMs` moved to the middle if the
@@ -649,28 +655,38 @@ trim left it outside). One left under 500 ms comes back with `unplayable`
 true: list it, but don't play it. Nothing is deleted; editing it to bounds
 that fit, or deleting it, works as usual.
 
-**`ListVideoClips`** `{videoId}` → `{clips}`
+**`ListVideoClips`** `{videoId}` → `{clips, people}`
 
 - Needs view access to the video. Clips come in start order, ties by `id`.
+- `people` are the choices for tagging: `{id, name, inCast}` for everyone in
+  the video's family. When the video is attached to a performance, that
+  performance's cast comes first with `inCast` true, then the rest of the
+  family, each part by name.
 - A missing video, a photo, or one in another family is `ErrClipNotFound`.
 
-**`CreateVideoClip`** `{videoId, startMs, endMs, posterMs, title}` → `{clip}`
+**`CreateVideoClip`** `{videoId, startMs, endMs, posterMs, title, personIds}` →
+`{clip}`
 
 - Needs edit access to the video; view-only members get `ErrClipNotFound`.
 - The video must be ready (`status` 0 with a playback file), else
   `ErrClipVideoNotReady`.
 - `0 <= startMs`, `endMs - startMs >= 500`, `endMs <= durationMs`, and
   `posterMs` inside the clip. The title is trimmed, at most 120 characters.
+- Every person in `personIds` must belong to the video's family, else
+  `ErrPersonNotFound`. Duplicates are dropped; the order is kept.
 - Clips do not count toward the upload allowance.
 
-**`UpdateVideoClip`** `{id, revision, startMs, endMs, posterMs, title}` →
-`{clip}`
+**`UpdateVideoClip`** `{id, revision, startMs, endMs, posterMs, title,
+personIds}` → `{clip}`
 
 - Anyone with edit access to the video can edit any of its clips, whoever
   added them. The clip keeps its `id`, its video and `createdBy`; `revision`
   goes up by one.
 - `revision` must be the one the client last read, else `ErrClipChanged`:
-  offer to reload. Bounds and title are checked as on create.
+  offer to reload. Bounds, title and people are checked as on create.
+- `personIds` replaces the clip's people; send `[]` to clear them. Leaving
+  it out (or `null`) keeps them, so a build that doesn't know about people
+  can still edit a clip without dropping its tags.
 - A missing clip, or one the caller cannot edit, is `ErrClipNotFound`.
 
 **`DeleteVideoClip`** `{id, revision}` → `{}`

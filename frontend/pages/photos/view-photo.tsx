@@ -52,6 +52,7 @@ type ViewPhotoData = {
   playback: server.GetVideoPlaybackResponse | null;
   transcript: server.GetVideoTranscriptResponse | null;
   clips: server.VideoClip[];
+  clipPeople: server.ClipPersonChoice[];
 };
 
 const CHILD_MAX_MONTHS = 18 * 12;
@@ -125,6 +126,7 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
       playback: playback ?? null,
       transcript: transcript ?? null,
       clips: clips?.clips ?? [],
+      clipPeople: clips?.people ?? [],
     },
     "",
   ];
@@ -179,6 +181,7 @@ export function view(route: string, prefix: string, data: ViewPhotoData): preact
           playback={data.playback}
           transcript={data.transcript}
           clips={data.clips}
+          clipPeople={data.clipPeople}
           linkedClipId={routeClipId(route)}
           startAt={routeStartSeconds(route)}
           position={position}
@@ -203,6 +206,7 @@ interface ViewPhotoPageProps {
   playback: server.GetVideoPlaybackResponse | null;
   transcript: server.GetVideoTranscriptResponse | null;
   clips: server.VideoClip[];
+  clipPeople: server.ClipPersonChoice[];
   linkedClipId: number;
   startAt: number;
   position: SequencePosition | null;
@@ -572,6 +576,7 @@ const ViewPhotoPage = ({
   playback,
   transcript,
   clips,
+  clipPeople,
   linkedClipId,
   startAt,
   position,
@@ -581,7 +586,7 @@ const ViewPhotoPage = ({
   const cropModalState = useCropModalState();
   const isVideo = photo.mediaKind === server.MediaVideo;
   const clipState = useVideoClips();
-  syncClips(clipState, photo.id, clips, linkedClipId);
+  syncClips(clipState, photo.id, clips, linkedClipId, clipPeople);
   const { clip, loop } = playerBounds(clipState);
   const profileCandidates =
     !isVideo && auth.roleIn(photo.familyId) >= auth.ROLE_VIEW
