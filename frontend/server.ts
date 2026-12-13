@@ -3408,6 +3408,7 @@ export interface RecapHighlight {
     url: string
     title: string
     status: string
+    names: string[]
 }
 
 export interface FamilyPageMemberSettings {

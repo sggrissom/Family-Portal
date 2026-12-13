@@ -74,8 +74,8 @@ func TestRecapLinkCarriesPickedClipsAsHighlights(t *testing.T) {
 	token := recapTokenFromURL(t, resp.URL)
 
 	body, _ := json.Marshal(fx.highlights(t, token))
-	want := `[{"index":0,"url":"/recap/` + token + `/media/highlights/0","title":"Ava's solo","status":"processing"},` +
-		`{"index":1,"url":"/recap/` + token + `/media/highlights/1","title":"","status":"processing"}]`
+	want := `[{"index":0,"url":"/recap/` + token + `/media/highlights/0","title":"Ava's solo","status":"processing","names":[]},` +
+		`{"index":1,"url":"/recap/` + token + `/media/highlights/1","title":"","status":"processing","names":[]}]`
 	if string(body) != want {
 		t.Fatalf("highlights = %s, want %s", body, want)
 	}
@@ -535,5 +535,94 @@ func TestHighlightPlaybackIsRateLimitedWithRecapReads(t *testing.T) {
 	}
 	if rule, ok := ruleForPath(path); !ok || rule.Name != rateRuleRecapMedia.Name {
 		t.Errorf("ruleForPath(highlight poster) = %+v, %v; want the recap-media rule", rule, ok)
+	}
+}
+
+func highlightNames(highlights []RecapHighlight) (names [][]string) {
+	for _, h := range highlights {
+		names = append(names, h.Names)
+	}
+	return
+}
+
+func TestHighlightsNameTheCastTaggedOnEachClip(t *testing.T) {
+	fx, appearance := setupRecapFixture(t)
+	_, clips := fx.clippedVideo(t, "show.mov", appearance.Id,
+		CreateVideoClipRequest{StartMs: 1000, EndMs: 2000, PosterMs: 1500, PersonIds: []int{fx.bob.Id, fx.alice.Id}},
+		CreateVideoClipRequest{StartMs: 3000, EndMs: 4000, PosterMs: 3500, PersonIds: []int{fx.carol.Id}},
+		CreateVideoClipRequest{StartMs: 5000, EndMs: 6000, PosterMs: 5500},
+		CreateVideoClipRequest{StartMs: 7000, EndMs: 8000, PosterMs: 7500, PersonIds: []int{fx.alice.Id, fx.carol.Id}},
+	)
+	input := fx.recapWithClips(t, appearance, clips[0].Id, clips[1].Id, clips[2].Id, clips[3].Id)
+	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}).URL)
+
+	body, _ := json.Marshal(highlightNames(fx.highlights(t, token)))
+	if want := `[["Bob","Alice"],[],[],["Alice"]]`; string(body) != want {
+		t.Errorf("highlight names = %s, want %s: Carol isn't in the cast, untagged clips name no one", body, want)
+	}
+}
+
+func TestHighlightsNameNoOneWhenNamesAreHidden(t *testing.T) {
+	fx, appearance := setupRecapFixture(t)
+	_, clips := fx.clippedVideo(t, "show.mov", appearance.Id,
+		CreateVideoClipRequest{StartMs: 1000, EndMs: 2000, PosterMs: 1500, PersonIds: []int{fx.alice.Id}},
+	)
+	input := fx.recapWithClips(t, appearance, clips[0].Id)
+	input.ShowsNames = false
+	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}).URL)
+
+	body, _ := json.Marshal(highlightNames(fx.highlights(t, token)))
+	if want := `[[]]`; string(body) != want {
+		t.Errorf("highlight names = %s, want %s", body, want)
+	}
+}
+
+func TestLaterTagChangesLeaveAPublishedLinksNamesAsTheyWere(t *testing.T) {
+	fx, appearance := setupRecapFixture(t)
+	_, clips := fx.clippedVideo(t, "show.mov", appearance.Id,
+		CreateVideoClipRequest{StartMs: 1000, EndMs: 2000, PosterMs: 1500, PersonIds: []int{fx.alice.Id}},
+	)
+	clip := clips[0]
+	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithClips(t, appearance, clip.Id)}).URL)
+
+	if _, err := callAs(t, fx, UpdateVideoClip, UpdateVideoClipRequest{
+		Id: clip.Id, Revision: clip.Revision, StartMs: clip.StartMs, EndMs: clip.EndMs, PosterMs: clip.PosterMs, PersonIds: []int{fx.bob.Id},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		person := GetPersonById(tx, fx.alice.Id)
+		person.Name = "Alicia"
+		vbolt.Write(tx, PeopleBkt, person.Id, &person)
+		vbolt.TxCommit(tx)
+	})
+
+	body, _ := json.Marshal(highlightNames(fx.highlights(t, token)))
+	if want := `[["Alice"]]`; string(body) != want {
+		t.Errorf("highlight names after retagging = %s, want %s", body, want)
+	}
+}
+
+func packRecapClipPickV1(self *RecapClipPick, buf *vpack.Buffer) {
+	vpack.Version(1, buf)
+	vpack.Int(&self.Routine, buf)
+	vpack.Int(&self.Performance, buf)
+	vpack.Int(&self.AppearanceId, buf)
+	vpack.Int(&self.ClipId, buf)
+	vpack.Int(&self.StartMs, buf)
+	vpack.Int(&self.EndMs, buf)
+	vpack.Int(&self.PosterMs, buf)
+	vpack.String(&self.Title, buf)
+}
+
+func TestClipPicksFromBeforeNamesReadWithNone(t *testing.T) {
+	fx, appearance := setupRecapFixture(t)
+	_, clips := fx.clippedVideo(t, "show.mov", appearance.Id,
+		CreateVideoClipRequest{StartMs: 1000, EndMs: 2000, PosterMs: 1500, Title: "Bow", PersonIds: []int{fx.alice.Id}},
+	)
+	pick := RecapClipPick{Routine: 1, Performance: 2, AppearanceId: appearance.Id, ClipId: clips[0].Id, StartMs: 1000, EndMs: 2000, PosterMs: 1500, Title: "Bow"}
+	decoded := vpack.FromBytes(vpack.ToBytes(&pick, packRecapClipPickV1), PackRecapClipPick)
+	if decoded == nil || decoded.Title != "Bow" || decoded.PosterMs != 1500 || len(decoded.Names) != 0 {
+		t.Errorf("old pick decoded as %+v, want its fields and no names", decoded)
 	}
 }

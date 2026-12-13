@@ -842,6 +842,27 @@ const PlayAll = ({ queue, token }: { queue: Playable[]; token: string }) => {
   );
 };
 
+type HighlightFilter = { person: string };
+
+const useHighlightFilter = vlens.declareHook((token: string): HighlightFilter => ({ person: "" }));
+
+function chooseHighlightPerson(filter: HighlightFilter, playAll: PlayAllState, person: string) {
+  if (filter.person === person) return;
+  filter.person = person;
+  stopPlayAll(playAll);
+  vlens.scheduleRedraw();
+}
+
+function highlightPeople(highlights: server.RecapHighlight[]): string[] {
+  const people: string[] = [];
+  for (const highlight of highlights) {
+    for (const name of highlight.names ?? []) {
+      if (!people.includes(name)) people.push(name);
+    }
+  }
+  return people;
+}
+
 const Highlights = ({
   highlights,
   token,
@@ -850,26 +871,53 @@ const Highlights = ({
   token: string;
 }) => {
   const playAll = usePlayAllState(token);
+  const filter = useHighlightFilter(token);
   if (highlights.length === 0) return null;
+  const text = copy.share.recapPage;
+  const people = highlightPeople(highlights);
+  const person = people.includes(filter.person) ? filter.person : "";
+  const shown = person
+    ? highlights.filter(highlight => highlight.names?.includes(person))
+    : highlights;
+  const chip = (label: string, value: string) => (
+    <button
+      key={value}
+      type="button"
+      className="recap-chip"
+      aria-pressed={person === value}
+      onClick={vlens.cachePartial(chooseHighlightPerson, filter, playAll, value)}
+    >
+      {label}
+    </button>
+  );
   return (
     <section className="recap-highlights" aria-labelledby="recap-highlights-title">
       <h2 id="recap-highlights-title" className="recap-highlights-title">
-        {copy.share.recapPage.highlights}
+        {text.highlights}
       </h2>
-      <PlayAll queue={highlights} token={token} />
+      {people.length > 0 && (
+        <div className="recap-chips" role="group" aria-label={text.highlightPeople}>
+          {chip(text.everyone, "")}
+          {people.map(name => chip(name, name))}
+        </div>
+      )}
+      <PlayAll queue={shown} token={token} />
       <ul className="recap-highlight-list">
-        {highlights.map((highlight, n) => (
-          <li key={highlight.url} className="recap-highlight">
-            <RecapVideo
-              video={highlight}
-              token={token}
-              number={n + 1}
-              highlight
-              onStart={vlens.cachePartial(stopPlayAll, playAll)}
-            />
-            {highlight.title ? <p className="recap-highlight-title">{highlight.title}</p> : null}
-          </li>
-        ))}
+        {shown.map((highlight, n) => {
+          const label = highlight.title || text.clipPeople(highlight.names ?? []);
+          return (
+            <li key={highlight.url} className="recap-highlight">
+              <RecapVideo
+                video={highlight}
+                token={token}
+                number={n + 1}
+                highlight
+                onStart={vlens.cachePartial(stopPlayAll, playAll)}
+              />
+              {label ? <p className="recap-highlight-title">{label}</p> : null}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

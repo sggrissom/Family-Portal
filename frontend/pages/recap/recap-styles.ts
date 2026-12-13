@@ -804,6 +804,34 @@ block(`
 `);
 
 block(`
+.recap-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+`);
+
+block(`
+.recap-chip {
+  padding: 6px 14px;
+  border: 1px solid var(--recap-ink);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--recap-ink);
+  font: inherit;
+  cursor: pointer;
+}
+`);
+
+block(`
+.recap-chip[aria-pressed="true"] {
+  background: var(--recap-ink);
+  color: var(--recap-paper);
+}
+`);
+
+block(`
 .recap-highlight-stage {
   display: grid;
   gap: 12px;
