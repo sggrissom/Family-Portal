@@ -406,10 +406,8 @@ block(`
   justify-content: center;
   background: #000;
   color: #f2e8d5;
-  opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.25s ease, visibility 0s linear 0.25s;
   overscroll-behavior: contain;
   touch-action: pan-y;
   outline: none;
@@ -418,10 +416,8 @@ block(`
 
 block(`
 .highlights-player.is-open {
-  opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transition: opacity 0.25s ease;
 }
 `);
 
@@ -431,6 +427,18 @@ block(`
   height: 100%;
   object-fit: contain;
   background: #000;
+}
+`);
+
+block(`
+.highlights-video-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  pointer-events: none;
 }
 `);
 
@@ -703,11 +711,8 @@ block(`
 
 block(`
 @media (prefers-reduced-motion: reduce) {
-  .highlights-playlist,
-  .highlights-player,
-  .highlights-player.is-open {
+  .highlights-playlist {
     animation: none;
-    transition: none;
   }
 }
 `);

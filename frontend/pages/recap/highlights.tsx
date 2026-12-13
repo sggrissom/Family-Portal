@@ -47,6 +47,9 @@ export type Player = {
   watched: Set<number> | null;
   turn: number;
   video: HTMLVideoElement | null;
+  frameRequest: number | null;
+  frameReady: boolean;
+  retriedFrame: boolean;
   opener: HTMLElement | null;
   touch: { x: number; y: number } | null;
   onKey: ((event: KeyboardEvent) => void) | null;
@@ -73,6 +76,9 @@ export const usePlayer = vlens.declareHook(
     watched: null,
     turn: 0,
     video: null,
+    frameRequest: null,
+    frameReady: false,
+    retriedFrame: false,
     opener: null,
     touch: null,
     onKey: null,
@@ -136,14 +142,14 @@ function setPerson(player: Player, person: string) {
   vlens.scheduleRedraw();
 }
 
-export function choosePerson(player: Player, person: string, scrollTo?: string) {
+export function choosePerson(player: Player, person: string) {
   player.person = person;
   vlens.scheduleRedraw();
-  if (scrollTo) {
-    requestAnimationFrame(() =>
-      document.getElementById(scrollTo)?.scrollIntoView({ behavior: smoothness(), block: "start" })
-    );
-  }
+  requestAnimationFrame(() => {
+    const section = document.getElementById("recap-highlights");
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView({ behavior: smoothness(), block: "start" });
+  });
 }
 
 const smoothness = (): ScrollBehavior =>
@@ -186,6 +192,8 @@ export function openPlayer(
   player.ended = false;
   player.playlistOpen = false;
   lockPage(true);
+  // Make the video visible before play(), while the tap still grants playback permission.
+  player.video?.parentElement?.classList.add("is-open");
   if (!player.onKey) {
     player.onKey = event => onPlayerKey(player, event);
     document.addEventListener("keydown", player.onKey);
@@ -200,6 +208,7 @@ export function closePlayer(player: Player) {
   player.turn++;
   player.open = false;
   player.playing = false;
+  cancelFrameRequest(player);
   player.video?.pause();
   lockPage(false);
   if (player.onKey) document.removeEventListener("keydown", player.onKey);
@@ -216,15 +225,19 @@ function play(player: Player, at: number, inGesture = false) {
   const highlight = player.queue[at];
   if (!video || !highlight) return;
   const turn = ++player.turn;
+  cancelFrameRequest(player);
+  player.frameReady = false;
+  player.retriedFrame = false;
   player.at = at;
   player.progress = 0;
   player.ended = false;
-  vlens.scheduleRedraw();
+  showControls(player);
   const known = player.playbacks.get(highlight.index);
   if (fresh(known)) {
-    start(video, known!);
+    start(player, video, known!);
   } else {
-    if (inGesture) video.play().catch(() => {});
+    video.pause();
+    if (inGesture && !video.getAttribute("src")) video.play().catch(() => {});
     void preparePlayback(player, highlight).then(playback => {
       if (player.turn !== turn || !player.open) return;
       if (!playback) {
@@ -232,17 +245,41 @@ function play(player: Player, at: number, inGesture = false) {
         advance(player, 1);
         return;
       }
-      start(video, playback);
+      start(player, video, playback);
     });
   }
   const next = stepPlayable(player.queue, at + 1, 1, skipped(player));
   if (next >= 0) void preparePlayback(player, player.queue[next]);
 }
 
-function start(video: HTMLVideoElement, playback: Playback) {
+function cancelFrameRequest(player: Player) {
+  if (player.frameRequest === null) return;
+  player.video?.cancelVideoFrameCallback(player.frameRequest);
+  player.frameRequest = null;
+}
+
+function showVideoFrame(player: Player) {
+  if (player.frameReady) return;
+  player.frameReady = true;
+  showControls(player);
+}
+
+function start(player: Player, video: HTMLVideoElement, playback: Playback) {
   const src = uploadUrl(playback.url);
+  cancelFrameRequest(player);
+  player.frameReady = false;
+  player.retriedFrame = false;
   if (video.getAttribute("src") !== src) video.src = src;
+  else if (video.error) video.load();
   else video.currentTime = 0;
+  if (video.requestVideoFrameCallback) {
+    const turn = player.turn;
+    player.frameRequest = video.requestVideoFrameCallback(() => {
+      if (!player.open || player.turn !== turn) return;
+      player.frameRequest = null;
+      showVideoFrame(player);
+    });
+  }
   video.play().catch(() => {});
 }
 
@@ -289,7 +326,7 @@ function showControls(player: Player) {
   player.controlsShown = true;
   window.clearTimeout(player.hideTimer);
   player.hideTimer = window.setTimeout(() => {
-    if (player.playing && !player.playlistOpen) {
+    if (player.playing && player.frameReady && !player.playlistOpen) {
       player.controlsShown = false;
       vlens.scheduleRedraw();
     }
@@ -307,10 +344,11 @@ function onStageTap(player: Player) {
 }
 
 function onVideoRef(player: Player, video: HTMLVideoElement | null) {
+  if (!video) cancelFrameRequest(player);
   player.video = video;
 }
 
-function onPlaying(player: Player, event: Event) {
+function onPlayState(player: Player, event: Event) {
   player.playing = !(event.currentTarget as HTMLVideoElement).paused;
   if (player.playing) showControls(player);
   else {
@@ -319,9 +357,29 @@ function onPlaying(player: Player, event: Event) {
   }
 }
 
+function onPlaying(player: Player, event: Event) {
+  const video = event.currentTarget as HTMLVideoElement;
+  if (player.open && !video.requestVideoFrameCallback) showVideoFrame(player);
+}
+
 function onTimeUpdate(player: Player, event: Event) {
   const video = event.currentTarget as HTMLVideoElement;
   if (!player.open || !video.duration || !isFinite(video.duration)) return;
+  // If the audio clock runs without a presented frame, one in-place seek can wake the decoder.
+  if (
+    !player.frameReady &&
+    !player.retriedFrame &&
+    player.frameRequest !== null &&
+    !video.paused &&
+    !video.seeking &&
+    video.currentTime >= Math.min(0.5, video.duration / 2) &&
+    video.seekable.length > 0 &&
+    video.currentTime - 0.05 >= video.seekable.start(0) &&
+    video.currentTime <= video.seekable.end(0)
+  ) {
+    player.retriedFrame = true;
+    video.currentTime -= 0.05;
+  }
   player.progress = Math.min(1, video.currentTime / video.duration);
   if (player.progress > 0.8) markWatched(player, player.queue[player.at]);
   vlens.scheduleRedraw();
@@ -343,7 +401,7 @@ function onError(player: Player) {
     player.renewed.add(current.index);
     void preparePlayback(player, current, true).then(playback => {
       if (player.turn !== turn || !player.open) return;
-      if (playback && player.video) start(player.video, playback);
+      if (playback && player.video) start(player, player.video, playback);
       else {
         player.unplayable.add(current.index);
         advance(player, 1);
@@ -420,7 +478,7 @@ function hideBroken(event: Event) {
 }
 
 /** The one big way in: the selected highlights' first poster, how many clips and how long they run. */
-export const WatchHighlights = ({ player, sets }: { player: Player; sets: HighlightSets }) => {
+const WatchHighlights = ({ player, sets }: { player: Player; sets: HighlightSets }) => {
   const { person, highlights: shown } = selectedHighlights(sets, player.person);
   const ready = shown.filter(isReady);
   const featured = firstPlayable(shown);
@@ -433,7 +491,7 @@ export const WatchHighlights = ({ player, sets }: { player: Player; sets: Highli
       ? text.highlightsPreparing
       : text.highlightsUnavailable;
   return (
-    <section className="highlights-feature" aria-label={text.highlights}>
+    <div className="highlights-feature">
       <button
         type="button"
         className={`highlights-feature-poster${tileShape([featured]) === "portrait" ? " is-portrait" : ""}`}
@@ -452,7 +510,7 @@ export const WatchHighlights = ({ player, sets }: { player: Player; sets: Highli
         </span>
       </button>
       {player.preview && <p className="highlights-note">{text.previewPlayback}</p>}
-    </section>
+    </div>
   );
 };
 
@@ -564,6 +622,7 @@ export const ClipGallery = ({
       id="recap-highlights"
       className="highlights-gallery"
       aria-labelledby="recap-highlights-title"
+      tabIndex={-1}
     >
       <div className="highlights-gallery-head">
         <h2 id="recap-highlights-title" className="recap-section-title">
@@ -572,6 +631,7 @@ export const ClipGallery = ({
         <span className="highlights-gallery-count">{text.clipCount(shown.length)}</span>
       </div>
       <PersonFilter player={player} sets={sets} showLabel={showLabel} portraitOf={portraitOf} />
+      <WatchHighlights player={player} sets={sets} />
       <ul className={`highlights-grid is-${shape}`}>
         {shown.map((highlight, n) => {
           const ready = isReady(highlight);
@@ -657,17 +717,20 @@ export const HighlightsPlayer = ({ player }: { player: Player }) => {
         className="highlights-video"
         playsInline
         preload="auto"
-        poster={current ? current.url : undefined}
         aria-label={current ? clipLabel(current) || text.clip(player.at + 1) : text.player}
         onClick={vlens.cachePartial(onStageTap, player)}
-        onPlay={vlens.cachePartial(onPlaying, player)}
-        onPause={vlens.cachePartial(onPlaying, player)}
+        onPlay={vlens.cachePartial(onPlayState, player)}
+        onPause={vlens.cachePartial(onPlayState, player)}
+        onPlaying={vlens.cachePartial(onPlaying, player)}
         onTimeUpdate={vlens.cachePartial(onTimeUpdate, player)}
         onEnded={vlens.cachePartial(onEnded, player)}
         onError={vlens.cachePartial(onError, player)}
       />
       {player.open && current && (
         <>
+          {!player.frameReady && (
+            <img className="highlights-video-poster" src={current.url} alt="" />
+          )}
           <div className="highlights-top">
             <button
               type="button"
