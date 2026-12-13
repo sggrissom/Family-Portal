@@ -63,7 +63,7 @@ A whole recording the family uploaded, played from start to finish.
 _Avoid_: Recording, footage, performance (for the video itself)
 
 **Clip**:
-A named stretch of one video, saved without changing or copying the video. A video can have any number of clips, and they may overlap. Deleting the video deletes its clips.
+A named stretch of one video, saved without changing or copying the video, which can name the people in it. A video can have any number of clips, and they may overlap. Deleting the video deletes its clips.
 _Avoid_: Highlight, selection, cut, moment
 
 ### Activities
@@ -105,3 +105,7 @@ _Avoid_: Report, results sheet
 **Recap link**:
 An account-free, read-only URL to a recap as the sender approved it. Later edits to the event leave its text as it was, and turning it off ends it for good.
 _Avoid_: Share link, public link
+
+**Highlights**:
+The clips a recap includes, played one after another in the order they happened, as a whole or one person's parts at a time. One clip is never called a highlight.
+_Avoid_: Reel, montage, highlight package
