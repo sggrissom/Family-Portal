@@ -25,9 +25,13 @@ async function curate(page: Page, set: string, clip: string) {
   const section = page.getByRole("region", { name: "Highlights" });
   await section.getByRole("button", { name: `Edit ${set}` }).click();
   await section.getByRole("button", { name: `Add ${clip}` }).click();
-  await expect(section.getByRole("list", { name: `Clips in ${set}, in play order` })).toHaveText(
-    new RegExp(clip)
-  );
+  const ordered = section.getByRole("list", { name: `Clips in ${set}, in play order` });
+  await expect(ordered).toHaveText(new RegExp(clip));
+  const title = await ordered.locator(".event-highlight-clip-label").boundingBox();
+  const remove = await ordered.getByRole("button", { name: `Remove ${clip}` }).boundingBox();
+  expect(title?.width).toBeGreaterThan(120);
+  expect(remove?.width).toBeGreaterThanOrEqual(44);
+  expect(remove?.height).toBeGreaterThanOrEqual(44);
   await section.getByRole("button", { name: "Save", exact: true }).click();
   await expect(section.getByRole("button", { name: `Edit ${set}` })).toBeEnabled();
 }
@@ -77,11 +81,14 @@ test("a solo inside a song never plays twice: the show plays the song, the daugh
   });
 
   await test.step("curate the solo for the daughter, and the song for a son and the show", async () => {
+    const originalViewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
     await expect(page.getByRole("region", { name: "Highlights" })).toBeVisible();
     await curate(page, `${daughter}'s highlights`, solo);
     await curate(page, `${son}'s highlights`, song);
     await curate(page, "the performance's highlights", song);
+    await page.setViewportSize(originalViewport);
   });
 
   await test.step("the event page plays the same sets inside the family", async () => {
@@ -133,12 +140,15 @@ test("a solo inside a song never plays twice: the show plays the song, the daugh
   const clipLength = () => player.locator("video").evaluate(v => (v as HTMLVideoElement).duration);
 
   async function watchOne(watch: RegExp, clip: string, seconds: number) {
-    await phone.getByRole("button", { name: watch }).click();
+    const watchButton = gallery.getByRole("button", { name: watch });
+    await expect(watchButton).toBeInViewport();
+    await watchButton.click();
     await expect(player).toHaveClass(/is-open/);
     await expect(player.getByText("1 of 1")).toBeVisible();
     await expect(player.locator(".highlights-caption-title")).toHaveText(clip);
     await expect.poll(clipLength, { timeout: 15_000 }).toBeGreaterThan(seconds - 0.5);
     expect(await clipLength()).toBeLessThan(seconds + 0.5);
+    await expect(player.locator(".highlights-video-poster")).toHaveCount(0);
     await phone.keyboard.press("Escape");
     await expect(phone.locator("#recap-player")).not.toHaveClass(/is-open/);
   }
@@ -152,6 +162,7 @@ test("a solo inside a song never plays twice: the show plays the song, the daugh
     }).toPass({ timeout: 90_000 });
     await expect(chips.getByRole("button")).toHaveText(["The performance", daughter, son]);
     await expect(gallery.locator(".highlights-tile-title")).toHaveText([song]);
+    await chips.scrollIntoViewIfNeeded();
     await watchOne(/^Watch the highlights, 1 clip · 8 sec$/, song, 8);
   });
 

@@ -129,7 +129,7 @@ function shareFor(state: State, showsNames = true): CompetitionShare {
       showsNames,
       isSnapshot: false,
       unpicked: state.unpicked,
-      excludedHighlights: state.excludedHighlights,
+      highlightSelections: state.highlightSelections,
       preview: state.preview,
     },
     "Nov 21, 2026"
@@ -243,8 +243,10 @@ describe("recap link highlights", () => {
     const state = newRecapLinks();
     await openRecapLinks(state, 1);
     await settle();
-    checkbox(state, "The show's highlights", shareFor(state))!.props.onChange();
-    expect(state.excludedHighlights).toEqual(new Set([0]));
+    checkbox(state, "The show's highlights", shareFor(state))!.props.onChange({
+      target: { checked: false },
+    });
+    expect(state.highlightSelections).toEqual(new Map([[0, false]]));
 
     const share = withRoutine(shareFor(state));
     button(state, "Create recap link", share).props.onClick();

@@ -27,7 +27,6 @@ import {
   PortraitOf,
   Player,
   HighlightsPlayer,
-  WatchHighlights,
   choosePerson,
   lockPage,
   openPlayer,
@@ -356,7 +355,6 @@ const Recap = ({
     <article className="recap-page">
       <Cover recap={recap} createdAt={createdAt} viewer={viewer} media={cover} />
       {recap.introduction && <p className="recap-introduction">{recap.introduction}</p>}
-      <WatchHighlights player={player} sets={recap} />
       {mainRoutine && (
         <Cast
           members={mainRoutine.cast}
@@ -583,12 +581,7 @@ const Cast = ({
                     className="recap-cast-link"
                     aria-pressed={chosen}
                     aria-label={text.showPersonClips(member.name, clips.length)}
-                    onClick={vlens.cachePartial(
-                      choosePerson,
-                      player,
-                      member.name,
-                      "recap-highlights"
-                    )}
+                    onClick={vlens.cachePartial(choosePerson, player, member.name)}
                   >
                     {member.name}
                   </button>

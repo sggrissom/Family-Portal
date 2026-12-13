@@ -44,8 +44,8 @@ export type RecapLinksState = {
   highlightsLoading: boolean;
   highlightsError: string;
   highlightsRequest: number;
-  /** Highlights the sender unticked, by person id; 0 is the show's. */
-  excludedHighlights: Set<number>;
+  /** Explicit highlight choices by person id; 0 is the show's. */
+  highlightSelections: Map<number, boolean>;
   coverFocus: server.Focus | null;
   coverSize: { src: string; width: number; height: number } | null;
   showsPortraits: boolean;
@@ -76,7 +76,7 @@ export function newRecapLinks(): RecapLinksState {
     highlightsLoading: false,
     highlightsError: "",
     highlightsRequest: 0,
-    excludedHighlights: new Set(),
+    highlightSelections: new Map(),
     coverFocus: null,
     coverSize: null,
     showsPortraits: false,
@@ -109,7 +109,7 @@ export async function openRecapLinks(state: RecapLinksState, eventId: number) {
   state.sortByPlacement = false;
   state.introduction = "";
   state.highlights = null;
-  state.excludedHighlights = new Set();
+  state.highlightSelections = new Map();
   state.coverFocus = null;
   state.coverSize = null;
   state.showsPortraits = false;
@@ -267,9 +267,8 @@ function onCoverLoad(state: RecapLinksState, event: Event) {
   vlens.scheduleRedraw();
 }
 
-function onToggleHighlights(state: RecapLinksState, personId: number) {
-  if (state.excludedHighlights.has(personId)) state.excludedHighlights.delete(personId);
-  else state.excludedHighlights.add(personId);
+function onToggleHighlights(state: RecapLinksState, personId: number, event: Event) {
+  state.highlightSelections.set(personId, (event.target as HTMLInputElement).checked);
   vlens.scheduleRedraw();
 }
 
@@ -737,6 +736,7 @@ const HighlightSetsPicker = ({
                 <span>{title}</span>
                 <small className="share-dialog-note">
                   {set.count ? text.clipCount(set.count) : text.noHighlightClips}
+                  {set.hasClipsFromOmittedRoutines && ` · ${text.highlightFromOmittedRoutines}`}
                 </small>
               </label>
             </li>

@@ -25,10 +25,10 @@ func init() {
 }
 
 // copyRecapHighlights freezes the included highlights into the link: the
-// show's set, then each named person's by name. Only clips of the included
-// performances are copied, and only the sets of the included routines' cast.
-// A clip in more than one set is one pick. Clips no longer allowed in the
-// event's highlights are skipped, and a set left empty isn't carried.
+// show's set, then each named person's by name. The show's set draws from the
+// included performances. A selected person's set draws from the whole event,
+// in curated order, and the person must be in the included routines' cast.
+// A clip in more than one set is one pick.
 func copyRecapHighlights(tx *vbolt.Tx, event Event, in RecapInput, cast map[int]bool, names map[int]string) ([]RecapClipPick, []RecapHighlightSetPick) {
 	stage := readEventStage(tx, event)
 	performanceOf := map[int]int{}
@@ -66,8 +66,11 @@ func copyRecapHighlights(tx *vbolt.Tx, event Event, in RecapInput, cast map[int]
 		for _, clipId := range getHighlightSet(tx, event.Id, set.PersonId).ClipIds {
 			clip, ok := stage.byId[clipId]
 			appearanceId, included := performanceOf[clip.SourceImageId]
-			if !ok || !included {
+			if !ok || (!included && set.PersonId == 0) {
 				continue
+			}
+			if !included {
+				appearanceId = stage.appearanceByVideo[clip.SourceImageId]
 			}
 			at, picked := pickAt[clipId]
 			if !picked {
@@ -106,9 +109,8 @@ func nameRecapClipCast(clips []RecapClipPick, cast map[int]bool, names map[int]s
 	}
 }
 
-// liveRecapClip answers whether a clip pick can still be shown: the clip and
-// its video exist, the video is still attached where it was picked, and the
-// render hasn't failed.
+// liveRecapClip checks that the clip and its video still exist and that the
+// video is still attached where it was picked. Playback checks render status.
 func liveRecapClip(tx *vbolt.Tx, link RecapLink, pick RecapClipPick) (VideoClip, ClipRender, bool) {
 	var clip VideoClip
 	vbolt.Read(tx, VideoClipBkt, pick.ClipId, &clip)
@@ -124,10 +126,7 @@ func liveRecapClip(tx *vbolt.Tx, link RecapLink, pick RecapClipPick) (VideoClip,
 		return VideoClip{}, ClipRender{}, false
 	}
 	render, ok := getClipRender(tx, pick.bounds())
-	if !ok || render.Failed() {
-		return VideoClip{}, ClipRender{}, false
-	}
-	return clip, render, true
+	return clip, render, ok
 }
 
 func addLiveRecapHighlights(tx *vbolt.Tx, link RecapLink, at recapAddress, recap *PublishedRecap) {
@@ -192,7 +191,7 @@ func liveRecapClipBounds(tx *vbolt.Tx) (bounds []ClipBounds) {
 // signs only the clip's rendered file, never its video's (ADR 0005).
 func GetRecapHighlightPlayback(ctx *vbeam.Context, req GetRecapHighlightPlaybackRequest) (resp GetRecapVideoPlaybackResponse, err error) {
 	link, _, clip, render, ok := recapLinkClipAt(ctx.Tx, strings.TrimSpace(req.Token), req.Index)
-	if !ok {
+	if !ok || render.Failed() {
 		err = ErrRecapUnavailable
 		return
 	}
