@@ -6,10 +6,14 @@ import * as server from "../../server";
 import { copy } from "../../lib/copy";
 import {
   CompetitionShare,
+  RecapClipChoice,
   RecapMediaChoice,
   RecapPreviewChoice,
+  recapClipCount,
   recapLinkInput,
 } from "../../lib/share/competitionShare";
+import { clipLabel, clipLengthMs } from "../../lib/clipTimes";
+import { formatDuration } from "../../lib/videoFiles";
 import { ActivityLabels } from "./labels";
 import "./recap-links-styles";
 
@@ -34,6 +38,8 @@ export type RecapLinksState = {
   groupBy: GroupBy | null;
   sortByPlacement: boolean;
   introduction: string;
+  /** Clips by video id, for the videos on the event's performances. */
+  clips: Record<number, server.VideoClip[]>;
 };
 
 export function newRecapLinks(): RecapLinksState {
@@ -53,11 +59,16 @@ export function newRecapLinks(): RecapLinksState {
     groupBy: null,
     sortByPlacement: false,
     introduction: "",
+    clips: {},
   };
 }
 
 /** Starts the panel fresh for this event and fetches its existing links. */
-export async function openRecapLinks(state: RecapLinksState, eventId: number) {
+export async function openRecapLinks(
+  state: RecapLinksState,
+  eventId: number,
+  videoIds: number[] = []
+) {
   state.eventId = eventId;
   state.confirming = false;
   state.publishing = false;
@@ -70,10 +81,24 @@ export async function openRecapLinks(state: RecapLinksState, eventId: number) {
   state.groupBy = null;
   state.sortByPlacement = false;
   state.introduction = "";
+  state.clips = {};
+  void loadRecapClips(state, eventId, videoIds);
   const [resp, err] = await server.ListRecapLinks({ eventId });
   if (state.eventId !== eventId) return;
   if (err || !resp) state.loadError = text.loadFailed;
   else state.links = resp.links ?? [];
+  vlens.scheduleRedraw();
+}
+
+async function loadRecapClips(state: RecapLinksState, eventId: number, videoIds: number[]) {
+  const lists = await Promise.all(
+    [...new Set(videoIds)].map(async videoId => {
+      const [resp] = await server.ListVideoClips({ videoId });
+      return [videoId, resp?.clips ?? []] as const;
+    })
+  );
+  if (state.eventId !== eventId) return;
+  state.clips = Object.fromEntries(lists.filter(([, clips]) => clips.length > 0));
   vlens.scheduleRedraw();
 }
 
@@ -205,9 +230,11 @@ export const RecapLinks = ({
     .filter(item => item.included);
   const photos = picked.filter(item => item.kind === "photo").length;
   const videos = picked.length - photos;
+  const clips = recapClipCount(recap);
   const parts = [
     `${count} ${(count === 1 ? labels.entry : labels.entryPlural).toLowerCase()}`,
     videos ? text.videoCount(videos) : "",
+    clips ? text.clipCount(clips) : "",
     photos ? text.photoCount(photos) : "",
   ].filter(Boolean);
   const included =
@@ -371,18 +398,22 @@ const RecapMediaPicker = ({
   state: RecapLinksState;
   recap: CompetitionShare;
 }) => {
-  const groups = [{ where: recap.eventName, media: recap.media }]
+  const groups = [{ where: recap.eventName, media: recap.media, clips: [] as RecapClipChoice[] }]
     .concat(
       recap.routines.flatMap(routine =>
         routine.performances.map(performance => ({
           where: [routine.name, performance.when, performance.matchup].filter(Boolean).join(" · "),
           media: performance.media,
+          clips: performance.clips,
         }))
       )
     )
-    .filter(group => group.media.length > 0);
+    .filter(group => group.media.length > 0 || group.clips.length > 0);
   if (groups.length === 0) return null;
-  const hasVideos = groups.some(group => group.media.some(item => item.kind === "video"));
+  const hasVideos = groups.some(
+    group => group.clips.length > 0 || group.media.some(item => item.kind === "video")
+  );
+  const clipCount = recapClipCount(recap);
   const labelOf = new Map(
     groups.flatMap(group =>
       group.media.map(item => [item.key, mediaLabel(group.media, item, group.where)] as const)
@@ -411,8 +442,33 @@ const RecapMediaPicker = ({
               </label>
             ))}
           </div>
+          {group.clips.length > 0 && (
+            <ul className="recap-link-clips" aria-label={text.clipsIn(group.where)}>
+              {group.clips.map(clip => (
+                <li key={clip.key}>
+                  <label className="recap-link-clip">
+                    <input
+                      type="checkbox"
+                      checked={clip.included}
+                      onChange={vlens.cachePartial(onToggleMedia, state, clip.key)}
+                    />
+                    {clip.thumbUrl ? (
+                      <img src={clip.thumbUrl} alt="" loading="lazy" />
+                    ) : (
+                      <span className="recap-link-clip-poster" />
+                    )}
+                    <span className="recap-link-clip-label">{clipLabel(clip)}</span>
+                    <span className="recap-link-clip-length">
+                      {formatDuration(clipLengthMs(clip))}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
         </fieldset>
       ))}
+      {clipCount > 0 && <p className="share-dialog-note">{text.clipsInLink(clipCount)}</p>}
       {recap.previewChoices.length > 0 && (
         <fieldset className="recap-link-media-group recap-link-preview">
           <legend>{text.previewTitle}</legend>

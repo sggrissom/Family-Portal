@@ -1139,6 +1139,15 @@ reach it.
   family's media is refused with "That recap includes a photo or video that
   isn't in this event". A video still processing is accepted. An empty or
   missing list sends the performance text-only.
+- Each performance may also send `clipIds`, the clips the sender left ticked
+  from the videos attached to that performance (all of them by default, and
+  independent of whether the whole video is ticked). The server freezes each
+  clip's bounds, poster and title into the link, so later clip edits don't
+  reach it, and renders the stretch into its own file. A clip whose video is
+  no longer attached to that performance, failed or deleted, a clip with
+  nothing playable left, and an unknown or repeated id are skipped; another
+  family's clip is refused like its media. Older apps that send no `clipIds`
+  create links without clips.
 - The recap itself may send `mediaIds` for the event's own photos and videos
   (team photo, venue), ticked by default like a performance's. Each must be
   attached to this event; it is skipped or refused the same way.
@@ -1170,6 +1179,14 @@ reach it.
   The recap's own `media` holds the event's picked photos and videos, shown
   above the routines; they drop out the same way when deleted or taken off the
   event.
+  The recap's `highlights` holds its picked clips as `{index, url, title,
+  status}`: `title` is the clip's title when the link was made (may be
+  empty), `status` is "ready" or "processing" (the clip's own file is still
+  being made), and `url` is `/recap/<token>/media/highlights/<index>`, the
+  clip's poster (404 once the clip's poster has moved since). A highlight
+  drops out when its clip or video is deleted, its video is taken off the
+  performance, or its file couldn't be made. Links made before clips have an
+  empty list.
 - `GetRecapVideoPlayback { token, index }` answers without signing in, for the
   video at `/recap/<token>/media/<index>`. It returns `{status, playbackUrl,
   mimeType, expiresAt}`: a signed address to the playback copy only (no
@@ -1178,6 +1195,10 @@ reach it.
   processing. Ask again once `expiresAt` passes. The family's video setting
   doesn't apply. A dead link, or an index that isn't a live video, gets "This
   link isn't available".
+- `GetRecapHighlightPlayback { token, index }` is the same for the highlight at
+  `/recap/<token>/media/highlights/<index>`. It signs only the clip's own
+  rendered file, never its video's, and returns an empty `playbackUrl` while
+  that file is being made.
 - `ListRecapLinks { eventId }` returns the event's links, newest first, expired
   ones included with `expired: true`. `RevokeRecapLink { id }` deletes one. It
   is allowed for the link's creator or a family admin, as `canRevoke` says.
@@ -1257,7 +1278,7 @@ header; there is no faster path.
 | upload | 120 | 10 min | `/api/upload-photo`, `/api/media/upload/*` |
 | websocket | 30 | 5 min | `/ws/chat` connects |
 | photo-read | 600 | 5 min | `/api/photo/*`, `/api/media/object/*` |
-| recap-read | 60 | 5 min | `/recap/*` pages, `GetRecap` and `GetRecapVideoPlayback` |
+| recap-read | 60 | 5 min | `/recap/*` pages, `GetRecap`, `GetRecapVideoPlayback` and `GetRecapHighlightPlayback` |
 | recap-media | 600 | 5 min | `/recap/*/media/*` and `/recap/*/preview` |
 | **default** | **300** | **1 min** | everything else under `/api/` and `/rpc/` |
 

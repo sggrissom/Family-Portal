@@ -229,3 +229,57 @@ block(`
   object-fit: cover;
 }
 `);
+
+block(`
+.recap-link-clips {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+`);
+
+block(`
+.recap-link-clip {
+  display: grid;
+  grid-template-columns: auto 64px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+`);
+
+block(`
+.recap-link-clip img,
+.recap-link-clip-poster {
+  width: 64px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--border);
+}
+`);
+
+block(`
+.recap-link-clip input:not(:checked) ~ * {
+  opacity: 0.5;
+}
+`);
+
+block(`
+.recap-link-clip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+`);
+
+block(`
+.recap-link-clip-length {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+`);

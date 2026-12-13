@@ -23,6 +23,7 @@ func recapMediaURL(token string, index int) string {
 func recapMediaHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(recapMediaPattern, serveRecapMedia)
+	mux.HandleFunc(recapHighlightPattern, serveRecapHighlightPoster)
 	return mux
 }
 
