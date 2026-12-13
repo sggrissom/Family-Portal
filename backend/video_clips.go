@@ -46,6 +46,7 @@ type VideoClip struct {
 	ThumbKey      string    `json:"-"`
 	ThumbMs       int       `json:"-"`
 	PersonIds     []int     `json:"personIds"`
+	PosterFocus   *Focus    `json:"posterFocus"`
 
 	People        []ClipPerson `json:"people"`
 	CreatedByName string       `json:"createdByName"`
@@ -59,7 +60,7 @@ type ClipPerson struct {
 }
 
 func PackVideoClip(self *VideoClip, buf *vpack.Buffer) {
-	version := vpack.Version(3, buf)
+	version := vpack.Version(4, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Int(&self.SourceImageId, buf)
@@ -77,6 +78,9 @@ func PackVideoClip(self *VideoClip, buf *vpack.Buffer) {
 	}
 	if version >= 3 {
 		vpack.Slice(&self.PersonIds, vpack.Int, buf)
+	}
+	if version >= 4 {
+		packOptionalFocus(&self.PosterFocus, buf)
 	}
 }
 
@@ -272,12 +276,13 @@ func ListVideoClips(ctx *vbeam.Context, req ListVideoClipsRequest) (resp ListVid
 }
 
 type CreateVideoClipRequest struct {
-	VideoId   int    `json:"videoId"`
-	StartMs   int    `json:"startMs"`
-	EndMs     int    `json:"endMs"`
-	PosterMs  int    `json:"posterMs"`
-	Title     string `json:"title"`
-	PersonIds []int  `json:"personIds"`
+	VideoId     int    `json:"videoId"`
+	StartMs     int    `json:"startMs"`
+	EndMs       int    `json:"endMs"`
+	PosterMs    int    `json:"posterMs"`
+	Title       string `json:"title"`
+	PersonIds   []int  `json:"personIds"`
+	PosterFocus *Focus `json:"posterFocus,omitempty"`
 }
 
 type VideoClipResponse struct {
@@ -317,6 +322,7 @@ func CreateVideoClip(ctx *vbeam.Context, req CreateVideoClipRequest) (resp Video
 		PosterMs:      req.PosterMs,
 		Title:         title,
 		PersonIds:     personIds,
+		PosterFocus:   req.PosterFocus.clamped(),
 		CreatedBy:     user.Id,
 		CreatedAt:     now,
 		UpdatedAt:     now,
@@ -341,13 +347,14 @@ func clipFor(tx *vbolt.Tx, user User, clipId int, need AccessLevel) (clip VideoC
 }
 
 type UpdateVideoClipRequest struct {
-	Id        int    `json:"id"`
-	Revision  int    `json:"revision"`
-	StartMs   int    `json:"startMs"`
-	EndMs     int    `json:"endMs"`
-	PosterMs  int    `json:"posterMs"`
-	Title     string `json:"title"`
-	PersonIds []int  `json:"personIds"`
+	Id          int    `json:"id"`
+	Revision    int    `json:"revision"`
+	StartMs     int    `json:"startMs"`
+	EndMs       int    `json:"endMs"`
+	PosterMs    int    `json:"posterMs"`
+	Title       string `json:"title"`
+	PersonIds   []int  `json:"personIds"`
+	PosterFocus *Focus `json:"posterFocus,omitempty"`
 }
 
 func UpdateVideoClip(ctx *vbeam.Context, req UpdateVideoClipRequest) (resp VideoClipResponse, err error) {
@@ -385,6 +392,9 @@ func UpdateVideoClip(ctx *vbeam.Context, req UpdateVideoClipRequest) (resp Video
 	clip.PosterMs = req.PosterMs
 	clip.Title = title
 	clip.PersonIds = personIds
+	if req.PosterFocus != nil {
+		clip.PosterFocus = req.PosterFocus.clamped()
+	}
 	clip.Revision++
 	clip.UpdatedAt = time.Now()
 	writeVideoClipTx(ctx.Tx, clip)

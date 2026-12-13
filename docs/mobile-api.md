@@ -635,13 +635,16 @@ from the video's `playbackUrl`, holding the player to the clip's bounds. The
 bounds are a convenience, not access control. Clips are never gallery items;
 a client that ignores them still sees each video as one item.
 
-A clip is `{id, familyId, sourceImageId, startMs, endMs, posterMs, title,
-personIds, people, createdBy, createdByName, createdAt, updatedAt, revision,
-thumbUrl, unplayable}`;
+A clip is `{id, familyId, sourceImageId, startMs, endMs, posterMs,
+posterFocus, title, personIds, people, createdBy, createdByName, createdAt,
+updatedAt, revision, thumbUrl, unplayable}`;
 `createdByName` is who added it, for display. Times are whole milliseconds from
 the start of the video; `endMs` is exclusive and `posterMs` lies in
 `[startMs, endMs)`. An empty `title` means "show the time range". A clip has
-no record time of its own; show its video's.
+no record time of its own; show its video's. `posterFocus` is `{x, y}` (each 0
+to 1, from the poster's top left) or null: the point a cropped thumbnail of
+the poster keeps in view. With null, show tall posters anchored at `y` 0.3 and
+wide ones at 0.45.
 
 `personIds` are the people in the clip, in the order they were tagged, and
 `people` is the same list as `{id, name}` for display. Both are empty for an
@@ -664,20 +667,21 @@ that fit, or deleting it, works as usual.
   family, each part by name.
 - A missing video, a photo, or one in another family is `ErrClipNotFound`.
 
-**`CreateVideoClip`** `{videoId, startMs, endMs, posterMs, title, personIds}` →
-`{clip}`
+**`CreateVideoClip`** `{videoId, startMs, endMs, posterMs, posterFocus, title,
+personIds}` → `{clip}`
 
 - Needs edit access to the video; view-only members get `ErrClipNotFound`.
 - The video must be ready (`status` 0 with a playback file), else
   `ErrClipVideoNotReady`.
 - `0 <= startMs`, `endMs - startMs >= 500`, `endMs <= durationMs`, and
   `posterMs` inside the clip. The title is trimmed, at most 120 characters.
+  `posterFocus` may be left out; values outside 0 to 1 are clamped.
 - Every person in `personIds` must belong to the video's family, else
   `ErrPersonNotFound`. Duplicates are dropped; the order is kept.
 - Clips do not count toward the upload allowance.
 
-**`UpdateVideoClip`** `{id, revision, startMs, endMs, posterMs, title,
-personIds}` → `{clip}`
+**`UpdateVideoClip`** `{id, revision, startMs, endMs, posterMs, posterFocus,
+title, personIds}` → `{clip}`
 
 - Anyone with edit access to the video can edit any of its clips, whoever
   added them. The clip keeps its `id`, its video and `createdBy`; `revision`
@@ -686,7 +690,8 @@ personIds}` → `{clip}`
   offer to reload. Bounds, title and people are checked as on create.
 - `personIds` replaces the clip's people; send `[]` to clear them. Leaving
   it out (or `null`) keeps them, so a build that doesn't know about people
-  can still edit a clip without dropping its tags.
+  can still edit a clip without dropping its tags. `posterFocus` works the
+  same way: leaving it out keeps the clip's focus.
 - A missing clip, or one the caller cannot edit, is `ErrClipNotFound`.
 
 **`DeleteVideoClip`** `{id, revision}` → `{}`
@@ -1165,6 +1170,25 @@ reach it.
   videos. Sending both, or a clip that isn't ticked or whose video isn't
   ready, is refused with the same error; a clip that was skipped becomes no
   image. Older apps that send neither keep working.
+- The recap may also send how the page is presented. All of it is optional,
+  and older apps that send none of it get the defaults:
+  - `coverFocus` `{x, y}`: the point of the preview picture that the page's
+    cropped cover keeps in view. It is ignored when there is no preview.
+  - `featuredClipId`: one of the ticked `clipIds`, whose poster fronts the
+    page's Watch button. Anything else becomes 0, and the page then fronts the
+    first clip ready to play.
+  - `clipOrder`: ticked clip ids in the order the highlights play. Ids not
+    ticked are dropped, and clips left out follow in show order. Send `[]` for
+    show order (by day, routine, performance, the video's place on the
+    performance, then start time).
+  - `showsPortraits`: when names are shown, also show each named cast
+    member's profile photo, if it is one the family page would show (a ready
+    photo of the person, in the family). It is false by default and ignored
+    without names.
+- `PreviewRecapLink { eventId, recap }` takes the same `recap` and the same
+  access as `CreateRecapLink`. It returns `{recap}`, the page as a recipient
+  would see it, with media at signed-in `/api/photo/…` addresses. It stores
+  nothing and makes no link. Clips show their posters but don't play.
 - The `/recap/<token>` page is served
   with the event name and, unless there is no preview, an `og:image` at
   `/recap/<token>/preview`: a resized copy of the photo, the video's poster or
@@ -1177,7 +1201,10 @@ reach it.
 - `GetRecap { token }` answers without signing in. It is what the `/recap/`
   web page calls, and the app has no use for it. Unknown, expired and revoked
   tokens all get the same "This link isn't available". Each performance comes
-  back with `media`, a list of `{kind, url, index, status}` for picked media still on
+  back with `kind` (the activity's kind, such as "dance" or "theater", for
+  styling) and `people`. Each performance comes
+  back with `media`, a list of `{kind, url, index, status, width, height,
+  focus}` for picked media still on
   their performance: ready photos (`kind: "photo"`, no `status`) and videos
   (`kind: "video"`, `status` "ready" or "processing"). Anything deleted or taken
   off its performance drops out. `url` is `/recap/<token>/media/<n>`: a
@@ -1187,9 +1214,19 @@ reach it.
   item's `<n>`, which `GetRecapVideoPlayback` takes.
   The recap's own `media` holds the event's picked photos and videos, shown
   above the routines; they drop out the same way when deleted or taken off the
-  event.
+  event. `width` and `height` are the item's pixel size (0 if unknown), so a
+  page can lay out tall pictures before they load. `focus` is the sender's
+  `coverFocus`, and is set only on the `cover`.
+  `people` lists the cast members whose profile photo the link shows, as
+  `{name, portrait, cropX, cropY, cropScale}`, always a list. It is empty
+  unless the sender chose `showsPortraits`. `portrait` is
+  `/recap/<token>/media/people/<n>?size=medium`. That address serves only the
+  medium copy, only while the link is live, and only while the photo is still
+  that person's profile photo and one the family page would show. Every other
+  case gets the same 404. The crop fields frame it as the profile does.
   The recap's `highlights` holds its picked clips as `{index, url, title,
-  status, names}`: `title` is the clip's title when the link was made (may be
+  status, names, durationMs, width, height, focus, featured}`, in the order
+  they play: `title` is the clip's title when the link was made (may be
   empty), `names` the people tagged on the clip then, limited to the cast of
   the routines the recap includes (always a list; empty when the sender hid
   names, and for links made before names were kept), `status` is "ready" or "processing" (the clip's own file is still
@@ -1199,8 +1236,13 @@ reach it.
   moved since (404 otherwise). A highlight
   drops out when its clip or video is deleted, its video is taken off the
   performance, or its file couldn't be made. Links made before clips have an
-  empty list. The web page offers a chip per name (plus Everyone) that narrows
-  the tiles and Play all, and labels an untitled clip with its names.
+  empty list. `durationMs` is the clip's length. `width` and `height` are its
+  video's size when the link was made (0 for older links). `focus` is its
+  poster focus then. `featured` marks the sender's featured clip. The web page
+  fronts the highlights with the featured clip's poster under one Watch button. It
+  shows the clips as compact tiles with a chip per name (plus Everyone) that
+  narrows the tiles and the Watch button, and plays them in a full-screen
+  player that moves from clip to clip on one video element.
 - `GetRecapVideoPlayback { token, index }` answers without signing in, for the
   video at `/recap/<token>/media/<index>`. It returns `{status, playbackUrl,
   mimeType, expiresAt}`: a signed address to the playback copy only (no

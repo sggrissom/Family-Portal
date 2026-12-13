@@ -74,8 +74,8 @@ func TestRecapLinkCarriesPickedClipsAsHighlights(t *testing.T) {
 	token := recapTokenFromURL(t, resp.URL)
 
 	body, _ := json.Marshal(fx.highlights(t, token))
-	want := `[{"index":0,"url":"/recap/` + token + `/media/highlights/0","title":"Ava's solo","status":"processing","names":[]},` +
-		`{"index":1,"url":"/recap/` + token + `/media/highlights/1","title":"","status":"processing","names":[]}]`
+	want := `[{"index":0,"url":"/recap/` + token + `/media/highlights/0","title":"Ava's solo","status":"processing","names":[],"durationMs":3000},` +
+		`{"index":1,"url":"/recap/` + token + `/media/highlights/1","title":"","status":"processing","names":[],"durationMs":2000}]`
 	if string(body) != want {
 		t.Fatalf("highlights = %s, want %s", body, want)
 	}

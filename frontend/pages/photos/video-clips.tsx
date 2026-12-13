@@ -282,6 +282,7 @@ async function saveDraft(state: ClipsState, photo: server.Image) {
     posterMs: draft.posterMs,
     title: draft.title,
     personIds: draft.personIds,
+    posterFocus: null,
   };
   const [resp, err] = draft.id
     ? await server.UpdateVideoClip({ id: draft.id, revision: draft.revision ?? 0, ...fields })

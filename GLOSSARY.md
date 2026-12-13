@@ -107,5 +107,5 @@ An account-free, read-only URL to a recap as the sender approved it. Later edits
 _Avoid_: Share link, public link
 
 **Highlights**:
-The clips a recap includes, played one after another in the order they happened, as a whole or one person's parts at a time. One clip is never called a highlight.
+The clips a recap includes, played one after another in the order they happened (unless the sender arranged them), as a whole or one person's parts at a time. The sender can pick one clip whose poster fronts them. One clip is never called a highlight.
 _Avoid_: Reel, montage, highlight package

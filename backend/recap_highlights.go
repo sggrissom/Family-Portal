@@ -57,6 +57,10 @@ func pickRecapClips(tx *vbolt.Tx, familyId int, attached []int, at RecapMediaPic
 			EndMs:        clip.EndMs,
 			PosterMs:     clip.PosterMs,
 			Title:        clip.Title,
+			PosterFocus:  clip.PosterFocus,
+			Width:        video.Width,
+			Height:       video.Height,
+			VideoOrder:   slices.Index(attached, clip.SourceImageId),
 			personIds:    clip.PersonIds,
 		})
 	}
@@ -97,36 +101,73 @@ func liveRecapClip(tx *vbolt.Tx, link RecapLink, pick RecapClipPick) (VideoClip,
 	return clip, render, true
 }
 
-func addLiveRecapHighlights(tx *vbolt.Tx, link RecapLink, token string, recap *PublishedRecap) {
+func addLiveRecapHighlights(tx *vbolt.Tx, link RecapLink, at recapAddress, recap *PublishedRecap) {
 	picks := make([]int, len(link.Clips))
 	for i := range picks {
 		picks[i] = i
 	}
-	slices.SortStableFunc(picks, func(a, b int) int {
-		return compareClipPlayOrder(recap, link.Clips[a], link.Clips[b])
-	})
+	if !link.ClipsOrdered {
+		slices.SortStableFunc(picks, func(a, b int) int {
+			return compareClipPlayOrder(recap, link.Clips[a], link.Clips[b])
+		})
+	}
 	for _, i := range picks {
 		pick := link.Clips[i]
-		_, render, ok := liveRecapClip(tx, link, pick)
+		status, url, ok := at.highlight(tx, link, i)
 		if !ok {
 			continue
 		}
-		status := RecapVideoProcessing
-		if render.Ready() {
-			status = RecapVideoReady
-		}
 		recap.Highlights = append(recap.Highlights, RecapHighlight{
-			Index:  i,
-			URL:    recapHighlightURL(token, i),
-			Title:  pick.Title,
-			Status: status,
-			Names:  append([]string{}, pick.Names...),
+			Index:      i,
+			URL:        url,
+			Title:      pick.Title,
+			Status:     status,
+			Names:      append([]string{}, pick.Names...),
+			DurationMs: pick.EndMs - pick.StartMs,
+			Width:      pick.Width,
+			Height:     pick.Height,
+			Focus:      pick.PosterFocus,
+			Featured:   link.FeaturedClipId != 0 && pick.ClipId == link.FeaturedClipId,
 		})
 	}
 }
 
+// orderRecapClips puts picks in the sender's order, the rest after them in
+// show order, and reports whether the sender gave one.
+func orderRecapClips(recap *PublishedRecap, clips []RecapClipPick, order []int) bool {
+	if len(order) == 0 {
+		return false
+	}
+	rank := make(map[int]int, len(order))
+	for i, id := range order {
+		if _, seen := rank[id]; !seen {
+			rank[id] = i
+		}
+	}
+	slices.SortStableFunc(clips, func(a, b RecapClipPick) int {
+		ra, okA := rank[a.ClipId]
+		rb, okB := rank[b.ClipId]
+		switch {
+		case okA && okB:
+			return cmp.Compare(ra, rb)
+		case okA != okB:
+			return cmp.Compare(boolRank(!okA), boolRank(!okB))
+		}
+		return compareClipPlayOrder(recap, a, b)
+	})
+	return true
+}
+
+func featuredRecapClip(clips []RecapClipPick, id int) int {
+	if slices.ContainsFunc(clips, func(pick RecapClipPick) bool { return pick.ClipId == id }) {
+		return id
+	}
+	return 0
+}
+
 // compareClipPlayOrder orders picks by their performance's day (undated
-// last), then by the performance's place on the page, then by frozen start.
+// last), then by the performance's place on the page, then by their video's
+// place on the performance, then by frozen start.
 func compareClipPlayOrder(recap *PublishedRecap, a, b RecapClipPick) int {
 	dayA, dayB := recapPerformanceDay(recap, a), recapPerformanceDay(recap, b)
 	if c := cmp.Compare(boolRank(dayA.IsZero()), boolRank(dayB.IsZero())); c != 0 {
@@ -139,6 +180,9 @@ func compareClipPlayOrder(recap *PublishedRecap, a, b RecapClipPick) int {
 		return c
 	}
 	if c := cmp.Compare(a.Performance, b.Performance); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.VideoOrder, b.VideoOrder); c != 0 {
 		return c
 	}
 	return cmp.Compare(a.StartMs, b.StartMs)
