@@ -71,6 +71,9 @@ Everything a person entered or decided:
   video.
   Only the Everything archive carries them, since only it carries the video
   files; each video file is still exported once
+- **highlights**: each set's event, person (none for the event's own set) and
+  clip ids in their order; emptied sets are left out. Like clips, only the
+  Everything archive carries them
 - **places**
 - **activities**, with their seasons, entries and rosters, events,
   performances, results and photos
@@ -216,6 +219,7 @@ An import always merges into the chosen family. There is one merge behaviour
 | performance | same event, entry, time, round and opponent |
 | book | same subject, preset, title and start date |
 | clip | same video, start and end |
+| highlights | same event and person, unless emptied (then it's refilled). Clips it doesn't have are added at the end |
 
 - The family name is set only while the family still has the default name
   its creator was given.
@@ -231,6 +235,13 @@ An import always merges into the chosen family. There is one merge behaviour
   One who isn't in the file is left off the clip and counted in the `clips`
   section's `peopleDropped`. Clips from an archive before people on clips
   import with none.
+- Highlights are mapped to the event, person and clips the import brought in
+  or matched, and checked as `SetHighlights` checks them. A set whose event or
+  person isn't in the file, or whose person isn't in the event's cast, is
+  skipped and counted in the `highlights` section. A clip that isn't in the
+  file, or isn't from one of the event's performance videos, is left out of
+  the set and counted in `clipsDropped`; a set left with no clips is skipped.
+  An archive from before highlights imports with none.
 
 An import never reads or writes another family's data: the target family is
 resolved from the importer's own memberships, and people are matched only

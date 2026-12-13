@@ -729,6 +729,7 @@ func MergePeople(ctx *vbeam.Context, req MergePeopleRequest) (resp MergePeopleRe
 	repointUserPersonTx(ctx.Tx, req.SourcePersonId, req.TargetPersonId)
 	movePersonBooksTx(ctx.Tx, req.SourcePersonId, req.TargetPersonId)
 	repointClipPeopleTx(ctx.Tx, req.SourcePersonId, req.TargetPersonId)
+	moveHighlightsToPersonTx(ctx.Tx, req.SourcePersonId, req.TargetPersonId)
 
 	movePersonRelationsTx(ctx.Tx, req.SourcePersonId, req.TargetPersonId)
 	deletePersonRostersTx(ctx.Tx, req.SourcePersonId)

@@ -249,6 +249,7 @@ func deletePersonRecordTx(tx *vbolt.Tx, person Person) {
 
 	removePersonFromActivitiesTx(tx, person.Id)
 	repointClipPeopleTx(tx, person.Id, 0)
+	deletePersonHighlightsTx(tx, person.Id)
 	deletePersonBooksTx(tx, person.Id)
 	deletePersonRostersTx(tx, person.Id)
 	deletePersonRelationsTx(tx, person.Id)

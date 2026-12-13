@@ -60,6 +60,7 @@ func planArchive(tx *vbolt.Tx, familyId int, kind string) (familyExport, error) 
 	}
 	export.records.Photos = buildPhotoExportMetadata(tx, familyId)
 	export.records.Clips = buildClipExport(tx, export.records.Videos)
+	export.records.Highlights = buildHighlightExport(tx, familyId)
 	images := map[int]Image{}
 	for _, img := range GetFamilyImages(tx, familyId) {
 		images[img.Id] = img
@@ -91,6 +92,7 @@ func (e familyExport) recordsOnly() familyExport {
 	records := e.records
 	records.Photos = nil
 	records.Clips = nil
+	records.Highlights = nil
 	return familyExport{kind: archiveKindRecords, records: records}
 }
 

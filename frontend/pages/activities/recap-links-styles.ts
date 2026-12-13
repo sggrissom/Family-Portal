@@ -231,7 +231,7 @@ block(`
 `);
 
 block(`
-.recap-link-clips {
+.recap-link-sets ul {
   list-style: none;
   margin: 8px 0 0;
   padding: 0;
@@ -241,118 +241,23 @@ block(`
 `);
 
 block(`
-.recap-link-clip {
-  display: grid;
-  grid-template-columns: auto 64px 1fr auto;
-  align-items: center;
+.recap-link-set {
+  display: flex;
+  align-items: baseline;
   gap: 8px;
   cursor: pointer;
-  font-size: 0.875rem;
 }
 `);
 
 block(`
-.recap-link-clip img,
-.recap-link-clip-poster {
-  width: 64px;
-  height: 36px;
-  object-fit: cover;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--border);
-}
-`);
-
-block(`
-.recap-link-clip input:not(:checked) ~ * {
-  opacity: 0.5;
-}
-`);
-
-block(`
-.recap-link-clip-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-`);
-
-block(`
-.recap-link-clip-length {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-`);
-
-block(`
-.recap-link-video-picks {
-  flex: 1 1 280px;
-  min-width: 0;
-}
-`);
-
-block(`
-.recap-link-clip-people {
-  display: block;
-  color: var(--muted);
+.recap-link-set input:disabled ~ * {
+  opacity: 0.6;
 }
 `);
 
 block(`
 .recap-link-framing .focus-picker {
   margin: 8px 0;
-}
-`);
-
-block(`
-.recap-link-order-list {
-  margin: 8px 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 6px;
-  max-height: 22rem;
-  overflow-y: auto;
-}
-`);
-
-block(`
-.recap-link-order-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-`);
-
-block(`
-.recap-link-order-feature {
-  display: grid;
-  grid-template-columns: auto 48px 1fr;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-`);
-
-block(`
-.recap-link-order-feature img,
-.recap-link-order-feature .recap-link-clip-poster {
-  width: 48px;
-  height: 36px;
-  object-fit: cover;
-  border-radius: 6px;
-  background: var(--border);
-}
-`);
-
-block(`
-.recap-link-order-moves {
-  display: flex;
-  gap: 4px;
-  flex-shrink: 0;
 }
 `);
 

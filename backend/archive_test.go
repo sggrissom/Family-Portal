@@ -347,6 +347,7 @@ func TestImportReportsEverySection(t *testing.T) {
 		{Section: "entries", Imported: 1},
 		{Section: "appearances", Imported: 1},
 		{Section: "results", Imported: 1},
+		{Section: "highlights", Imported: 2},
 		{Section: "books", Imported: 1},
 	}
 	if !reflect.DeepEqual(first.Sections, want) {

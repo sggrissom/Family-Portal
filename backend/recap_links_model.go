@@ -39,12 +39,18 @@ type RecapLink struct {
 	// CoverFocus frames the preview picture when it is the page's cover; nil
 	// leaves the framing to the page.
 	CoverFocus *Focus
-	// FeaturedClipId is the clip whose poster fronts the highlights, or 0 for
-	// the first one.
-	FeaturedClipId int
-	// ClipsOrdered means Clips are in the sender's order rather than show order.
-	ClipsOrdered bool
-	Portraits    []RecapPortraitPick
+	Portraits  []RecapPortraitPick
+	// HighlightSets are the highlights the link copied, the show's first,
+	// each listing positions in Clips in the set's order.
+	HighlightSets []RecapHighlightSetPick
+}
+
+// A RecapHighlightSetPick is one set of highlights as the link copied it:
+// the show's when PersonId is 0, otherwise the named person's.
+type RecapHighlightSetPick struct {
+	PersonId int
+	Name     string
+	Clips    []int
 }
 
 // A RecapPortraitPick is a cast member's profile photo the sender chose to
@@ -69,13 +75,11 @@ type RecapMediaPick struct {
 	ImageId      int
 }
 
-// A RecapClipPick is one clip the sender chose, kept server-side only, with
-// its bounds, poster and title frozen as they were when the link was made
+// A RecapClipPick is one clip of the link's highlights, kept server-side only,
+// with its bounds, poster and title frozen as they were when the link was made
 // (ADR 0005). Like a media pick, its position in RecapLink.Clips is its public
 // address. Names are the cast tagged on the clip, empty when names were hidden.
 type RecapClipPick struct {
-	Routine      int
-	Performance  int
 	AppearanceId int
 	ClipId       int
 	StartMs      int
@@ -86,9 +90,6 @@ type RecapClipPick struct {
 	PosterFocus  *Focus
 	Width        int
 	Height       int
-	// VideoOrder is the video's place among the performance's media, so
-	// clips from a second video follow the first's.
-	VideoOrder int
 
 	personIds []int
 }
@@ -122,8 +123,12 @@ type PublishedRecap struct {
 	Cover *RecapMedia `json:"cover"`
 	// Media is the event's own picks, filled on each read and never stored.
 	Media []RecapMedia `json:"media"`
-	// Highlights are the link's live clip picks, filled on each read and never stored.
+	// Highlights are the show's highlights as the link copied them, live
+	// clips only, filled on each read and never stored.
 	Highlights []RecapHighlight `json:"highlights"`
+	// PeopleHighlights are each included person's highlights, filled like
+	// Highlights.
+	PeopleHighlights []RecapPersonHighlights `json:"peopleHighlights"`
 	// People are the cast with the portraits the sender chose to show, filled
 	// on each read and never stored.
 	People []RecapPerson `json:"people"`
@@ -199,7 +204,11 @@ type RecapHighlight struct {
 	Width      int      `json:"width,omitempty"`
 	Height     int      `json:"height,omitempty"`
 	Focus      *Focus   `json:"focus,omitempty"`
-	Featured   bool     `json:"featured,omitempty"`
+}
+
+type RecapPersonHighlights struct {
+	Name       string           `json:"name"`
+	Highlights []RecapHighlight `json:"highlights"`
 }
 
 // RecapPerson is a cast member as recipients see them. Portrait is empty
@@ -330,9 +339,12 @@ func PackRecapMediaPick(self *RecapMediaPick, buf *vpack.Buffer) {
 }
 
 func PackRecapClipPick(self *RecapClipPick, buf *vpack.Buffer) {
-	version := vpack.Version(3, buf)
-	vpack.Int(&self.Routine, buf)
-	vpack.Int(&self.Performance, buf)
+	version := vpack.Version(4, buf)
+	if version < 4 {
+		var routine, performance int
+		vpack.Int(&routine, buf)
+		vpack.Int(&performance, buf)
+	}
 	vpack.Int(&self.AppearanceId, buf)
 	vpack.Int(&self.ClipId, buf)
 	vpack.Int(&self.StartMs, buf)
@@ -346,8 +358,17 @@ func PackRecapClipPick(self *RecapClipPick, buf *vpack.Buffer) {
 		packOptionalFocus(&self.PosterFocus, buf)
 		vpack.Int(&self.Width, buf)
 		vpack.Int(&self.Height, buf)
-		vpack.Int(&self.VideoOrder, buf)
 	}
+	if version == 3 {
+		var videoOrder int
+		vpack.Int(&videoOrder, buf)
+	}
+}
+
+func packRecapHighlightSetPick(self *RecapHighlightSetPick, buf *vpack.Buffer) {
+	vpack.Int(&self.PersonId, buf)
+	vpack.String(&self.Name, buf)
+	vpack.Slice(&self.Clips, vpack.Int, buf)
 }
 
 func PackRecapPortraitPick(self *RecapPortraitPick, buf *vpack.Buffer) {
@@ -360,7 +381,7 @@ func PackRecapPortraitPick(self *RecapPortraitPick, buf *vpack.Buffer) {
 }
 
 func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
-	version := vpack.Version(7, buf)
+	version := vpack.Version(9, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Int(&self.EventId, buf)
@@ -388,9 +409,18 @@ func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
 	}
 	if version >= 7 {
 		packOptionalFocus(&self.CoverFocus, buf)
-		vpack.Int(&self.FeaturedClipId, buf)
-		vpack.Bool(&self.ClipsOrdered, buf)
+		if version < 9 {
+			var featuredClipId int
+			vpack.Int(&featuredClipId, buf)
+		}
+		if version < 8 {
+			var ordered bool
+			vpack.Bool(&ordered, buf)
+		}
 		vpack.Slice(&self.Portraits, PackRecapPortraitPick, buf)
+	}
+	if version >= 8 {
+		vpack.Slice(&self.HighlightSets, packRecapHighlightSetPick, buf)
 	}
 }
 
@@ -489,18 +519,18 @@ type RecapInput struct {
 	// PreviewMediaId is one of the picked photos or ready videos, or 0 for no
 	// preview picture.
 	PreviewMediaId int `json:"previewMediaId"`
-	// PreviewClipId is instead one of the picked clips, whose poster becomes
-	// the preview picture; 0 when the preview is media or none.
+	// PreviewClipId is instead a clip in the included highlights, whose
+	// poster becomes the preview picture; 0 when the preview is media or none.
 	PreviewClipId   int    `json:"previewClipId,omitempty"`
 	GroupBy         string `json:"groupBy,omitempty"`
 	SortByPlacement bool   `json:"sortByPlacement,omitempty"`
 	// CoverFocus frames the preview picture on the page; omit to let the page choose.
 	CoverFocus *Focus `json:"coverFocus,omitempty"`
-	// FeaturedClipId is one of the picked clips to front the highlights, or 0.
-	FeaturedClipId int `json:"featuredClipId,omitempty"`
-	// ClipOrder lists picked clip ids in the order to play them; empty keeps
-	// show order. Picked clips it leaves out follow in show order.
-	ClipOrder []int `json:"clipOrder,omitempty"`
+	// IncludesShowHighlights copies the show's highlights into the link.
+	IncludesShowHighlights bool `json:"includesShowHighlights,omitempty"`
+	// HighlightPersonIds are the people whose highlights the link copies;
+	// ignored when names are hidden.
+	HighlightPersonIds []int `json:"highlightPersonIds,omitempty"`
 	// ShowsPortraits shows cast profile photos; it needs ShowsNames.
 	ShowsPortraits bool `json:"showsPortraits,omitempty"`
 
@@ -545,8 +575,6 @@ type RecapPerformanceInput struct {
 	AppearanceId int   `json:"appearanceId"`
 	Revision     int   `json:"revision"`
 	MediaIds     []int `json:"mediaIds"`
-	// ClipIds are clips of videos attached to this performance; older apps send none.
-	ClipIds []int `json:"clipIds,omitempty"`
 }
 
 type CreateRecapLinkRequest struct {

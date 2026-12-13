@@ -135,11 +135,12 @@ func seedArchiveFamily(t *testing.T, tx *vbolt.Tx, fx *archiveFixture) {
 		Segments: []TranscriptSegment{{StartMs: 0, EndMs: 1500, Text: "Look at the waves", Confidence: 0.9}},
 		EditedBy: fx.owner.Id, EditedAt: archiveSeedTime, CreatedAt: archiveSeedTime,
 	})
-	writeVideoClipTx(tx, VideoClip{
+	bigWave := VideoClip{
 		Id: vbolt.NextIntId(tx, VideoClipBkt), FamilyId: familyId, SourceImageId: video.Id,
 		StartMs: 200, EndMs: 1200, PosterMs: 700, Title: "The big wave", CreatedBy: fx.owner.Id, PersonIds: []int{ben.Id, ada.Id},
 		CreatedAt: archiveSeedTime, UpdatedAt: archiveSeedTime.Add(time.Hour), Revision: 1,
-	})
+	}
+	writeVideoClipTx(tx, bigWave)
 
 	rt := exactRecordTime(time.Date(2024, 7, 1, 0, 0, 0, 0, time.UTC), SourceFamily)
 	firstSwim, err := AddMilestoneTx(tx, AddMilestoneRequest{
@@ -157,8 +158,14 @@ func seedArchiveFamily(t *testing.T, tx *vbolt.Tx, fx *archiveFixture) {
 	relay := s.entry(season, "25m freestyle", "solo", "Freestyle", "Under 6", "Beginner", ada)
 	heat := s.appearance(meet, relay, time.Date(2024, 7, 13, 10, 0, 0, 0, time.UTC), "Swam the whole way")
 	s.result(heat, Result{Kind: "placement", Label: "2nd", Rank: seedInt(2), OutOf: seedInt(6), PersonId: &ada.Id})
-	s.appearancePhotos(heat, sandcastle)
+	s.appearancePhotos(heat, sandcastle, video)
 	must(setEventPhotosTx(tx, meet, []int{portrait.Id}))
+	for _, personId := range []int{0, ada.Id} {
+		writeHighlightSetTx(tx, HighlightSet{
+			Id: vbolt.NextIntId(tx, HighlightSetBkt), FamilyId: familyId, EventId: meet.Id, PersonId: personId,
+			ClipIds: []int{bigWave.Id}, Revision: 1, UpdatedAt: archiveSeedTime,
+		})
+	}
 
 	s.interviews(ada)
 	list := familyQuestionList(tx, familyId)

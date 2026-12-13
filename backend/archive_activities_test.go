@@ -91,8 +91,8 @@ func TestPhotosRestoredOntoAnExistingPerformanceAdvanceItsRevision(t *testing.T)
 
 	fx.importArchive(t, restorer, everything, importEverything)
 	after, photos := storedHeat()
-	if after.Id != before.Id || len(photos) != 1 {
-		t.Fatalf("everything import: heat %d with %d photos; want heat %d with its photo", after.Id, len(photos), before.Id)
+	if after.Id != before.Id || len(photos) != 2 {
+		t.Fatalf("everything import: heat %d with %d photos; want heat %d with its photo and video", after.Id, len(photos), before.Id)
 	}
 	if after.Revision != before.Revision+1 {
 		t.Errorf("revision = %d after the photos landed; want %d", after.Revision, before.Revision+1)

@@ -25,12 +25,12 @@ func recapPreviewURL(token string) string {
 // recapPreview accepts a picked photo, a picked video once it has its poster,
 // or a picked clip of a ready video. One the sender sent that was skipped as
 // no longer there becomes no image.
-func recapPreview(tx *vbolt.Tx, in RecapInput, picks []RecapMediaPick, clips []RecapClipPick) (imageId int, clipId int, err error) {
+func recapPreview(tx *vbolt.Tx, event Event, in RecapInput, picks []RecapMediaPick, clips []RecapClipPick) (imageId int, clipId int, err error) {
 	if in.PreviewMediaId != 0 && in.PreviewClipId != 0 {
 		return 0, 0, ErrRecapPreviewNotHere
 	}
 	if in.PreviewClipId != 0 {
-		clipId, err = recapPreviewClip(tx, in, clips)
+		clipId, err = recapPreviewClip(tx, event, in, clips)
 		return 0, clipId, err
 	}
 	imageId, err = recapPreviewMedia(tx, in, picks)
@@ -56,16 +56,19 @@ func recapPreviewMedia(tx *vbolt.Tx, in RecapInput, picks []RecapMediaPick) (int
 	return imageId, nil
 }
 
-func recapPreviewClip(tx *vbolt.Tx, in RecapInput, clips []RecapClipPick) (int, error) {
+// A family clip outside the included highlights is no image: older apps
+// still send one picked clip by clip, and a set can lose a clip while the
+// share dialog is open.
+func recapPreviewClip(tx *vbolt.Tx, event Event, in RecapInput, clips []RecapClipPick) (int, error) {
 	clipId := in.PreviewClipId
-	if !slices.ContainsFunc(clips, func(pick RecapClipPick) bool { return pick.ClipId == clipId }) {
-		if recapInputSent(in, func(performance RecapPerformanceInput) []int { return performance.ClipIds }, clipId) {
-			return 0, nil
-		}
-		return 0, ErrRecapPreviewNotHere
-	}
 	var clip VideoClip
 	vbolt.Read(tx, VideoClipBkt, clipId, &clip)
+	if clip.Id == 0 || clip.FamilyId != event.FamilyId {
+		return 0, ErrRecapPreviewNotHere
+	}
+	if !slices.ContainsFunc(clips, func(pick RecapClipPick) bool { return pick.ClipId == clipId }) {
+		return 0, nil
+	}
 	if video := GetImageById(tx, clip.SourceImageId); video.Status != PhotoReady {
 		return 0, ErrRecapPreviewNotHere
 	}

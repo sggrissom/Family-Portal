@@ -3,9 +3,10 @@ import type * as server from "../server";
 import {
   cropWindow,
   defaultFocus,
-  featuredHighlight,
+  firstPlayable,
   focusPosition,
   highlightPeople,
+  selectedHighlights,
   readWatched,
   runningTime,
   saveWatched,
@@ -14,7 +15,6 @@ import {
   tileShape,
   totalMs,
   watchedKey,
-  withPerson,
 } from "./recapHighlights";
 
 const clip = (
@@ -30,7 +30,6 @@ const clip = (
   width: 0,
   height: 0,
   focus: null,
-  featured: false,
   ...fields,
 });
 
@@ -48,44 +47,53 @@ describe("focusPosition", () => {
   });
 });
 
-describe("featuredHighlight", () => {
-  it("fronts the sender's featured clip when it can play", () => {
-    expect(featuredHighlight([clip(0), clip(1, { featured: true })])?.index).toBe(1);
-  });
-
-  it("falls back to the first clip ready to play, then to the first clip", () => {
+describe("firstPlayable", () => {
+  it("fronts the first clip ready to play, then the first clip", () => {
     expect(
-      featuredHighlight([
-        clip(0, { status: "processing" }),
-        clip(1, { featured: true, status: "failed" }),
-        clip(2),
-      ])?.index
+      firstPlayable([clip(0, { status: "processing" }), clip(1, { status: "failed" }), clip(2)])
+        ?.index
     ).toBe(2);
-    expect(featuredHighlight([clip(4, { status: "processing" })])?.index).toBe(4);
-    expect(featuredHighlight([])).toBeUndefined();
-  });
-
-  it("falls back when the person filter leaves the featured clip out", () => {
-    const shown = withPerson(
-      [clip(0, { featured: true, names: ["Ava"] }), clip(1, { names: ["Theo"] })],
-      "Theo"
-    );
-    expect(featuredHighlight(shown)?.index).toBe(1);
+    expect(firstPlayable([clip(4, { status: "processing" })])?.index).toBe(4);
+    expect(firstPlayable([])).toBeUndefined();
   });
 });
 
-describe("people", () => {
-  it("lists each named person once, in the order they first appear", () => {
-    expect(
-      highlightPeople([clip(0, { names: ["Mila"] }), clip(1, { names: ["Ava", "Mila"] }), clip(2)])
-    ).toEqual(["Mila", "Ava"]);
+describe("selected highlights", () => {
+  const show = [clip(0, { names: ["Mila", "Ava"] }), clip(1)];
+  const recap = {
+    highlights: show,
+    peopleHighlights: [
+      {
+        name: "Ava",
+        highlights: [clip(2, { names: ["Ava"] }), clip(0, { names: ["Mila", "Ava"] })],
+      },
+      { name: "Mila", highlights: [] },
+      { name: "Theo", highlights: [clip(3, { names: [] })] },
+    ],
+  };
+
+  it("lists the people whose highlights the link carries, not who is named on clips", () => {
+    expect(highlightPeople(recap)).toEqual(["Ava", "Theo"]);
+    expect(highlightPeople({ highlights: show, peopleHighlights: [] })).toEqual([]);
   });
 
-  it("keeps a clip under each person in it, and everything with no one chosen", () => {
-    const clips = [clip(0, { names: ["Mila"] }), clip(1, { names: ["Ava", "Mila"] }), clip(2)];
-    expect(withPerson(clips, "Ava").map(c => c.index)).toEqual([1]);
-    expect(withPerson(clips, "Mila").map(c => c.index)).toEqual([0, 1]);
-    expect(withPerson(clips, "")).toBe(clips);
+  it("plays the show's highlights unless a person is chosen, then that person's", () => {
+    expect(selectedHighlights(recap, "")).toEqual({ person: "", highlights: show });
+    expect(selectedHighlights(recap, "Ava").highlights.map(c => c.index)).toEqual([2, 0]);
+    expect(selectedHighlights(recap, "Theo").highlights.map(c => c.index)).toEqual([3]);
+    expect(selectedHighlights(recap, "Mila")).toEqual({ person: "", highlights: show });
+  });
+
+  it("starts with the first person's highlights when the link has none of the show's", () => {
+    const peopleOnly = { ...recap, highlights: [] };
+    expect(selectedHighlights(peopleOnly, "")).toEqual({
+      person: "Ava",
+      highlights: recap.peopleHighlights[0].highlights,
+    });
+    expect(selectedHighlights({ highlights: [], peopleHighlights: [] }, "")).toEqual({
+      person: "",
+      highlights: [],
+    });
   });
 });
 

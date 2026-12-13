@@ -107,5 +107,5 @@ An account-free, read-only URL to a recap as the sender approved it. Later edits
 _Avoid_: Share link, public link
 
 **Highlights**:
-The clips a recap includes, played one after another in the order they happened (unless the sender arranged them), as a whole or one person's parts at a time. The sender can pick one clip whose poster fronts them. One clip is never called a highlight.
-_Avoid_: Reel, montage, highlight package
+The clips the family chose as the best of one person at one event, or of the event itself, played one after another in order. They are kept with the family's records and are separate from who is named on a clip: a clip can name all three dancers and be in only one dancer's highlights, or in the event's highlights alone. One clip is never called a highlight.
+_Avoid_: Reel, montage, highlight package, best of
