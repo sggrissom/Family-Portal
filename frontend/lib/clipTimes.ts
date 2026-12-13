@@ -44,6 +44,16 @@ export const defaultPosterMs = (clip: ClipBounds) =>
 export const keepPosterInside = (clip: ClipBounds, posterMs: number) =>
   posterMs >= clip.startMs && posterMs < clip.endMs ? posterMs : defaultPosterMs(clip);
 
+export const POSTER_FRAMES = 8;
+
+/** Evenly spaced frames across the clip to choose a poster from. */
+export function posterFrames(clip: ClipBounds, count = POSTER_FRAMES): number[] {
+  const length = clipLengthMs(clip);
+  return Array.from({ length: count }, (_, i) =>
+    Math.min(clip.endMs - 1, Math.round(clip.startMs + ((i + 0.5) * length) / count))
+  );
+}
+
 export const choosePoster = (clip: ClipBounds, videoMs: number) =>
   clamp(Math.round(videoMs), clip.startMs, clip.endMs - 1);
 
