@@ -112,12 +112,13 @@ func (j *mediaJanitor) run(quit <-chan struct{}, done chan struct{}) {
 }
 
 type mediaSweepResult struct {
-	Expired        int
-	ImportsExpired int
-	SessionsFreed  int
-	LateRemoved    int
-	Deleted        int
-	DeleteFailed   int
+	Expired         int
+	ImportsExpired  int
+	RendersReleased int
+	SessionsFreed   int
+	LateRemoved     int
+	Deleted         int
+	DeleteFailed    int
 }
 
 func sweepMedia(db *vbolt.DB, store MediaStore, now time.Time) (result mediaSweepResult) {
@@ -126,6 +127,11 @@ func sweepMedia(db *vbolt.DB, store MediaStore, now time.Time) (result mediaSwee
 	}
 	ctx := context.Background()
 	result.ImportsExpired = expireArchiveUploads(db, now)
+	vbolt.WithWriteTx(db, func(tx *vbolt.Tx) {
+		if result.RendersReleased = releaseUnusedClipRendersTx(tx); result.RendersReleased > 0 {
+			vbolt.TxCommit(tx)
+		}
+	})
 
 	var uploads []VideoUpload
 	var deletions []MediaDeletion
@@ -209,7 +215,7 @@ func sweepMedia(db *vbolt.DB, store MediaStore, now time.Time) (result mediaSwee
 
 	if result != (mediaSweepResult{}) {
 		LogInfo(LogCategoryWorker, "Media sweep finished", map[string]interface{}{
-			"expired": result.Expired, "importsExpired": result.ImportsExpired, "sessionsFreed": result.SessionsFreed,
+			"expired": result.Expired, "importsExpired": result.ImportsExpired, "rendersReleased": result.RendersReleased, "sessionsFreed": result.SessionsFreed,
 			"lateRemoved": result.LateRemoved, "deleted": result.Deleted, "deleteFailed": result.DeleteFailed,
 		})
 	}
