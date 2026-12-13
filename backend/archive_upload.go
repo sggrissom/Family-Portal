@@ -220,7 +220,7 @@ func BeginArchiveImport(ctx *vbeam.Context, req BeginArchiveImportRequest) (resp
 		err = errors.New("You cannot import into that family.")
 		return
 	}
-	if quotaErr := CheckFamilyStorageQuota(ctx.Tx, familyId, int64(req.Size), cfg.FamilyStorageQuotaBytes); quotaErr != nil {
+	if quotaErr := CheckFamilyStorageQuota(ctx.Tx, familyId, int64(req.Size), FamilyStorageQuota(ctx.Tx, familyId)); quotaErr != nil {
 		err = errors.New(quotaErr.Message)
 		return
 	}

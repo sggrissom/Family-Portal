@@ -264,7 +264,7 @@ func BeginVideoUpload(ctx *vbeam.Context, req BeginVideoUploadRequest) (resp Beg
 	}
 
 	reservation := int64(videoReservationBytes(req.Size))
-	if quotaErr := CheckFamilyStorageQuota(ctx.Tx, familyId, reservation, cfg.FamilyStorageQuotaBytes); quotaErr != nil {
+	if quotaErr := CheckFamilyStorageQuota(ctx.Tx, familyId, reservation, FamilyStorageQuota(ctx.Tx, familyId)); quotaErr != nil {
 		err = errors.New(quotaErr.Message)
 		return
 	}

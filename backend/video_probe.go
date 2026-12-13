@@ -299,7 +299,7 @@ func (t mediaTools) preparePlayback(ctx context.Context, src, dst string, p vide
 		"-c:v", "libx264", "-preset", "fast", "-crf", "22", "-pix_fmt", "yuv420p", "-threads", "2",
 		"-c:a", "aac", "-b:a", "160k", "-metadata:s:v:0", "rotate=0",
 		"-movflags", "+faststart", "-f", "mp4", dst}
-	_, err := t.run(ctx, time.Hour, t.ffmpeg, args...)
+	_, err := t.run(ctx, max(time.Hour, 3*p.Duration), t.ffmpeg, args...)
 	return err
 }
 

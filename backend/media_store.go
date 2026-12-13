@@ -46,7 +46,7 @@ var ErrMediaNotFound = errors.New("media object not found")
 var errMediaKeyInvalid = errors.New("media key is invalid")
 
 const (
-	mediaUploadTTL   = 2 * time.Hour
+	mediaUploadTTL   = 6 * time.Hour
 	mediaPlaybackTTL = 6 * time.Hour
 )
 

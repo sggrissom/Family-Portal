@@ -292,7 +292,7 @@ func TestVideoWorkerRejectsUnusableFiles(t *testing.T) {
 	}{
 		{"not a video", "notes.mov", "video/quicktime", []byte("this is plainly not a video file"), "couldn't be read"},
 		{"too long", "long.mp4", "video/mp4", makeClip(t, tools, "long.mp4",
-			"-f", "lavfi", "-i", "testsrc=size=32x32:rate=1", "-t", "605", "-c:v", "libx264", "-preset", "ultrafast"), "at most 10 minutes"},
+			"-f", "lavfi", "-i", "testsrc=size=32x32:rate=1", "-t", "1805", "-c:v", "libx264", "-preset", "ultrafast"), "at most 30 minutes"},
 		{"old codec", "old.mp4", "video/mp4", makeClip(t, tools, "old.mp4",
 			"-f", "lavfi", "-i", "testsrc=size=64x48:rate=10", "-t", "1", "-c:v", "mpeg4"), "MPEG4"},
 	}

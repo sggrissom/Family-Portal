@@ -190,6 +190,40 @@ func TestConcurrentVideoUploadsCannotShareQuota(t *testing.T) {
 	})
 }
 
+func TestFamilyStorageQuotaOverride(t *testing.T) {
+	fx := setupVideoFixture(t)
+	setQuota := func(gb int) {
+		vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+			family := GetFamily(tx, fx.familyId)
+			family.StorageQuotaGB = gb
+			vbolt.Write(tx, FamiliesBkt, family.Id, &family)
+			vbolt.TxCommit(tx)
+		})
+	}
+
+	reservation := int64(videoReservationBytes(maxVideoBytes))
+	setQuota(int(reservation>>30) + 1)
+	if _, err := fx.begin(t, maxVideoBytes); err != nil {
+		t.Fatalf("first upload should fit the custom quota: %v", err)
+	}
+	if _, err := fx.begin(t, maxVideoBytes); err == nil {
+		t.Fatal("accepted an upload beyond the custom quota")
+	}
+
+	setQuota(UnlimitedStorage)
+	beyondDefault := int(int64(cfg.FamilyStorageQuotaBytes)/reservation) + 1
+	for i := range beyondDefault {
+		if _, err := fx.begin(t, maxVideoBytes); err != nil {
+			t.Fatalf("upload %d refused with an unlimited quota: %v", i+1, err)
+		}
+	}
+
+	setQuota(0)
+	if _, err := fx.begin(t, maxVideoBytes); err == nil {
+		t.Fatal("the default quota did not apply after clearing the override")
+	}
+}
+
 func TestVideoUploadOwnershipAndCancel(t *testing.T) {
 	fx := setupVideoFixture(t)
 	begun, err := fx.begin(t, 8)

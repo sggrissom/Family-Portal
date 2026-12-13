@@ -113,6 +113,9 @@ type Family struct {
 	Creation     time.Time `json:"creation"`
 	CreatedBy    int       `json:"createdBy"`
 	VideoEnabled bool      `json:"videoEnabled"`
+	// StorageQuotaGB overrides cfg.FamilyStorageQuotaBytes: 0 keeps the
+	// default, UnlimitedStorage lifts the quota.
+	StorageQuotaGB int `json:"storageQuotaGB"`
 }
 
 func PackUser(self *User, buf *vpack.Buffer) {
@@ -132,7 +135,7 @@ func PackUser(self *User, buf *vpack.Buffer) {
 }
 
 func PackFamily(self *Family, buf *vpack.Buffer) {
-	version := vpack.Version(2, buf)
+	version := vpack.Version(3, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.String(&self.Name, buf)
 	vpack.String(&self.InviteCode, buf)
@@ -140,6 +143,9 @@ func PackFamily(self *Family, buf *vpack.Buffer) {
 	vpack.Int(&self.CreatedBy, buf)
 	if version >= 2 {
 		vpack.Bool(&self.VideoEnabled, buf)
+	}
+	if version >= 3 {
+		vpack.Int(&self.StorageQuotaGB, buf)
 	}
 }
 

@@ -1,7 +1,6 @@
 package backend
 
 import (
-	"family/cfg"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -213,6 +212,7 @@ func importPhotos(
 	// Going over stops the photo loop rather than failing the import: the people
 	// and measurements already written in this transaction are worth keeping.
 	used := FamilyStorageUsage(tx, familyId)
+	quota := FamilyStorageQuota(tx, familyId)
 	quotaReached := false
 	quotaSkipped, noRoom := 0, 0
 
@@ -246,7 +246,7 @@ func importPhotos(
 
 		// Tracked locally; re-reading usage per photo would be quadratic.
 		size := file.size
-		if cfg.FamilyStorageQuotaBytes > 0 && used+size > cfg.FamilyStorageQuotaBytes {
+		if quota > 0 && used+size > quota {
 			quotaReached = true
 			counts.Skipped++
 			quotaSkipped++

@@ -455,11 +455,14 @@ the same pass as anything that depends on them.
 
 Two limits keep uploads from filling the disk the database sits on. Both are
 compile-time constants in `cfg/`, alongside the storage paths, and both are
-enforced in `backend/storage_quota.go`.
+enforced in `backend/storage_quota.go`. An admin can override the quota for one
+family from **Admin → Users** ("Set storage"): a number of GB, or unlimited.
+Blank goes back to the default. The override lives on `Family.StorageQuotaGB`
+(0 is the default, -1 is unlimited).
 
 | constant | default | what it stops |
 | --- | --- | --- |
-| `FamilyStorageQuotaBytes` | 25 GiB | one account costing an unbounded amount. Signup is open and accounts are free, so without it the only limit is the upload rate rule. |
+| `FamilyStorageQuotaBytes` | 200 GiB | one account costing an unbounded amount. Signup is open and accounts are free, so without it the only limit is the upload rate rule. The users page shows each family's usage against its quota. |
 | `MinFreeDiskBytes` | 1 GiB | the machine running out. Per-family quotas multiply by the number of families, so they cannot promise this on their own. |
 
 Video counts more than its original: an upload reserves twice its size plus a
@@ -505,8 +508,11 @@ Needs `ffmpeg` and `ffprobe` on the box (`sudo apt install ffmpeg`). Without
 them the app starts, logs `Video processing disabled: ffmpeg not found`, and
 refuses video uploads with a clear message; admin health reports it if a family
 has video turned on. Uploads stream to `shared/media/` through the app; Caddy
-imposes no body size or timeout limit (see above), and the app allows a 1 GiB
-body with a two-hour read deadline on `/api/media/upload/*`.
+imposes no body size or timeout limit (see above), and the app allows a body up
+to the larger of a video (4 GiB) and an archive (40 GiB) with a 12-hour read
+deadline on `/api/media/upload/*`. A video may be at most 4 GiB and 30 minutes
+(`maxVideoBytes`, `maxVideoDuration` in `backend/media.go`), and its upload URL
+lasts six hours.
 
 Backups do **not** include `shared/media/` until `backup.conf` says so. Add
 `include=media/videos/*/original.*` **after the first video has finished

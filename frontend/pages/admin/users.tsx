@@ -11,6 +11,7 @@ import { ensureAuthInFetch } from "../../lib/authHelpers";
 import { adminView } from "../../components/AdminGuard";
 import { formatDateTime, formatRelativeTime } from "../../lib/dateUtils";
 import { logWarn } from "../../lib/logger";
+import { formatBytes } from "../../lib/formatBytes";
 import "./admin-styles";
 
 export async function fetch(route: string, prefix: string) {
@@ -141,6 +142,47 @@ async function toggleFamilyVideo(state: UsersPageState, u: server.AdminUserInfo)
   core.replaceRoute(core.getRoute());
 }
 
+async function setFamilyStorage(state: UsersPageState, u: server.AdminUserInfo) {
+  const current =
+    u.familyStorageQuotaGB === -1
+      ? "unlimited"
+      : u.familyStorageQuotaGB > 0
+        ? String(u.familyStorageQuotaGB)
+        : "";
+  const answer = prompt(
+    `Storage quota for ${u.familyName}, in GB.\n\n` +
+      "Leave blank for the site default, or type unlimited.",
+    current
+  );
+  if (answer === null) return;
+
+  const text = answer.trim().toLowerCase();
+  const quotaGB = text === "" ? 0 : text === "unlimited" ? -1 : Number(text);
+  if (!Number.isInteger(quotaGB) || quotaGB < -1) {
+    state.results[u.id] = `"${answer}" is not a whole number of GB`;
+    vlens.scheduleRedraw();
+    return;
+  }
+
+  state.busy[u.id] = "storage";
+  vlens.scheduleRedraw();
+  const [, error] = await server.SetFamilyStorageQuota({ familyId: u.familyId, quotaGB });
+  state.busy[u.id] = "";
+  if (error) {
+    state.results[u.id] = error;
+    vlens.scheduleRedraw();
+    return;
+  }
+  core.replaceRoute(core.getRoute());
+}
+
+function storageSummary(u: server.AdminUserInfo): string {
+  const used = formatBytes(u.familyStorageUsedBytes);
+  if (u.familyStorageQuotaBytes === 0) return `${used} used · unlimited`;
+  const suffix = u.familyStorageQuotaGB === 0 ? " (default)" : "";
+  return `${used} of ${formatBytes(u.familyStorageQuotaBytes)}${suffix}`;
+}
+
 const UserManagementPage = ({ user, data }: UserManagementPageProps) => {
   const users = data.users || [];
   const state = useUsersPageState();
@@ -196,7 +238,10 @@ const UserManagementPage = ({ user, data }: UserManagementPageProps) => {
                     <td className="user-email">{u.email}</td>
                     <td className="user-family">
                       {u.familyName ? (
-                        <span className="admin-family-badge">{u.familyName}</span>
+                        <>
+                          <span className="admin-family-badge">{u.familyName}</span>
+                          <div className="session-result">{storageSummary(u)}</div>
+                        </>
                       ) : (
                         <span className="no-family">No family</span>
                       )}
@@ -239,6 +284,15 @@ const UserManagementPage = ({ user, data }: UserManagementPageProps) => {
                             {u.familyVideoEnabled
                               ? "Turn off family video"
                               : "Turn on family video"}
+                          </button>
+                        )}
+                        {u.familyId > 0 && (
+                          <button
+                            className="admin-btn admin-btn-secondary admin-btn-small"
+                            onClick={() => setFamilyStorage(state, u)}
+                            disabled={!!state.busy[u.id]}
+                          >
+                            {state.busy[u.id] === "storage" ? "Saving…" : "Set storage"}
                           </button>
                         )}
                       </div>
