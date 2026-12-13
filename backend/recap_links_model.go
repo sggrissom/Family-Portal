@@ -39,10 +39,7 @@ type RecapLink struct {
 	// CoverFocus frames the preview picture when it is the page's cover; nil
 	// leaves the framing to the page.
 	CoverFocus *Focus
-	// FeaturedClipId is the clip whose poster fronts the highlights, or 0 for
-	// the first one.
-	FeaturedClipId int
-	Portraits      []RecapPortraitPick
+	Portraits  []RecapPortraitPick
 	// HighlightSets are the highlights the link copied, the show's first,
 	// each listing positions in Clips in the set's order.
 	HighlightSets []RecapHighlightSetPick
@@ -207,7 +204,6 @@ type RecapHighlight struct {
 	Width      int      `json:"width,omitempty"`
 	Height     int      `json:"height,omitempty"`
 	Focus      *Focus   `json:"focus,omitempty"`
-	Featured   bool     `json:"featured,omitempty"`
 }
 
 type RecapPersonHighlights struct {
@@ -385,7 +381,7 @@ func PackRecapPortraitPick(self *RecapPortraitPick, buf *vpack.Buffer) {
 }
 
 func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
-	version := vpack.Version(8, buf)
+	version := vpack.Version(9, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Int(&self.EventId, buf)
@@ -413,7 +409,10 @@ func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
 	}
 	if version >= 7 {
 		packOptionalFocus(&self.CoverFocus, buf)
-		vpack.Int(&self.FeaturedClipId, buf)
+		if version < 9 {
+			var featuredClipId int
+			vpack.Int(&featuredClipId, buf)
+		}
 		if version < 8 {
 			var ordered bool
 			vpack.Bool(&ordered, buf)
@@ -527,8 +526,6 @@ type RecapInput struct {
 	SortByPlacement bool   `json:"sortByPlacement,omitempty"`
 	// CoverFocus frames the preview picture on the page; omit to let the page choose.
 	CoverFocus *Focus `json:"coverFocus,omitempty"`
-	// FeaturedClipId is a clip in the included highlights to front them, or 0.
-	FeaturedClipId int `json:"featuredClipId,omitempty"`
 	// IncludesShowHighlights copies the show's highlights into the link.
 	IncludesShowHighlights bool `json:"includesShowHighlights,omitempty"`
 	// HighlightPersonIds are the people whose highlights the link copies;

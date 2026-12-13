@@ -8,6 +8,7 @@ import (
 
 	"go.hasen.dev/vbeam"
 	"go.hasen.dev/vbolt"
+	"go.hasen.dev/vpack"
 )
 
 func highlightTitles(highlights []RecapHighlight) (titles []string) {
@@ -27,7 +28,7 @@ func (fx resultsFixture) threeClips(t *testing.T, appearance Appearance) []Video
 	return clips
 }
 
-func TestHighlightsCarryLengthShapeFramingAndTheFeaturedClip(t *testing.T) {
+func TestHighlightsCarryLengthShapeAndFraming(t *testing.T) {
 	fx, appearance := setupRecapFixture(t)
 	video, clips := fx.clippedVideo(t, "show.mov", appearance.Id,
 		CreateVideoClipRequest{StartMs: 1000, EndMs: 2500, PosterMs: 1500, Title: "Overture", PosterFocus: &Focus{X: 0.4, Y: 1.7}},
@@ -39,30 +40,14 @@ func TestHighlightsCarryLengthShapeFramingAndTheFeaturedClip(t *testing.T) {
 		vbolt.TxCommit(tx)
 	})
 	input := fx.recapWithClips(t, appearance, clips[0].Id, clips[1].Id)
-	input.FeaturedClipId = clips[1].Id
 
 	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}).URL)
 
 	body, _ := json.Marshal(fx.highlights(t, token))
 	want := `[{"index":0,"url":"/recap/` + token + `/media/highlights/0","title":"Overture","status":"processing","names":[],"durationMs":1500,"width":1080,"height":1920,"focus":{"x":0.4,"y":1}},` +
-		`{"index":1,"url":"/recap/` + token + `/media/highlights/1","title":"Duet","status":"processing","names":[],"durationMs":1000,"width":1080,"height":1920,"featured":true}]`
+		`{"index":1,"url":"/recap/` + token + `/media/highlights/1","title":"Duet","status":"processing","names":[],"durationMs":1000,"width":1080,"height":1920}]`
 	if string(body) != want {
 		t.Errorf("highlights = %s\nwant         %s", body, want)
-	}
-}
-
-func TestAFeaturedClipNotInTheLinkIsIgnored(t *testing.T) {
-	fx, appearance := setupRecapFixture(t)
-	clips := fx.threeClips(t, appearance)
-	input := fx.recapWithClips(t, appearance, clips[0].Id)
-	input.FeaturedClipId = clips[2].Id
-
-	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}).URL)
-
-	for _, h := range fx.highlights(t, token) {
-		if h.Featured {
-			t.Errorf("highlight %q is featured, want none: the featured clip wasn't picked", h.Title)
-		}
 	}
 }
 
@@ -215,7 +200,6 @@ func TestPreviewShowsThePageWithoutMakingALink(t *testing.T) {
 	input := fx.recapWithClips(t, appearance, clips[0].Id, clips[2].Id)
 	input.Routines[0].Performances[0].MediaIds = []int{photo.Id}
 	input.ShowsPortraits = true
-	input.FeaturedClipId = clips[2].Id
 
 	var resp PreviewRecapLinkResponse
 	fx.as(t, func(ctx *vbeam.Context) {
@@ -227,9 +211,6 @@ func TestPreviewShowsThePageWithoutMakingALink(t *testing.T) {
 
 	if got := strings.Join(highlightTitles(resp.Recap.Highlights), ","); got != "Overture,Finale" {
 		t.Errorf("preview highlights = %s, want Overture,Finale", got)
-	}
-	if !resp.Recap.Highlights[1].Featured {
-		t.Error("the featured clip isn't marked in the preview")
 	}
 	for _, h := range resp.Recap.Highlights {
 		if !strings.HasPrefix(h.URL, "/api/photo/") {
@@ -259,5 +240,52 @@ func TestPreviewNeedsTheSameAccessAsCreating(t *testing.T) {
 	}
 	if rule, ok := ruleForPath("/rpc/PreviewRecapLink"); ok && strings.HasPrefix(rule.Name, "recap") {
 		t.Errorf("preview uses the public recap rule %q, want the signed-in default", rule.Name)
+	}
+}
+
+func packRecapLinkV8(self *RecapLink, buf *vpack.Buffer) {
+	vpack.Version(8, buf)
+	vpack.Int(&self.Id, buf)
+	vpack.Int(&self.FamilyId, buf)
+	vpack.Int(&self.EventId, buf)
+	vpack.Int(&self.CreatedBy, buf)
+	vpack.String(&self.TokenHash, buf)
+	vpack.Time(&self.CreatedAt, buf)
+	vpack.Time(&self.ExpiresAt, buf)
+	PackPublishedRecap(&self.Recap, buf)
+	vpack.Slice(&self.Media, PackRecapMediaPick, buf)
+	vpack.Int(&self.PreviewImageId, buf)
+	vpack.String(&self.SnapshotLabel, buf)
+	vpack.Slice(&self.Clips, PackRecapClipPick, buf)
+	vpack.Int(&self.PreviewClipId, buf)
+	packOptionalFocus(&self.CoverFocus, buf)
+	featuredClipId := self.Clips[1].ClipId
+	vpack.Int(&featuredClipId, buf)
+	vpack.Slice(&self.Portraits, PackRecapPortraitPick, buf)
+	vpack.Slice(&self.HighlightSets, packRecapHighlightSetPick, buf)
+}
+
+func TestLinksThatStoredAFeaturedClipReadAsTheyWere(t *testing.T) {
+	fx, appearance := setupRecapFixture(t)
+	clips := fx.threeClips(t, appearance)
+	input := fx.recapWithClips(t, appearance, clips[0].Id, clips[2].Id)
+	input.PreviewClipId = clips[2].Id
+	input.CoverFocus = &Focus{X: 0.2, Y: 0.8}
+	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input})
+	token := recapTokenFromURL(t, resp.URL)
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		link := GetRecapLinkById(tx, resp.Link.Id)
+		key := vpack.ToBytes(&link.Id, vpack.FInt)
+		vbolt.RawMustPut(vbolt.TxRawBucket(tx, RecapLinkBkt.Name), key, vpack.ToBytes(&link, packRecapLinkV8))
+		vbolt.TxCommit(tx)
+	})
+
+	if got := strings.Join(highlightTitles(fx.highlights(t, token)), ","); got != "Overture,Finale" {
+		t.Errorf("highlights = %s, want Overture,Finale", got)
+	}
+	var link RecapLink
+	vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) { link = GetRecapLinkById(tx, resp.Link.Id) })
+	if link.PreviewClipId != clips[2].Id || link.CoverFocus == nil || link.CoverFocus.X != 0.2 {
+		t.Errorf("cover = clip %d framed %+v, want clip %d framed at x 0.2", link.PreviewClipId, link.CoverFocus, clips[2].Id)
 	}
 }

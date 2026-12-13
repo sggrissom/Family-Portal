@@ -951,7 +951,6 @@ describe("recap highlights", () => {
     width: 1080,
     height: 1920,
     focus: null,
-    featured: false,
     ...fields,
   });
   const withHighlights = (
@@ -1007,12 +1006,12 @@ describe("recap highlights", () => {
     expect(texts(shown)).not.toContain("Highlights");
   });
 
-  it("offers one Watch button with the clip count and running time, fronted by the featured clip", () => {
+  it("offers one Watch button with the clip count and running time, fronted by the first clip ready to play", () => {
     const shown = page(
       withHighlights([
-        highlight(0),
-        highlight(1, { featured: true, durationMs: 5000 }),
-        highlight(2, { status: "processing" }),
+        highlight(0, { status: "processing" }),
+        highlight(1, { durationMs: 5000 }),
+        highlight(2),
       ])
     );
     const button = watch(shown);
@@ -1050,25 +1049,60 @@ describe("recap highlights", () => {
     expect(highlightPlayback.mock.calls).toEqual([[{ token, index: 0 }]]);
   });
 
-  it("narrows the tiles and the Watch button to the person chosen, and lets them go again", () => {
-    const shown = withHighlights([
-      highlight(0, { names: ["Ava"], featured: true }),
-      highlight(1, { names: ["Theo", "Ava"] }),
-      highlight(2, { names: ["Theo"] }),
-      highlight(3),
+  const chips = (node: any) =>
+    findAll(node, n => n.type === "button" && n.props?.className === "highlights-chip");
+  const cast = (highlights: server.RecapPersonHighlights[]) => ({ peopleHighlights: highlights });
+
+  it("plays the show's highlights by default and a person's on their chip, with the gallery following", async () => {
+    const song = highlight(0, { names: ["Ava", "Theo"], title: "Song" });
+    const shown = withHighlights(
+      [song, highlight(3, { title: "Bows" })],
+      cast([
+        { name: "Ava", highlights: [highlight(4, { names: ["Ava"], title: "Solo" }), song] },
+        { name: "Mila", highlights: [] },
+        { name: "Theo", highlights: [highlight(2, { names: ["Theo"], durationMs: 4000 })] },
+      ])
+    );
+    expect(chips(page(shown)).map(c => texts(c)[0])).toEqual(["The event", "Ava", "Theo"]);
+    expect(chips(page(shown))[0].props["aria-pressed"]).toBe(true);
+    expect(tiles(page(shown)).map(t => t.props["aria-label"])).toEqual([
+      "Play clip 1, Song, 0:02",
+      "Play clip 2, Bows, 0:02",
     ]);
-    const chips = (node: any) =>
-      findAll(node, n => n.type === "button" && n.props?.className === "highlights-chip");
-    expect(chips(page(shown)).map(c => texts(c)[0])).toEqual(["Everyone", "Ava", "Theo"]);
 
-    chips(page(shown))[2].props.onClick();
+    chips(page(shown))[1].props.onClick();
+    expect(tiles(page(shown)).map(t => t.props["aria-label"])).toEqual([
+      "Play clip 1, Solo, 0:02",
+      "Play clip 2, Song, 0:02",
+    ]);
+    expect(watch(page(shown)).props["aria-label"]).toBe("Watch Ava's highlights, 2 clips · 4 sec");
+    expect(findAll(watch(page(shown)), n => n.type === "img")[0].props.src).toBe(poster(4));
+    expect(chips(page(shown))[1].props["aria-pressed"]).toBe(true);
+
+    const video = attach(page(shown));
+    tap(watch(page(shown)));
+    await settle();
+    expect(video.src).toBe(render(4));
+    expect(texts(playerOf(page(shown)))).toContain("1 of 2");
+    byLabel(playerOf(page(shown)), "Close player")[0].props.onClick();
+
+    chips(page(shown))[1].props.onClick();
     expect(tiles(page(shown))).toHaveLength(2);
-    expect(watch(page(shown)).props["aria-label"]).toBe("Watch Theo's highlights, 2 clips · 4 sec");
-    expect(findAll(watch(page(shown)), n => n.type === "img")[0].props.src).toBe(poster(1));
-    expect(chips(page(shown))[2].props["aria-pressed"]).toBe(true);
+    expect(watch(page(shown)).props["aria-label"]).toBe("Watch the highlights, 2 clips · 4 sec");
+  });
 
-    chips(page(shown))[2].props.onClick();
-    expect(tiles(page(shown))).toHaveLength(4);
+  it("offers no chips for people only named on clips", () => {
+    const shown = page(withHighlights([highlight(0, { names: ["Ava"] }), highlight(1)]));
+    expect(chips(shown)).toEqual([]);
+    expect(tiles(shown)).toHaveLength(2);
+  });
+
+  it("starts on the first person's highlights when the link carries none of the show's", () => {
+    const shown = page(
+      withHighlights([], cast([{ name: "Theo", highlights: [highlight(2, { names: ["Theo"] })] }]))
+    );
+    expect(chips(shown).map(c => [texts(c)[0], c.props["aria-pressed"]])).toEqual([["Theo", true]]);
+    expect(watch(shown).props["aria-label"]).toBe("Watch Theo's highlights, 1 clip · 2 sec");
   });
 
   it("asks for nothing to play in a preview, and has no player", () => {
@@ -1177,11 +1211,18 @@ describe("recap highlights", () => {
     });
 
     it("opens at the tapped tile, within the person chosen", async () => {
-      const shown = withHighlights([
-        highlight(0, { names: ["Ava"] }),
-        highlight(1, { names: ["Theo"] }),
-        highlight(2, { names: ["Theo"], title: "Theo's tap break" }),
-      ]);
+      const shown = withHighlights(
+        [highlight(0, { names: ["Ava"] })],
+        cast([
+          {
+            name: "Theo",
+            highlights: [
+              highlight(1, { names: ["Theo"] }),
+              highlight(2, { names: ["Theo"], title: "Theo's tap break" }),
+            ],
+          },
+        ])
+      );
       const video = attach(page(shown));
       findAll(
         page(shown),
@@ -1220,12 +1261,18 @@ describe("recap highlights", () => {
   describe("cast", () => {
     const show = (people: server.RecapPerson[] = []) =>
       withHighlights(
-        [
-          highlight(0, { names: ["Ava Linwood"] }),
-          highlight(1, { names: ["Mila Linwood"] }),
-          highlight(2, { names: ["Mila Linwood"], status: "processing" }),
-        ],
+        [highlight(0, { names: ["Ava Linwood"] }), highlight(5, { names: ["Theo Linwood"] })],
         {
+          peopleHighlights: [
+            { name: "Ava Linwood", highlights: [highlight(0, { names: ["Ava Linwood"] })] },
+            {
+              name: "Mila Linwood",
+              highlights: [
+                highlight(1, { names: ["Mila Linwood"] }),
+                highlight(2, { names: ["Mila Linwood"], status: "processing" }),
+              ],
+            },
+          ],
           noncompetitive: true,
           people,
           routines: [
@@ -1247,7 +1294,7 @@ describe("recap highlights", () => {
         findAll(c, n => n.type === "li")
       );
 
-    it("makes a name with clips a way to see their clips, and leaves the rest as plain names", () => {
+    it("makes a name with highlights a way to see them, and leaves the rest as plain names", () => {
       const shown = page(show());
       expect(castItems(shown).map(li => texts(li))).toEqual([
         ["Ava Linwood", "Wren", "Watch 1 clip"],
@@ -1258,7 +1305,7 @@ describe("recap highlights", () => {
       expect(findAll(shown, n => /recap-portrait/.test(n.props?.className ?? ""))).toEqual([]);
     });
 
-    it("filters the gallery to a cast member's clips when their name is tapped", () => {
+    it("switches the gallery to a cast member's highlights when their name is tapped", () => {
       const shown = show();
       byLabel(page(shown), "Show Mila Linwood's clip")[0].props.onClick();
       expect(tiles(page(shown))).toHaveLength(2);

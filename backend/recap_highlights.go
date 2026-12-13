@@ -140,7 +140,6 @@ func addLiveRecapHighlights(tx *vbolt.Tx, link RecapLink, at recapAddress, recap
 				Width:      pick.Width,
 				Height:     pick.Height,
 				Focus:      pick.PosterFocus,
-				Featured:   link.FeaturedClipId != 0 && pick.ClipId == link.FeaturedClipId,
 			})
 		}
 		switch {
@@ -150,13 +149,6 @@ func addLiveRecapHighlights(tx *vbolt.Tx, link RecapLink, at recapAddress, recap
 			recap.PeopleHighlights = append(recap.PeopleHighlights, RecapPersonHighlights{Name: set.Name, Highlights: highlights})
 		}
 	}
-}
-
-func featuredRecapClip(clips []RecapClipPick, id int) int {
-	if slices.ContainsFunc(clips, func(pick RecapClipPick) bool { return pick.ClipId == id }) {
-		return id
-	}
-	return 0
 }
 
 func recapLinkClipAt(tx *vbolt.Tx, token string, index int) (RecapLink, RecapClipPick, VideoClip, ClipRender, bool) {

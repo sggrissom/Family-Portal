@@ -14,24 +14,30 @@ export function focusPosition(item: Framed): string {
 
 export const isReady = (highlight: server.RecapHighlight) => highlight.status === "ready";
 
-export function highlightPeople(highlights: server.RecapHighlight[]): string[] {
-  const people: string[] = [];
-  for (const highlight of highlights) {
-    for (const name of highlight.names ?? []) {
-      if (!people.includes(name)) people.push(name);
-    }
-  }
-  return people;
+export type HighlightSets = Pick<server.PublishedRecap, "highlights" | "peopleHighlights">;
+
+const peopleSets = (recap: HighlightSets) =>
+  (recap.peopleHighlights ?? []).filter(set => (set.highlights ?? []).length > 0);
+
+/** The people whose highlights the link carries. */
+export const highlightPeople = (recap: HighlightSets) => peopleSets(recap).map(set => set.name);
+
+/** The chosen person's highlights, else the show's, else the first person's when the link has none of the show's. */
+export function selectedHighlights(
+  recap: HighlightSets,
+  person: string
+): { person: string; highlights: server.RecapHighlight[] } {
+  const people = peopleSets(recap);
+  const chosen = people.find(set => set.name === person);
+  if (chosen) return { person, highlights: chosen.highlights };
+  const show = recap.highlights ?? [];
+  if (show.length > 0 || people.length === 0) return { person: "", highlights: show };
+  return { person: people[0].name, highlights: people[0].highlights };
 }
 
-export const withPerson = (highlights: server.RecapHighlight[], person: string) =>
-  person ? highlights.filter(highlight => highlight.names?.includes(person)) : highlights;
-
-/** The poster that fronts the player: the sender's featured clip when it's in view, else the first clip ready to play. */
-export function featuredHighlight(
-  shown: server.RecapHighlight[]
-): server.RecapHighlight | undefined {
-  return shown.find(h => h.featured && isReady(h)) ?? shown.find(isReady) ?? shown[0];
+/** The poster that fronts the player: the first clip ready to play. */
+export function firstPlayable(shown: server.RecapHighlight[]): server.RecapHighlight | undefined {
+  return shown.find(isReady) ?? shown[0];
 }
 
 export const totalMs = (highlights: server.RecapHighlight[]) =>

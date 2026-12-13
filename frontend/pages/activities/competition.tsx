@@ -393,11 +393,7 @@ function onOpenShare(
   share.isSnapshot = looksUnfinished(data.detail.event, state.appearances, today);
   openShareDialog(share.dialog);
   if (auth.canContribute(data.detail.event.familyId)) {
-    const videoIds = state.appearances
-      .flatMap(detail => detail.media ?? [])
-      .filter(item => item.mediaKind === server.MediaVideo)
-      .map(item => item.id);
-    void openRecapLinks(share.links, data.detail.event.id, videoIds);
+    void openRecapLinks(share.links, data.detail.event.id);
   }
 }
 
@@ -426,7 +422,7 @@ const CompetitionShareDialog = ({
   editable: boolean;
 }) => {
   if (!share.dialog.open) return null;
-  const input = { ...shareInput(data, state), clips: share.links.clips };
+  const input = { ...shareInput(data, state), highlights: share.links.highlights };
   const recap = buildCompetitionShare(
     input,
     {
@@ -434,6 +430,7 @@ const CompetitionShareDialog = ({
       showsNames: share.showsNames,
       isSnapshot: share.isSnapshot,
       unpicked: share.links.unpicked,
+      excludedHighlights: share.links.excludedHighlights,
       preview: share.links.preview,
     },
     formatDate(`${localDateString(new Date())}T00:00:00Z`)

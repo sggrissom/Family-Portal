@@ -1221,9 +1221,6 @@ reach it.
   and older apps that send none of it get the defaults:
   - `coverFocus` `{x, y}`: the point of the preview picture that the page's
     cropped cover keeps in view. It is ignored when there is no preview.
-  - `featuredClipId`: a clip in the included highlights, whose poster fronts
-    the page's Watch button. Anything else becomes 0, and the page then fronts
-    the first clip ready to play.
   - `showsPortraits`: when names are shown, also show each named cast
     member's profile photo, if it is one the family page would show (a ready
     photo of the person, in the family). It is false by default and ignored
@@ -1268,8 +1265,8 @@ reach it.
   that person's profile photo and one the family page would show. Every other
   case gets the same 404. The crop fields frame it as the profile does.
   The recap's `highlights` holds the show's highlights as `{index, url, title,
-  status, names, durationMs, width, height, focus, featured}`, in the order
-  they play. `peopleHighlights` holds each included person's highlights as
+  status, names, durationMs, width, height, focus}`, in the order
+  they play; the page's Watch button fronts the first one ready to play. `peopleHighlights` holds each included person's highlights as
   `{name, highlights}`, by name, with items of the same shape; a person whose
   clips have all dropped out is left off. Both are always lists. A clip in
   more than one set has the same `index` in each. `title` is the clip's title when the link was made (may be
@@ -1284,7 +1281,7 @@ reach it.
   performance, or its file couldn't be made. Links made before highlights
   were copied from the event's sets have empty lists. `durationMs` is the clip's length. `width` and `height` are its
   video's size when the link was made (0 for older links). `focus` is its
-  poster focus then. `featured` marks the sender's featured clip.
+  poster focus then.
 - `GetRecapVideoPlayback { token, index }` answers without signing in, for the
   video at `/recap/<token>/media/<index>`. It returns `{status, playbackUrl,
   mimeType, expiresAt}`: a signed address to the playback copy only (no

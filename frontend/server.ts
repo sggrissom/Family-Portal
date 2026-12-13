@@ -2614,7 +2614,6 @@ export interface RecapInput {
     groupBy: string
     sortByPlacement: boolean
     coverFocus: Focus | null
-    featuredClipId: number
     includesShowHighlights: boolean
     highlightPersonIds: number[]
     showsPortraits: boolean
@@ -3474,7 +3473,6 @@ export interface RecapHighlight {
     width: number
     height: number
     focus: Focus | null
-    featured: boolean
 }
 
 export interface RecapPersonHighlights {

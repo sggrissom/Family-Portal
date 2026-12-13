@@ -78,16 +78,11 @@ export interface RecapMediaChoice {
   included: boolean;
 }
 
-/** A clip of a video on the performance; ticked by default, apart from its whole video. */
-export interface RecapClipChoice {
-  key: string;
-  id: number;
-  videoId: number;
-  thumbUrl: string;
-  title: string;
-  people: server.ClipPerson[];
-  startMs: number;
-  endMs: number;
+/** One set of highlights the link can carry: the show's when personId is 0. Sets with clips start ticked. */
+export interface RecapHighlightChoice {
+  personId: number;
+  name: string;
+  count: number;
   included: boolean;
 }
 
@@ -98,7 +93,6 @@ export interface RecapPerformance {
   matchup: string | null;
   results: RecapResult[];
   media: RecapMediaChoice[];
-  clips: RecapClipChoice[];
 }
 
 export interface RecapRoutine {
@@ -121,6 +115,9 @@ export interface CompetitionShare {
   routines: RecapRoutine[];
   /** The event's own photos, shown above the routines. */
   media: RecapMediaChoice[];
+  /** The show's highlights, then each cast member's when names are shown. */
+  highlightSets: RecapHighlightChoice[];
+  highlightClipCount: number;
   /** Included photos, ready videos and clip posters, which can be the preview picture, in link order. */
   previewChoices: RecapPreviewOption[];
   /** The picture shown when the link is posted, or null for no image. */
@@ -143,6 +140,8 @@ export interface CompetitionShareOptions {
   isSnapshot: boolean;
   /** Keys of the media the sender unticked; everything else is included. */
   unpicked: Set<string>;
+  /** Highlights the sender unticked, by person id; 0 is the show's. */
+  excludedHighlights?: Set<number>;
   preview?: RecapPreviewChoice;
 }
 
@@ -153,8 +152,7 @@ export interface CompetitionShareInput {
   appearances: server.AppearanceDetail[];
   eventMedia: server.MediaRef[];
   people: server.Person[];
-  /** Clips by video id, for the videos on the performances. */
-  clips?: Record<number, server.VideoClip[]>;
+  highlights?: server.EventHighlightsResponse | null;
 }
 
 /** The routines that can go in a recap: the page's cards that have something recorded. */
@@ -199,39 +197,25 @@ function recapMediaChoices(
     });
 }
 
-function recapClipChoices(
-  media: server.MediaRef[] | null,
-  clips: Record<number, server.VideoClip[]>,
-  unpicked: Set<string>,
-  appearanceId: number
-): RecapClipChoice[] {
-  return (media ?? [])
-    .filter(item => item.mediaKind === server.MediaVideo && item.status !== Status.Failed)
-    .flatMap(item => clips[item.id] ?? [])
-    .filter(clip => !clip.unplayable)
-    .map(clip => {
-      const key = `${appearanceId}:clip:${clip.id}`;
-      return {
-        key,
-        id: clip.id,
-        videoId: clip.sourceImageId,
-        thumbUrl: clip.thumbUrl,
-        title: clip.title,
-        people: clip.people ?? [],
-        startMs: clip.startMs,
-        endMs: clip.endMs,
-        included: !unpicked.has(key),
-      };
-    });
+function recapHighlightChoices(
+  highlights: server.EventHighlightsResponse | null | undefined,
+  options: CompetitionShareOptions
+): { choices: RecapHighlightChoice[]; clips: server.VideoClip[] } {
+  const sets = highlights
+    ? [highlights.show, ...(options.showsNames ? (highlights.people ?? []) : [])]
+    : [{ personId: 0, name: "", revision: 0, clips: [] }];
+  const clips = new Map<number, server.VideoClip>();
+  const choices = sets.map(set => {
+    const count = (set.clips ?? []).length;
+    const included = count > 0 && !options.excludedHighlights?.has(set.personId);
+    if (included) for (const clip of set.clips) clips.set(clip.id, clip);
+    return { personId: set.personId, name: set.name, count, included };
+  });
+  return { choices, clips: [...clips.values()] };
 }
 
-/** How many clips the link will carry. */
-export function recapClipCount(share: CompetitionShare): number {
-  return share.routines
-    .flatMap(routine => routine.performances)
-    .flatMap(performance => performance.clips)
-    .filter(clip => clip.included).length;
-}
+/** How many clips the link will carry, counting a clip in two sets once. */
+export const recapHighlightClipCount = (share: CompetitionShare) => share.highlightClipCount;
 
 /** A chosen picture that is no longer a choice goes back to the default: the first photo, else the first video. */
 function resolvePreview(
@@ -288,12 +272,6 @@ export function buildCompetitionShare(
               return { kind: result.kind, text: resultText(result), detail: detailText || null };
             }),
             media: recapMediaChoices(detail.media, options.unpicked, detail.appearance.id),
-            clips: recapClipChoices(
-              detail.media,
-              input.clips ?? {},
-              options.unpicked,
-              detail.appearance.id
-            ),
           };
         }),
       };
@@ -312,6 +290,7 @@ export function buildCompetitionShare(
   );
   const media = recapMediaChoices(input.eventMedia, options.unpicked, "event");
   const performances = routines.flatMap(routine => routine.performances);
+  const highlights = recapHighlightChoices(input.highlights, options);
   const previewChoices: RecapPreviewOption[] = [
     ...[...media, ...performances.flatMap(p => p.media)]
       .filter(item => item.included && (item.kind === "photo" || readyVideos.has(item.id)))
@@ -321,11 +300,10 @@ export function buildCompetitionShare(
         kind: item.kind,
         thumbUrl: `/api/photo/${item.id}/thumb`,
       })),
-    ...performances
-      .flatMap(p => p.clips)
-      .filter(clip => clip.included && clip.thumbUrl && readyVideos.has(clip.videoId))
+    ...highlights.clips
+      .filter(clip => clip.thumbUrl && readyVideos.has(clip.sourceImageId))
       .map(clip => ({
-        key: clip.key,
+        key: `clip:${clip.id}`,
         id: clip.id,
         kind: "clip" as const,
         thumbUrl: clip.thumbUrl,
@@ -344,6 +322,8 @@ export function buildCompetitionShare(
     isSnapshot: options.isSnapshot,
     routines,
     media,
+    highlightSets: highlights.choices,
+    highlightClipCount: highlights.clips.length,
     previewChoices,
     preview,
   };
@@ -375,9 +355,7 @@ export function competitionShareText(share: CompetitionShare): string {
 }
 
 /** The sender's choices for a hosted link; the server builds the snapshot from the records. Revisions let it refuse results that changed since the sender saw them. */
-export type RecapPresentation = Partial<
-  Pick<server.RecapInput, "coverFocus" | "featuredClipId" | "showsPortraits">
->;
+export type RecapPresentation = Partial<Pick<server.RecapInput, "coverFocus" | "showsPortraits">>;
 
 export function recapLinkInput(
   share: CompetitionShare,
@@ -388,9 +366,7 @@ export function recapLinkInput(
   },
   presentation: RecapPresentation = {}
 ): server.RecapInput {
-  const included = new Set(
-    share.routines.flatMap(r => r.performances.flatMap(p => includedIds(p.clips)))
-  );
+  const sets = share.highlightSets.filter(set => set.included);
   const revisions = new Map(appearances.map(d => [d.appearance.id, d.appearance.revision]));
   return {
     showsNames: share.showsNames,
@@ -409,11 +385,10 @@ export function recapLinkInput(
     ...layout,
     introduction: layout.introduction ?? "",
     coverFocus: share.preview ? (presentation.coverFocus ?? null) : null,
-    featuredClipId: included.has(presentation.featuredClipId ?? 0)
-      ? presentation.featuredClipId!
-      : 0,
-    includesShowHighlights: true,
-    highlightPersonIds: [],
+    includesShowHighlights: sets.some(set => set.personId === 0),
+    highlightPersonIds: share.showsNames
+      ? sets.filter(set => set.personId !== 0).map(set => set.personId)
+      : [],
     showsPortraits: share.showsNames && !!presentation.showsPortraits,
   };
 }

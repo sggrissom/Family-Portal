@@ -295,7 +295,6 @@ func newRecapLink(tx *vbolt.Tx, event Event, in RecapInput) (RecapLink, error) {
 		PreviewImageId: previewId,
 		PreviewClipId:  previewClipId,
 		SnapshotLabel:  in.legacySnapshotLabel,
-		FeaturedClipId: featuredRecapClip(clips, in.FeaturedClipId),
 		HighlightSets:  sets,
 	}
 	if previewId != 0 || previewClipId != 0 {

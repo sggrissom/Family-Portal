@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CompetitionShare } from "../../lib/share/competitionShare";
+import type * as server from "../../server";
+import { buildCompetitionShare, type CompetitionShare } from "../../lib/share/competitionShare";
 
 vi.mock("lucide-preact", () => ({
-  ArrowDown: () => null,
-  ArrowUp: () => null,
   Copy: () => null,
   Eye: () => null,
   Link: () => null,
@@ -17,14 +16,16 @@ vi.mock("vlens", () => ({
       fn(...args, ...rest),
   scheduleRedraw: () => {},
 }));
-const listClips = vi.hoisted(() => vi.fn());
+const loadHighlights = vi.hoisted(() => vi.fn());
 const publish = vi.hoisted(() => vi.fn());
 vi.mock("../../server", () => ({
+  MediaVideo: 1,
+  MediaPhoto: 0,
   ListRecapLinks: () => Promise.resolve([{ links: [] }, ""]),
-  ListVideoClips: (req: unknown) => listClips(req),
+  GetEventHighlights: (req: unknown) => loadHighlights(req),
   CreateRecapLink: (req: unknown) => publish(req),
 }));
-import { newRecapLinks, openRecapLinks, orderedClips, RecapLinks } from "./RecapLinks";
+import { newRecapLinks, openRecapLinks, RecapLinks } from "./RecapLinks";
 
 function nodes(node: any): any[] {
   if (Array.isArray(node)) return node.flatMap(nodes);
@@ -45,6 +46,8 @@ const recap: CompetitionShare = {
   showsNames: true,
   isSnapshot: false,
   media: [],
+  highlightSets: [],
+  highlightClipCount: 0,
   previewChoices: [],
   preview: null,
   routines: [
@@ -54,196 +57,193 @@ const recap: CompetitionShare = {
 const labels = {
   entry: "Routine",
   entryPlural: "Routines",
-  event: "Event",
-  eventPlural: "Events",
+  event: "Show",
+  eventPlural: "Shows",
   appearance: "Performance",
   appearancePlural: "Performances",
   roster: "Cast",
   entryTraits: false,
 };
-const render = (state: ReturnType<typeof newRecapLinks>, share = recap) =>
+type State = ReturnType<typeof newRecapLinks>;
+const render = (state: State, share = recap) =>
   nodes(RecapLinks({ state, recap: share, appearances: [], labels }));
-const button = (state: ReturnType<typeof newRecapLinks>, label: string) =>
-  render(state).find(n => n.type === "button" && content(n).trim() === label)!;
+const button = (state: State, label: string, share = recap) =>
+  render(state, share).find(n => n.type === "button" && content(n).trim() === label)!;
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
-describe("recap clip picker", () => {
+const clip = (id: number, title: string) =>
+  ({
+    id,
+    title,
+    sourceImageId: 9,
+    thumbUrl: `/clip/${id}`,
+    people: [],
+  }) as unknown as server.VideoClip;
+const set = (personId: number, name: string, clips: server.VideoClip[]) => ({
+  personId,
+  name,
+  revision: clips.length ? 1 : 0,
+  clips,
+});
+const song = clip(71, "Song");
+const solo = clip(73, "Solo");
+const curated: server.EventHighlightsResponse = {
+  eventId: 1,
+  show: set(0, "", [song]),
+  people: [set(6, "Ada", []), set(5, "Clara", [solo, song])],
+  clips: [song, solo],
+};
+
+/** The dialog's recap as the event page builds it from the panel's state. */
+function shareFor(state: State, showsNames = true): CompetitionShare {
+  return buildCompetitionShare(
+    {
+      event: {
+        id: 1,
+        name: "Show",
+        startDate: "",
+        endDate: "",
+        location: "",
+        host: "",
+        noncompetitive: true,
+      } as unknown as server.Event,
+      seasonName: "",
+      entries: [],
+      appearances: [],
+      eventMedia: [],
+      people: [],
+      highlights: state.highlights,
+    },
+    {
+      omitted: new Set(),
+      showsNames,
+      isSnapshot: false,
+      unpicked: state.unpicked,
+      excludedHighlights: state.excludedHighlights,
+      preview: state.preview,
+    },
+    "Nov 21, 2026"
+  );
+}
+const withRoutine = (share: CompetitionShare): CompetitionShare => ({
+  ...share,
+  routines: recap.routines,
+});
+const checkbox = (state: State, label: string, share: CompetitionShare) =>
+  render(state, share).find(n => n.type === "input" && n.props["aria-label"] === label);
+
+describe("recap link highlights", () => {
   beforeEach(() => {
-    listClips.mockReset();
+    loadHighlights.mockReset();
     publish.mockReset();
   });
 
-  it("waits for clips before confirmation, so late default picks cannot bypass review", async () => {
+  it("waits for the highlights before confirmation", async () => {
     let resolve!: (value: unknown) => void;
-    listClips.mockReturnValue(
+    loadHighlights.mockReturnValue(
       new Promise(done => {
         resolve = done;
       })
     );
     const state = newRecapLinks();
-    await openRecapLinks(state, 1, [4]);
+    await openRecapLinks(state, 1);
+    expect(loadHighlights).toHaveBeenCalledWith({ eventId: 1 });
     const create = button(state, "Create recap link");
     expect(create.props.disabled).toBe(true);
     create.props.onClick();
     expect(state.confirming).toBe(false);
-    resolve([{ clips: [{ id: 7 }] }, ""]);
+    resolve([curated, ""]);
     await settle();
-    expect(state.clips[4]).toEqual([{ id: 7 }]);
-    expect(button(state, "Create recap link").props.disabled).toBe(false);
+    expect(state.highlights).toEqual(curated);
     button(state, "Create recap link").props.onClick();
     expect(state.confirming).toBe(true);
   });
 
-  it("keeps creation blocked after a failed list and lets the sender retry", async () => {
-    listClips.mockResolvedValueOnce([null, "offline"]);
+  it("keeps creation blocked after a failed load and lets the sender retry", async () => {
+    loadHighlights.mockResolvedValueOnce([null, "offline"]);
     const state = newRecapLinks();
-    await openRecapLinks(state, 1, [4]);
+    await openRecapLinks(state, 1);
     await settle();
     expect(button(state, "Create recap link").props.disabled).toBe(true);
     expect(render(state).some(n => n.props?.role === "alert")).toBe(true);
-    listClips.mockResolvedValueOnce([{ clips: null }, ""]);
+    loadHighlights.mockResolvedValueOnce([curated, ""]);
     button(state, "Try again").props.onClick();
     await settle();
-    expect(state.clipsError).toBe("");
+    expect(state.highlightsError).toBe("");
     expect(button(state, "Create recap link").props.disabled).toBe(false);
   });
 
-  it("ignores an older request when the same event is reopened", async () => {
+  it("ignores an older load when the same event is reopened", async () => {
     let resolve!: (value: unknown) => void;
-    listClips.mockReturnValueOnce(
+    loadHighlights.mockReturnValueOnce(
       new Promise(done => {
         resolve = done;
       })
     );
     const state = newRecapLinks();
-    await openRecapLinks(state, 1, [4]);
-    listClips.mockResolvedValueOnce([{ clips: [] }, ""]);
-    await openRecapLinks(state, 1, [4]);
+    await openRecapLinks(state, 1);
+    loadHighlights.mockResolvedValueOnce([{ ...curated, people: [] }, ""]);
+    await openRecapLinks(state, 1);
     await settle();
-    resolve([{ clips: [{ id: 7 }] }, ""]);
+    resolve([curated, ""]);
     await settle();
-    expect(state.clips[4]).toEqual([]);
+    expect(state.highlights?.people).toEqual([]);
   });
 
-  it("shows people on each clip underneath its own video", () => {
+  it("lists the show's and each cast member's highlights with counts, the ones with clips ticked", async () => {
+    loadHighlights.mockResolvedValue([curated, ""]);
     const state = newRecapLinks();
-    const clips = [4, 5].map(videoId => ({
-      key: `clip:${videoId}`,
-      id: videoId,
-      videoId,
-      thumbUrl: "",
-      title: "Solo",
-      people: [{ id: videoId, name: videoId === 4 ? "Ava" : "Bo" }],
-      startMs: 0,
-      endMs: 2000,
-      included: true,
-    }));
-    const share = {
-      ...recap,
-      routines: [
-        {
-          ...recap.routines[0],
-          performances: [
-            {
-              id: 1,
-              when: null,
-              matchup: null,
-              results: [],
-              clips,
-              media: [4, 5].map(id => ({
-                id,
-                key: String(id),
-                kind: "video" as const,
-                included: true,
-              })),
-            },
-          ],
-        },
-      ],
-    };
-    const groups = render(state, share).filter(
-      n => n.props?.className === "recap-link-video-picks"
-    );
-    expect(groups).toHaveLength(2);
-    expect(content(groups[0])).toContain("Ava");
-    expect(content(groups[0])).not.toContain("Bo");
-    expect(content(groups[1])).toContain("Bo");
-  });
-});
-
-describe("recap highlights order", () => {
-  const clip = (id: number, videoId: number, startMs: number, title = "") => ({
-    key: `clip:${id}`,
-    id,
-    videoId,
-    thumbUrl: "",
-    title,
-    people: [],
-    startMs,
-    endMs: startMs + 2000,
-    included: true,
-  });
-  const show = (clips: ReturnType<typeof clip>[]): CompetitionShare => ({
-    ...recap,
-    routines: [
-      {
-        ...recap.routines[0],
-        performances: [
-          {
-            id: 1,
-            when: null,
-            matchup: null,
-            results: [],
-            clips,
-            media: [8, 9].map(id => ({
-              id,
-              key: String(id),
-              kind: "video" as const,
-              included: true,
-            })),
-          },
-        ],
-      },
-    ],
-  });
-  const titles = (clips: { title: string }[]) => clips.map(c => c.title);
-
-  it("plays the first video's clips before the second's, each from its start, by default", () => {
-    const share = show([
-      clip(1, 9, 0, "Act two opens"),
-      clip(2, 8, 30_000, "Market at dusk"),
-      clip(3, 8, 3_000, "Overture"),
-      { ...clip(4, 8, 1_000, "Cut"), included: false },
+    await openRecapLinks(state, 1);
+    await settle();
+    const share = shareFor(state);
+    const rows = render(state, share).filter(n => n.props?.className === "recap-link-set");
+    expect(rows.map(row => content(row))).toEqual([
+      "The show's highlights1 clip",
+      "Ada's highlightsNo clips yet",
+      "Clara's highlights2 clips",
     ]);
-    expect(titles(orderedClips(share, []))).toEqual([
-      "Overture",
-      "Market at dusk",
-      "Act two opens",
+    expect(
+      ["The show's highlights", "Ada's highlights", "Clara's highlights"].map(label => {
+        const box = checkbox(state, label, share)!;
+        return [box.props.checked, !!box.props.disabled];
+      })
+    ).toEqual([
+      [true, false],
+      [false, true],
+      [true, false],
     ]);
-    expect(titles(orderedClips(share, [1, 99]))).toEqual([
-      "Act two opens",
-      "Overture",
-      "Market at dusk",
-    ]);
+    expect(
+      render(state, share).some(n => /^(Feature|Move) /.test(n.props?.["aria-label"] ?? ""))
+    ).toBe(false);
   });
 
-  it("moves a clip, features one, and goes back to show order", () => {
+  it("hides the per-person choices when names are hidden", async () => {
+    loadHighlights.mockResolvedValue([curated, ""]);
     const state = newRecapLinks();
-    const share = show([clip(1, 8, 0, "Overture"), clip(2, 8, 5_000, "Bows")]);
-    const labelled = (label: string) =>
-      render(state, share).find(n => n.props?.["aria-label"] === label)!;
+    await openRecapLinks(state, 1);
+    await settle();
+    const share = shareFor(state, false);
+    expect(checkbox(state, "The show's highlights", share)).toBeDefined();
+    expect(checkbox(state, "Clara's highlights", share)).toBeUndefined();
+  });
 
-    expect(labelled("Move Overture earlier").props.disabled).toBe(true);
-    expect(labelled("Feature Overture").props.checked).toBe(true);
-    labelled("Move Overture later").props.onClick();
-    expect(state.clipOrder).toEqual([2, 1]);
-    labelled("Feature Overture").props.onChange();
-    expect(state.featuredClipId).toBe(1);
-    expect(labelled("Feature Bows").props.checked).toBe(false);
+  it("sends the ticked highlights", async () => {
+    loadHighlights.mockResolvedValue([curated, ""]);
+    publish.mockResolvedValue([null, "nope"]);
+    const state = newRecapLinks();
+    await openRecapLinks(state, 1);
+    await settle();
+    checkbox(state, "The show's highlights", shareFor(state))!.props.onChange();
+    expect(state.excludedHighlights).toEqual(new Set([0]));
 
-    render(state, share)
-      .find(n => n.type === "button" && content(n).trim() === "Use show order")!
-      .props.onClick();
-    expect(state.clipOrder).toEqual([]);
+    const share = withRoutine(shareFor(state));
+    button(state, "Create recap link", share).props.onClick();
+    button(state, "Publish link", share).props.onClick();
+    await settle();
+    expect(publish.mock.calls[0][0].recap).toMatchObject({
+      includesShowHighlights: false,
+      highlightPersonIds: [5],
+    });
+    expect(publish.mock.calls[0][0].recap).not.toHaveProperty("featuredClipId");
   });
 });
