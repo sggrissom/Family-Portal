@@ -1,6 +1,16 @@
 import * as preact from "preact";
 import * as vlens from "vlens";
-import { Film, Link, Pencil, Repeat, Rewind, RotateCcw, Scissors, Trash2 } from "lucide-preact";
+import {
+  Film,
+  Link,
+  Pencil,
+  Repeat,
+  Rewind,
+  RotateCcw,
+  Scissors,
+  Trash2,
+  Users,
+} from "lucide-preact";
 import * as server from "../../server";
 import * as auth from "../../lib/authCache";
 import { Icon } from "../../components/Icon";
@@ -9,6 +19,7 @@ import {
   choosePoster,
   clipLabel,
   clipLastSeconds,
+  clipPeopleText,
   clipLengthMs,
   clipTime,
   defaultPosterMs,
@@ -18,19 +29,27 @@ import {
   seedClip,
   setBoundary,
   thumbPending,
+  toggleClipPerson,
   type ClipBounds,
   type ClipEdge,
 } from "../../lib/clipTimes";
 import { clipRoute } from "../../lib/photoSequence";
 import "./video-clips-styles";
 
-type ClipDraft = ClipBounds & { posterMs: number; title: string; id?: number; revision?: number };
+type ClipDraft = ClipBounds & {
+  posterMs: number;
+  title: string;
+  personIds: number[];
+  id?: number;
+  revision?: number;
+};
 
 type ClipsState = {
   photoId: number;
   linkedId: number;
   source: server.VideoClip[] | null;
   clips: server.VideoClip[];
+  people: server.ClipPersonChoice[];
   selectedId: number;
   copiedId: number;
   playOnChange: boolean;
@@ -50,6 +69,7 @@ export const useVideoClips = vlens.declareHook(
     linkedId: 0,
     source: null,
     clips: [],
+    people: [],
     selectedId: 0,
     copiedId: 0,
     playOnChange: false,
@@ -68,7 +88,8 @@ export function syncClips(
   state: ClipsState,
   photoId: number,
   clips: server.VideoClip[],
-  linkedId = 0
+  linkedId = 0,
+  people: server.ClipPersonChoice[] = []
 ) {
   if (state.photoId !== photoId || state.linkedId !== linkedId) {
     Object.assign(state, {
@@ -90,6 +111,7 @@ export function syncClips(
   if (state.source !== clips) {
     state.source = clips;
     state.clips = clips;
+    state.people = people;
   }
 }
 
@@ -147,7 +169,8 @@ function openEditor(state: ClipsState, draft: ClipDraft) {
 }
 
 function startDraft(state: ClipsState, seed: ClipBounds | null) {
-  if (seed) openEditor(state, { ...seed, posterMs: defaultPosterMs(seed), title: "" });
+  if (seed)
+    openEditor(state, { ...seed, posterMs: defaultPosterMs(seed), title: "", personIds: [] });
 }
 
 function startEdit(state: ClipsState, clip: server.VideoClip, durationMs: number) {
@@ -159,6 +182,7 @@ function startEdit(state: ClipsState, clip: server.VideoClip, durationMs: number
     endMs: bounds.endMs,
     posterMs: keepPosterInside(bounds, clip.posterMs),
     title: clip.title,
+    personIds: (clip.people ?? []).map(p => p.id).filter(id => state.people.some(p => p.id === id)),
   });
 }
 
@@ -220,6 +244,7 @@ async function reloadClips(state: ClipsState, photo: server.Image) {
     return;
   }
   state.clips = resp.clips;
+  state.people = resp.people ?? [];
   state.draft = null;
   state.error = "";
   state.stale = false;
@@ -256,6 +281,7 @@ async function saveDraft(state: ClipsState, photo: server.Image) {
     endMs: draft.endMs,
     posterMs: draft.posterMs,
     title: draft.title,
+    personIds: draft.personIds,
   };
   const [resp, err] = draft.id
     ? await server.UpdateVideoClip({ id: draft.id, revision: draft.revision ?? 0, ...fields })
@@ -322,6 +348,53 @@ function arrowStep(e: KeyboardEvent, move: (direction: 1 | -1) => void) {
 }
 
 const percent = (ms: number, durationMs: number) => `${(ms / durationMs) * 100}%`;
+
+function togglePerson(state: ClipsState, personId: number) {
+  if (!state.draft) return;
+  state.draft = { ...state.draft, personIds: toggleClipPerson(state.draft.personIds, personId) };
+  vlens.scheduleRedraw();
+}
+
+type PersonOption = { id: number; name: string };
+
+const ClipPeopleChooser = ({ state, draft }: { state: ClipsState; draft: ClipDraft }) => {
+  if (state.people.length === 0) return null;
+  const cast = state.people.filter(p => p.inCast);
+  const rest = state.people.filter(p => !p.inCast);
+  const option = (person: PersonOption) => (
+    <label key={person.id} className="clip-person">
+      <input
+        type="checkbox"
+        checked={draft.personIds.includes(person.id)}
+        onChange={() => togglePerson(state, person.id)}
+      />
+      {person.name}
+    </label>
+  );
+  const options = (people: PersonOption[]) => (
+    <div className="clip-people-options">{people.map(option)}</div>
+  );
+  const group = (heading: string, people: PersonOption[]) =>
+    people.length > 0 && (
+      <div className="clip-people-group" role="group" aria-label={heading}>
+        <span className="clip-people-heading">{heading}</span>
+        {options(people)}
+      </div>
+    );
+  return (
+    <fieldset className="clip-people">
+      <legend>People in this clip</legend>
+      {cast.length > 0 ? (
+        <>
+          {group("Cast", cast)}
+          {group("Rest of the family", rest)}
+        </>
+      ) : (
+        options(rest)
+      )}
+    </fieldset>
+  );
+};
 
 const ClipEditor = ({
   state,
@@ -448,6 +521,7 @@ const ClipEditor = ({
           Set poster at playhead
         </button>
       </div>
+      <ClipPeopleChooser state={state} draft={draft} />
       <label className="clip-title-field">
         Title
         <input
@@ -578,6 +652,11 @@ export const VideoClips = ({
                 <Icon symbol={Link} size={16} />
               </button>
               <div className="video-clip-meta">
+                {clipPeopleText(clip) && (
+                  <span className="video-clip-people">
+                    <Icon symbol={Users} size={14} /> {clipPeopleText(clip)}
+                  </span>
+                )}
                 {clip.createdByName && <span>Added by {clip.createdByName}</span>}
                 {editable && (
                   <span className="video-clip-manage">

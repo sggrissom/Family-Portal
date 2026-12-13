@@ -86,3 +86,9 @@ export function clipLastSeconds(playheadMs: number): ClipBounds | null {
   if (end < MIN_CLIP_MS) return null;
   return { startMs: Math.max(0, end - CLIP_SEED_MS), endMs: end };
 }
+
+export const clipPeopleText = (clip: { people: { id: number; name: string }[] | null }) =>
+  (clip.people ?? []).map(p => p.name).join(", ");
+
+export const toggleClipPerson = (personIds: number[], personId: number) =>
+  personIds.includes(personId) ? personIds.filter(id => id !== personId) : [...personIds, personId];
