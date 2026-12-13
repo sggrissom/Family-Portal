@@ -73,6 +73,7 @@ var exactPathRules = map[string]RateLimitRule{
 	"/rpc/BeginArchiveImport":         rateRuleImport,
 	"/rpc/GetRecap":                   rateRuleRecapRead,
 	"/rpc/GetRecapVideoPlayback":      rateRuleRecapRead,
+	"/rpc/GetRecapHighlightPlayback":  rateRuleRecapRead,
 	"/rpc/GetPublicFamilyPage":        rateRuleFamilyPage,
 }
 
