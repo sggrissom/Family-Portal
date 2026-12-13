@@ -326,3 +326,129 @@ func TestRecapPreviewPathsAreRedactedAndRateLimited(t *testing.T) {
 		}
 	}
 }
+
+func (fx resultsFixture) recapPreviewShows(t *testing.T, token string) (body string, hasImage bool) {
+	t.Helper()
+	body = fx.getRecapSite(RecapPathPrefix + token + "/preview").Body.String()
+	hasImage = strings.Contains(fx.getRecapSite(RecapPathPrefix+token).Body.String(), `property="og:image"`)
+	return
+}
+
+func TestRecapPreviewOfAClipIsItsFrozenPoster(t *testing.T) {
+	fx, appearance := setupRecapFixture(t)
+	store := useRecapMediaStore(t)
+	_, clips := fx.clippedVideo(t, "show.mov", appearance.Id, CreateVideoClipRequest{StartMs: 1000, EndMs: 4000, PosterMs: 2000})
+	clip := clips[0]
+	fx.giveClipPoster(t, store, clip, "live")
+	input := fx.recapWithClips(t, appearance, clip.Id)
+	input.PreviewClipId = clip.Id
+	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}).URL)
+
+	public, err := fx.readRecap(token)
+	if err != nil || public.Recap.Cover == nil || public.Recap.Cover.URL != recapHighlightURL(token, 0) {
+		t.Fatalf("cover = %+v, %v; want the clip's poster", public.Recap.Cover, err)
+	}
+	if body, hasImage := fx.recapPreviewShows(t, token); body != "live" || !hasImage {
+		t.Fatalf("preview before its still = %q (og:image %v), want the clip's poster", body, hasImage)
+	}
+
+	current := fx.currentClip(t, clip.Id)
+	if _, err := callAs(t, fx, UpdateVideoClip, UpdateVideoClipRequest{
+		Id: current.Id, Revision: current.Revision, StartMs: current.StartMs, EndMs: current.EndMs, PosterMs: 3000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fx.giveClipPoster(t, store, clip, "moved")
+	putMediaObject(t, store, "renders/preview-still.jpg", "frozen still")
+	fx.finishStill(t, clip.Id, 2000, ClipRenderReady, "renders/preview-still.jpg")
+	rec := fx.getRecapSite(RecapPathPrefix + token + "/preview")
+	if rec.Code != http.StatusOK || rec.Body.String() != "frozen still" || rec.Header().Get("Content-Type") != "image/jpeg" || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("preview after the clip's poster moved = %d %q %v, want the frozen still", rec.Code, rec.Body.String(), rec.Header())
+	}
+
+	current = fx.currentClip(t, clip.Id)
+	if _, err := callAs(t, fx, DeleteVideoClip, DeleteVideoClipRequest{Id: current.Id, Revision: current.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	if public, err := fx.readRecap(token); err != nil || public.Recap.Cover != nil {
+		t.Errorf("cover after the clip was deleted = %+v, %v; want none", public.Recap.Cover, err)
+	}
+	if _, hasImage := fx.recapPreviewShows(t, token); hasImage {
+		t.Error("shell names a preview picture after its clip was deleted")
+	}
+	if rec := fx.getRecapSite(RecapPathPrefix + token + "/preview"); rec.Code != http.StatusNotFound {
+		t.Errorf("preview after the clip was deleted = %d, want 404", rec.Code)
+	}
+}
+
+func TestRecapPreviewOfAClipDropsWithItsVideo(t *testing.T) {
+	fx, appearance := setupRecapFixture(t)
+	store := useRecapMediaStore(t)
+	video, clips := fx.clippedVideo(t, "gone.mov", appearance.Id, CreateVideoClipRequest{StartMs: 1000, EndMs: 4000, PosterMs: 2000})
+	fx.giveClipPoster(t, store, clips[0], "poster")
+	input := fx.recapWithClips(t, appearance, clips[0].Id)
+	input.PreviewClipId = clips[0].Id
+	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}).URL)
+	if _, hasImage := fx.recapPreviewShows(t, token); !hasImage {
+		t.Fatal("shell is missing the clip preview before its video is deleted")
+	}
+
+	if _, err := callAs(t, fx, DeletePhoto, DeletePhotoRequest{Id: video.Id}); err != nil {
+		t.Fatal(err)
+	}
+	if public, err := fx.readRecap(token); err != nil || public.Recap.Cover != nil {
+		t.Errorf("cover after the video was deleted = %+v, %v; want none", public.Recap.Cover, err)
+	}
+	if rec := fx.getRecapSite(RecapPathPrefix + token + "/preview"); rec.Code != http.StatusNotFound {
+		t.Errorf("preview after the video was deleted = %d, want 404", rec.Code)
+	}
+}
+
+func TestCreateRecapLinkRefusesAPreviewClipNotInTheLink(t *testing.T) {
+	fx, appearance := setupRecapFixture(t)
+	photo := fx.addFamilyPhoto(t, fx.familyId, nil)
+	fx.attachPhotos(t, appearance.Id, photo.Id)
+	_, clips := fx.clippedVideo(t, "show.mov", appearance.Id,
+		CreateVideoClipRequest{StartMs: 1000, EndMs: 4000, PosterMs: 2000},
+		CreateVideoClipRequest{StartMs: 5000, EndMs: 7000, PosterMs: 6000},
+	)
+	_, elsewhere := fx.clippedVideo(t, "elsewhere.mov", 0, CreateVideoClipRequest{StartMs: 1000, EndMs: 4000, PosterMs: 2000})
+	picked, unpicked := clips[0], clips[1]
+	withPicks := func() RecapInput {
+		input := fx.recapWithClips(t, appearance, picked.Id, elsewhere[0].Id)
+		input.Routines[0].Performances[0].MediaIds = []int{photo.Id}
+		return input
+	}
+
+	for name, preview := range map[string]func(*RecapInput){
+		"attached but unticked": func(in *RecapInput) { in.PreviewClipId = unpicked.Id },
+		"no such clip":          func(in *RecapInput) { in.PreviewClipId = 999999 },
+		"a photo and a clip":    func(in *RecapInput) { in.PreviewClipId, in.PreviewMediaId = picked.Id, photo.Id },
+	} {
+		input := withPicks()
+		preview(&input)
+		fx.as(t, func(ctx *vbeam.Context) {
+			if _, err := CreateRecapLink(ctx, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}); err != ErrRecapPreviewNotHere {
+				t.Errorf("%s: CreateRecapLink() error = %v, want %v", name, err, ErrRecapPreviewNotHere)
+			}
+		})
+	}
+
+	skipped := withPicks()
+	skipped.PreviewClipId = elsewhere[0].Id
+	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: skipped})
+	vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+		if link := GetRecapLinkById(tx, resp.Link.Id); link.PreviewClipId != 0 || link.PreviewImageId != 0 {
+			t.Errorf("preview of a skipped clip = clip %d image %d, want none", link.PreviewClipId, link.PreviewImageId)
+		}
+	})
+
+	chosen := withPicks()
+	chosen.PreviewClipId = picked.Id
+	resp = fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: chosen})
+	vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+		if link := GetRecapLinkById(tx, resp.Link.Id); link.PreviewClipId != picked.Id {
+			t.Errorf("PreviewClipId = %d, want %d", link.PreviewClipId, picked.Id)
+		}
+	})
+}

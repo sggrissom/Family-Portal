@@ -768,3 +768,110 @@ block(`
   display: block;
 }
 `);
+
+block(`
+.recap-highlights {
+  margin-top: 24px;
+}
+`);
+
+block(`
+.recap-highlights-title {
+  margin: 0 0 12px;
+  font-family: var(--recap-display);
+  font-size: clamp(1.4rem, 5.5vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.15;
+}
+`);
+
+block(`
+.recap-highlight-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+`);
+
+block(`
+.recap-highlight-title {
+  margin: 6px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+`);
+
+block(`
+.recap-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+`);
+
+block(`
+.recap-chip {
+  padding: 6px 14px;
+  border: 1px solid var(--recap-ink);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--recap-ink);
+  font: inherit;
+  cursor: pointer;
+}
+`);
+
+block(`
+.recap-chip[aria-pressed="true"] {
+  background: var(--recap-ink);
+  color: var(--recap-paper);
+}
+`);
+
+block(`
+.recap-highlight-stage {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+`);
+
+block(`
+.recap-play-all {
+  justify-self: start;
+  padding: 10px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--recap-mint);
+  color: var(--recap-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+`);
+
+block(`
+.recap-play-all:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+`);
+
+block(`
+.recap-highlight-player {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  background: #000;
+}
+`);
+
+block(`
+.recap-highlight-player[hidden] {
+  display: none;
+}
+`);

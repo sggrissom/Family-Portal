@@ -78,6 +78,19 @@ export interface RecapMediaChoice {
   included: boolean;
 }
 
+/** A clip of a video on the performance; ticked by default, apart from its whole video. */
+export interface RecapClipChoice {
+  key: string;
+  id: number;
+  videoId: number;
+  thumbUrl: string;
+  title: string;
+  people: server.ClipPerson[];
+  startMs: number;
+  endMs: number;
+  included: boolean;
+}
+
 export interface RecapPerformance {
   noncompetitive?: boolean;
   id: number;
@@ -85,6 +98,7 @@ export interface RecapPerformance {
   matchup: string | null;
   results: RecapResult[];
   media: RecapMediaChoice[];
+  clips: RecapClipChoice[];
 }
 
 export interface RecapRoutine {
@@ -107,12 +121,17 @@ export interface CompetitionShare {
   routines: RecapRoutine[];
   /** The event's own photos, shown above the routines. */
   media: RecapMediaChoice[];
-  /** Included photos and ready videos, which can be the preview picture, in link order. */
-  previewChoices: RecapMediaChoice[];
-  /** The media id shown when the link is posted, or null for no image. */
-  preview: number | null;
-  /** The key of the preview choice that is chosen, or null for no image. */
-  previewKey: string | null;
+  /** Included photos, ready videos and clip posters, which can be the preview picture, in link order. */
+  previewChoices: RecapPreviewOption[];
+  /** The picture shown when the link is posted, or null for no image. */
+  preview: RecapPreviewOption | null;
+}
+
+export interface RecapPreviewOption {
+  key: string;
+  id: number;
+  kind: RecapMediaKind | "clip";
+  thumbUrl: string;
 }
 
 /** The sender's preview picture: the default, no image, or a choice's key. */
@@ -134,6 +153,8 @@ export interface CompetitionShareInput {
   appearances: server.AppearanceDetail[];
   eventMedia: server.MediaRef[];
   people: server.Person[];
+  /** Clips by video id, for the videos on the performances. */
+  clips?: Record<number, server.VideoClip[]>;
 }
 
 /** The routines that can go in a recap: the page's cards that have something recorded. */
@@ -178,11 +199,45 @@ function recapMediaChoices(
     });
 }
 
+function recapClipChoices(
+  media: server.MediaRef[] | null,
+  clips: Record<number, server.VideoClip[]>,
+  unpicked: Set<string>,
+  appearanceId: number
+): RecapClipChoice[] {
+  return (media ?? [])
+    .filter(item => item.mediaKind === server.MediaVideo && item.status !== Status.Failed)
+    .flatMap(item => clips[item.id] ?? [])
+    .filter(clip => !clip.unplayable)
+    .map(clip => {
+      const key = `${appearanceId}:clip:${clip.id}`;
+      return {
+        key,
+        id: clip.id,
+        videoId: clip.sourceImageId,
+        thumbUrl: clip.thumbUrl,
+        title: clip.title,
+        people: clip.people ?? [],
+        startMs: clip.startMs,
+        endMs: clip.endMs,
+        included: !unpicked.has(key),
+      };
+    });
+}
+
+/** How many clips the link will carry. */
+export function recapClipCount(share: CompetitionShare): number {
+  return share.routines
+    .flatMap(routine => routine.performances)
+    .flatMap(performance => performance.clips)
+    .filter(clip => clip.included).length;
+}
+
 /** A chosen picture that is no longer a choice goes back to the default: the first photo, else the first video. */
 function resolvePreview(
-  choices: RecapMediaChoice[],
+  choices: RecapPreviewOption[],
   choice: RecapPreviewChoice
-): RecapMediaChoice | null {
+): RecapPreviewOption | null {
   if (choice === "none") return null;
   const chosen = choices.find(item => item.key === choice);
   return chosen ?? choices.find(item => item.kind === "photo") ?? choices[0] ?? null;
@@ -233,6 +288,12 @@ export function buildCompetitionShare(
               return { kind: result.kind, text: resultText(result), detail: detailText || null };
             }),
             media: recapMediaChoices(detail.media, options.unpicked, detail.appearance.id),
+            clips: recapClipChoices(
+              detail.media,
+              input.clips ?? {},
+              options.unpicked,
+              detail.appearance.id
+            ),
           };
         }),
       };
@@ -250,10 +311,26 @@ export function buildCompetitionShare(
       .map(item => item.id)
   );
   const media = recapMediaChoices(input.eventMedia, options.unpicked, "event");
-  const previewChoices = [
-    ...media,
-    ...routines.flatMap(routine => routine.performances.flatMap(p => p.media)),
-  ].filter(item => item.included && (item.kind === "photo" || readyVideos.has(item.id)));
+  const performances = routines.flatMap(routine => routine.performances);
+  const previewChoices: RecapPreviewOption[] = [
+    ...[...media, ...performances.flatMap(p => p.media)]
+      .filter(item => item.included && (item.kind === "photo" || readyVideos.has(item.id)))
+      .map(item => ({
+        key: item.key,
+        id: item.id,
+        kind: item.kind,
+        thumbUrl: `/api/photo/${item.id}/thumb`,
+      })),
+    ...performances
+      .flatMap(p => p.clips)
+      .filter(clip => clip.included && clip.thumbUrl && readyVideos.has(clip.videoId))
+      .map(clip => ({
+        key: clip.key,
+        id: clip.id,
+        kind: "clip" as const,
+        thumbUrl: clip.thumbUrl,
+      })),
+  ];
 
   const preview = resolvePreview(previewChoices, options.preview ?? "default");
 
@@ -268,8 +345,7 @@ export function buildCompetitionShare(
     routines,
     media,
     previewChoices,
-    preview: preview?.id ?? null,
-    previewKey: preview?.key ?? null,
+    preview,
   };
 }
 
@@ -317,15 +393,17 @@ export function recapLinkInput(
         appearanceId: performance.id,
         revision: revisions.get(performance.id) ?? 0,
         mediaIds: includedIds(performance.media),
+        clipIds: includedIds(performance.clips),
       })),
     })),
     mediaIds: includedIds(share.media),
-    previewMediaId: share.preview ?? 0,
+    previewMediaId: share.preview && share.preview.kind !== "clip" ? share.preview.id : 0,
+    previewClipId: share.preview?.kind === "clip" ? share.preview.id : 0,
     ...layout,
     introduction: layout.introduction ?? "",
   };
 }
 
-function includedIds(media: RecapMediaChoice[]): number[] {
+function includedIds(media: { id: number; included: boolean }[]): number[] {
   return media.filter(item => item.included).map(item => item.id);
 }

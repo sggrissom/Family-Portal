@@ -26,9 +26,13 @@ type RecapLink struct {
 	ExpiresAt time.Time
 	Recap     PublishedRecap
 	Media     []RecapMediaPick
+	Clips     []RecapClipPick
 	// PreviewImageId is the picked photo or video shown in social preview
 	// cards, or 0 for none.
 	PreviewImageId int
+	// PreviewClipId is instead a picked clip whose frozen poster is the
+	// preview, or 0.
+	PreviewClipId int
 	// SnapshotLabel is the text an older iOS app sent with a snapshot and
 	// still shows in its list of links; empty for everything else.
 	SnapshotLabel string
@@ -43,6 +47,32 @@ type RecapMediaPick struct {
 	Performance  int
 	AppearanceId int
 	ImageId      int
+}
+
+// A RecapClipPick is one clip the sender chose, kept server-side only, with
+// its bounds, poster and title frozen as they were when the link was made
+// (ADR 0005). Like a media pick, its position in RecapLink.Clips is its public
+// address. Names are the cast tagged on the clip, empty when names were hidden.
+type RecapClipPick struct {
+	Routine      int
+	Performance  int
+	AppearanceId int
+	ClipId       int
+	StartMs      int
+	EndMs        int
+	PosterMs     int
+	Title        string
+	Names        []string
+
+	personIds []int
+}
+
+func (p RecapClipPick) bounds() ClipBounds {
+	return ClipBounds{ClipId: p.ClipId, StartMs: p.StartMs, EndMs: p.EndMs}
+}
+
+func (p RecapClipPick) poster() ClipBounds {
+	return clipStill(p.ClipId, p.PosterMs)
 }
 
 // PublishedRecap is the structure of the event as the server read it from
@@ -65,6 +95,8 @@ type PublishedRecap struct {
 	Cover *RecapMedia `json:"cover"`
 	// Media is the event's own picks, filled on each read and never stored.
 	Media []RecapMedia `json:"media"`
+	// Highlights are the link's live clip picks, filled on each read and never stored.
+	Highlights []RecapHighlight `json:"highlights"`
 
 	legacySnapshotLabel string `json:"-"`
 }
@@ -119,6 +151,17 @@ type RecapMedia struct {
 	URL    string `json:"url"`
 	Index  int    `json:"index"`
 	Status string `json:"status,omitempty"`
+}
+
+// RecapHighlight is what a recipient sees of a picked clip: never its id or
+// its video's. URL is its poster; Index is what GetRecapHighlightPlayback
+// takes.
+type RecapHighlight struct {
+	Index  int      `json:"index"`
+	URL    string   `json:"url"`
+	Title  string   `json:"title"`
+	Status string   `json:"status"`
+	Names  []string `json:"names"`
 }
 
 // A PublishedResult with Individual set belonged to one dancer; DancerName
@@ -235,8 +278,23 @@ func PackRecapMediaPick(self *RecapMediaPick, buf *vpack.Buffer) {
 	vpack.Int(&self.ImageId, buf)
 }
 
+func PackRecapClipPick(self *RecapClipPick, buf *vpack.Buffer) {
+	version := vpack.Version(2, buf)
+	vpack.Int(&self.Routine, buf)
+	vpack.Int(&self.Performance, buf)
+	vpack.Int(&self.AppearanceId, buf)
+	vpack.Int(&self.ClipId, buf)
+	vpack.Int(&self.StartMs, buf)
+	vpack.Int(&self.EndMs, buf)
+	vpack.Int(&self.PosterMs, buf)
+	vpack.String(&self.Title, buf)
+	if version >= 2 {
+		vpack.Slice(&self.Names, vpack.String, buf)
+	}
+}
+
 func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
-	version := vpack.Version(4, buf)
+	version := vpack.Version(6, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Int(&self.EventId, buf)
@@ -255,6 +313,12 @@ func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
 		vpack.String(&self.SnapshotLabel, buf)
 	} else {
 		self.SnapshotLabel = self.Recap.legacySnapshotLabel
+	}
+	if version >= 5 {
+		vpack.Slice(&self.Clips, PackRecapClipPick, buf)
+	}
+	if version >= 6 {
+		vpack.Int(&self.PreviewClipId, buf)
 	}
 }
 
@@ -352,7 +416,10 @@ type RecapInput struct {
 	MediaIds     []int               `json:"mediaIds"`
 	// PreviewMediaId is one of the picked photos or ready videos, or 0 for no
 	// preview picture.
-	PreviewMediaId  int    `json:"previewMediaId"`
+	PreviewMediaId int `json:"previewMediaId"`
+	// PreviewClipId is instead one of the picked clips, whose poster becomes
+	// the preview picture; 0 when the preview is media or none.
+	PreviewClipId   int    `json:"previewClipId,omitempty"`
 	GroupBy         string `json:"groupBy,omitempty"`
 	SortByPlacement bool   `json:"sortByPlacement,omitempty"`
 
@@ -397,6 +464,8 @@ type RecapPerformanceInput struct {
 	AppearanceId int   `json:"appearanceId"`
 	Revision     int   `json:"revision"`
 	MediaIds     []int `json:"mediaIds"`
+	// ClipIds are clips of videos attached to this performance; older apps send none.
+	ClipIds []int `json:"clipIds,omitempty"`
 }
 
 type CreateRecapLinkRequest struct {
@@ -448,6 +517,13 @@ type GetRecapResponse struct {
 
 // Index is the video's place in the recap, as in its /media/<index> address.
 type GetRecapVideoPlaybackRequest struct {
+	Token string `json:"token"`
+	Index int    `json:"index"`
+}
+
+// Index is the highlight's place in the recap, as in its
+// /media/highlights/<index> address.
+type GetRecapHighlightPlaybackRequest struct {
 	Token string `json:"token"`
 	Index int    `json:"index"`
 }

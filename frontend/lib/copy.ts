@@ -699,6 +699,12 @@ export const copy = {
       videoLabel: (n: number, where: string) => `Video ${n}, ${where}`,
       photoCount: (n: number) => (n === 1 ? "1 photo" : `${n} photos`),
       videoCount: (n: number) => (n === 1 ? "1 video" : `${n} videos`),
+      clipCount: (n: number) => (n === 1 ? "1 clip" : `${n} clips`),
+      clipsIn: (where: string) => `Clips, ${where}`,
+      clipsInLink: (n: number) =>
+        n === 1
+          ? "1 clip goes out with the link, under Highlights."
+          : `${n} clips go out with the link, under Highlights.`,
       groupBy: "Group by",
       groupByDay: "Day",
       groupByNone: "None",
@@ -727,6 +733,14 @@ export const copy = {
       video: (n: number) => `Video ${n}`,
       playVideo: (n: number) => `Play video ${n}`,
       videoComingSoon: "Video coming soon",
+      highlights: "Highlights",
+      clip: (n: number) => `Clip ${n}`,
+      playClip: (n: number) => `Play clip ${n}`,
+      clipComingSoon: "Clip coming soon",
+      playAll: "Play all",
+      everyone: "Everyone",
+      highlightPeople: "Whose clips to show",
+      clipPeople: (names: string[]) => names.join(" & "),
       videoComingSoonNote: "It's still being prepared. Check back in a little while.",
       videoUnavailable: "This video couldn't be loaded.",
       tryAgain: "Try again",

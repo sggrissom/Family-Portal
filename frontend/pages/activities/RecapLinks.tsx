@@ -6,10 +6,14 @@ import * as server from "../../server";
 import { copy } from "../../lib/copy";
 import {
   CompetitionShare,
+  RecapClipChoice,
   RecapMediaChoice,
   RecapPreviewChoice,
+  recapClipCount,
   recapLinkInput,
 } from "../../lib/share/competitionShare";
+import { clipLabel, clipLengthMs } from "../../lib/clipTimes";
+import { formatDuration } from "../../lib/videoFiles";
 import { ActivityLabels } from "./labels";
 import "./recap-links-styles";
 
@@ -34,6 +38,12 @@ export type RecapLinksState = {
   groupBy: GroupBy | null;
   sortByPlacement: boolean;
   introduction: string;
+  /** Clips by video id, for the videos on the event's performances. */
+  clips: Record<number, server.VideoClip[]>;
+  clipsLoading: boolean;
+  clipsError: string;
+  clipVideoIds: number[];
+  clipsRequest: number;
 };
 
 export function newRecapLinks(): RecapLinksState {
@@ -53,11 +63,20 @@ export function newRecapLinks(): RecapLinksState {
     groupBy: null,
     sortByPlacement: false,
     introduction: "",
+    clips: {},
+    clipsLoading: false,
+    clipsError: "",
+    clipVideoIds: [],
+    clipsRequest: 0,
   };
 }
 
 /** Starts the panel fresh for this event and fetches its existing links. */
-export async function openRecapLinks(state: RecapLinksState, eventId: number) {
+export async function openRecapLinks(
+  state: RecapLinksState,
+  eventId: number,
+  videoIds: number[] = []
+) {
   state.eventId = eventId;
   state.confirming = false;
   state.publishing = false;
@@ -70,10 +89,38 @@ export async function openRecapLinks(state: RecapLinksState, eventId: number) {
   state.groupBy = null;
   state.sortByPlacement = false;
   state.introduction = "";
+  state.clips = {};
+  void loadRecapClips(state, eventId, videoIds);
   const [resp, err] = await server.ListRecapLinks({ eventId });
   if (state.eventId !== eventId) return;
   if (err || !resp) state.loadError = text.loadFailed;
   else state.links = resp.links ?? [];
+  vlens.scheduleRedraw();
+}
+
+async function loadRecapClips(state: RecapLinksState, eventId: number, videoIds: number[]) {
+  const request = ++state.clipsRequest;
+  state.clipVideoIds = videoIds;
+  state.clipsLoading = videoIds.length > 0;
+  state.clipsError = "";
+  const lists = await Promise.all(
+    [...new Set(videoIds)].map(async videoId => {
+      const [resp] = await server.ListVideoClips({ videoId });
+      return [videoId, resp ? (resp.clips ?? []) : null] as const;
+    })
+  );
+  if (state.eventId !== eventId || state.clipsRequest !== request) return;
+  state.clipsLoading = false;
+  if (lists.some(([, clips]) => clips === null)) {
+    state.clipsError = "Couldn't load the clips. Try again before creating a link.";
+  } else {
+    state.clips = Object.fromEntries(lists.map(([id, clips]) => [id, clips ?? []]));
+  }
+  vlens.scheduleRedraw();
+}
+
+function retryRecapClips(state: RecapLinksState) {
+  void loadRecapClips(state, state.eventId, state.clipVideoIds);
   vlens.scheduleRedraw();
 }
 
@@ -83,6 +130,7 @@ function onExpiryChange(state: RecapLinksState, event: Event) {
 }
 
 function setConfirming(state: RecapLinksState, confirming: boolean) {
+  if (confirming && (state.clipsLoading || state.clipsError)) return;
   state.confirming = confirming;
   state.error = "";
   vlens.scheduleRedraw();
@@ -108,7 +156,7 @@ async function onPublish(
   recap: CompetitionShare,
   appearances: server.AppearanceDetail[]
 ) {
-  if (state.publishing) return;
+  if (state.publishing || state.clipsLoading || state.clipsError) return;
   state.publishing = true;
   state.error = "";
   vlens.scheduleRedraw();
@@ -205,9 +253,11 @@ export const RecapLinks = ({
     .filter(item => item.included);
   const photos = picked.filter(item => item.kind === "photo").length;
   const videos = picked.length - photos;
+  const clips = recapClipCount(recap);
   const parts = [
     `${count} ${(count === 1 ? labels.entry : labels.entryPlural).toLowerCase()}`,
     videos ? text.videoCount(videos) : "",
+    clips ? text.clipCount(clips) : "",
     photos ? text.photoCount(photos) : "",
   ].filter(Boolean);
   const included =
@@ -247,7 +297,7 @@ export const RecapLinks = ({
           {recap.preview !== null && (
             <img
               className="recap-link-cover-preview"
-              src={`/api/photo/${recap.preview}/thumb`}
+              src={recap.preview.thumbUrl}
               alt={text.previewTitle}
             />
           )}
@@ -255,7 +305,7 @@ export const RecapLinks = ({
             <button
               type="button"
               className="btn btn-primary"
-              disabled={state.publishing || count === 0}
+              disabled={state.publishing || count === 0 || state.clipsLoading || !!state.clipsError}
               onClick={vlens.cachePartial(onPublish, state, recap, appearances)}
             >
               {state.publishing ? text.publishing : text.publish}
@@ -329,7 +379,7 @@ export const RecapLinks = ({
           <button
             type="button"
             className="btn btn-secondary"
-            disabled={count === 0}
+            disabled={count === 0 || state.clipsLoading || !!state.clipsError}
             onClick={vlens.cachePartial(setConfirming, state, true)}
           >
             <Icon symbol={Link} /> {text.create}
@@ -341,6 +391,15 @@ export const RecapLinks = ({
         <p className="error-message" role="alert">
           {state.error}
         </p>
+      )}
+      {state.clipsLoading && <p role="status">Loading clips…</p>}
+      {state.clipsError && (
+        <div role="alert">
+          <p>{state.clipsError}</p>
+          <button type="button" onClick={vlens.cachePartial(retryRecapClips, state)}>
+            {copy.share.recapPage.tryAgain}
+          </button>
+        </div>
       )}
       <p className="share-dialog-note">{text.turnOffNote}</p>
 
@@ -371,22 +430,27 @@ const RecapMediaPicker = ({
   state: RecapLinksState;
   recap: CompetitionShare;
 }) => {
-  const groups = [{ where: recap.eventName, media: recap.media }]
+  const groups = [{ where: recap.eventName, media: recap.media, clips: [] as RecapClipChoice[] }]
     .concat(
       recap.routines.flatMap(routine =>
         routine.performances.map(performance => ({
           where: [routine.name, performance.when, performance.matchup].filter(Boolean).join(" · "),
           media: performance.media,
+          clips: performance.clips,
         }))
       )
     )
-    .filter(group => group.media.length > 0);
+    .filter(group => group.media.length > 0 || group.clips.length > 0);
   if (groups.length === 0) return null;
-  const hasVideos = groups.some(group => group.media.some(item => item.kind === "video"));
+  const hasVideos = groups.some(
+    group => group.clips.length > 0 || group.media.some(item => item.kind === "video")
+  );
+  const clipCount = recapClipCount(recap);
   const labelOf = new Map(
-    groups.flatMap(group =>
-      group.media.map(item => [item.key, mediaLabel(group.media, item, group.where)] as const)
-    )
+    groups.flatMap(group => [
+      ...group.media.map(item => [item.key, mediaLabel(group.media, item, group.where)] as const),
+      ...group.clips.map(clip => [clip.key, clipLabel(clip)] as const),
+    ])
   );
   return (
     <div className="recap-link-media">
@@ -397,22 +461,60 @@ const RecapMediaPicker = ({
           <legend>{group.where}</legend>
           <div className="recap-link-media-row">
             {group.media.map(item => (
-              <label
-                key={item.key}
-                className={`recap-link-media-item${item.kind === "video" ? " is-video" : ""}`}
-              >
-                <input
-                  type="checkbox"
-                  checked={item.included}
-                  aria-label={mediaLabel(group.media, item, group.where)}
-                  onChange={vlens.cachePartial(onToggleMedia, state, item.key)}
-                />
-                <img src={`/api/photo/${item.id}/thumb`} alt="" loading="lazy" />
-              </label>
+              <div key={item.key} className={item.kind === "video" ? "recap-link-video-picks" : ""}>
+                <label
+                  className={`recap-link-media-item${item.kind === "video" ? " is-video" : ""}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={item.included}
+                    aria-label={mediaLabel(group.media, item, group.where)}
+                    onChange={vlens.cachePartial(onToggleMedia, state, item.key)}
+                  />
+                  <img src={`/api/photo/${item.id}/thumb`} alt="" loading="lazy" />
+                </label>
+                {item.kind === "video" && group.clips.some(clip => clip.videoId === item.id) && (
+                  <ul
+                    className="recap-link-clips"
+                    aria-label={text.clipsIn(mediaLabel(group.media, item, group.where))}
+                  >
+                    {group.clips
+                      .filter(clip => clip.videoId === item.id)
+                      .map(clip => (
+                        <li key={clip.key}>
+                          <label className="recap-link-clip">
+                            <input
+                              type="checkbox"
+                              checked={clip.included}
+                              onChange={vlens.cachePartial(onToggleMedia, state, clip.key)}
+                            />
+                            {clip.thumbUrl ? (
+                              <img src={clip.thumbUrl} alt="" loading="lazy" />
+                            ) : (
+                              <span className="recap-link-clip-poster" />
+                            )}
+                            <span className="recap-link-clip-label">
+                              {clipLabel(clip)}
+                              {clip.people.length > 0 && (
+                                <small className="recap-link-clip-people">
+                                  {clip.people.map(person => person.name).join(", ")}
+                                </small>
+                              )}
+                            </span>
+                            <span className="recap-link-clip-length">
+                              {formatDuration(clipLengthMs(clip))}
+                            </span>
+                          </label>
+                        </li>
+                      ))}
+                  </ul>
+                )}
+              </div>
             ))}
           </div>
         </fieldset>
       ))}
+      {clipCount > 0 && <p className="share-dialog-note">{text.clipsInLink(clipCount)}</p>}
       {recap.previewChoices.length > 0 && (
         <fieldset className="recap-link-media-group recap-link-preview">
           <legend>{text.previewTitle}</legend>
@@ -435,11 +537,11 @@ const RecapMediaPicker = ({
                 <input
                   type="radio"
                   name="recap-preview"
-                  checked={recap.previewKey === item.key}
+                  checked={recap.preview?.key === item.key}
                   aria-label={labelOf.get(item.key)}
                   onChange={vlens.cachePartial(onPreviewChange, state, item.key)}
                 />
-                <img src={`/api/photo/${item.id}/thumb`} alt="" loading="lazy" />
+                <img src={item.thumbUrl} alt="" loading="lazy" />
               </label>
             ))}
           </div>

@@ -12,6 +12,7 @@ import {
   competitionShareText,
   looksUnfinished,
   recapCards,
+  recapClipCount,
   recapLinkInput,
 } from "./competitionShare";
 import { paginate } from "./pagination";
@@ -304,9 +305,15 @@ describe("competition share", () => {
       introduction: "",
       showsNames: false,
       isSnapshot: false,
-      routines: [{ entryId: 1, performances: [{ appearanceId: 10, revision: 4, mediaIds: [] }] }],
+      routines: [
+        {
+          entryId: 1,
+          performances: [{ appearanceId: 10, revision: 4, mediaIds: [], clipIds: [] }],
+        },
+      ],
       mediaIds: [],
       previewMediaId: 0,
+      previewClipId: 0,
       groupBy: "",
       sortByPlacement: false,
     });
@@ -362,6 +369,101 @@ describe("competition share", () => {
     expect(recapLinkInput(share, withMedia()).routines[0].performances[0].mediaIds).toEqual([
       32, 33,
     ]);
+  });
+
+  const clip = (
+    id: number,
+    videoId: number,
+    fields: Partial<server.VideoClip> = {}
+  ): server.VideoClip => ({
+    id,
+    familyId: 7,
+    sourceImageId: videoId,
+    startMs: 1000,
+    endMs: 4000,
+    posterMs: 2000,
+    title: "",
+    createdBy: 1,
+    createdAt: "",
+    updatedAt: "",
+    revision: 1,
+    personIds: [],
+    people: [],
+    createdByName: "",
+    thumbUrl: `/api/photo/${videoId}/clip/${id}/2000`,
+    unplayable: false,
+    ...fields,
+  });
+  const clips = {
+    32: [
+      clip(71, 32, { title: "Entrance", people: [{ id: 5, name: "Clara" }] }),
+      clip(72, 32, { unplayable: true }),
+    ],
+    35: [clip(73, 35, { startMs: 0, endMs: 1500 })],
+    36: [clip(74, 36)],
+  };
+
+  it("lists the clips of each included performance's videos, all ticked, leaving unplayable ones out", () => {
+    const share = buildCompetitionShare(
+      { ...input(withMedia()), clips },
+      { ...options, unpicked: new Set(["11:32"]) },
+      "Nov 21, 2026"
+    );
+    expect(share.routines[0].performances[0].clips).toEqual([
+      {
+        key: "11:clip:71",
+        id: 71,
+        videoId: 32,
+        thumbUrl: "/api/photo/32/clip/71/2000",
+        title: "Entrance",
+        people: [{ id: 5, name: "Clara" }],
+        startMs: 1000,
+        endMs: 4000,
+        included: true,
+      },
+      {
+        key: "11:clip:73",
+        id: 73,
+        videoId: 35,
+        thumbUrl: "/api/photo/35/clip/73/2000",
+        title: "",
+        people: [],
+        startMs: 0,
+        endMs: 1500,
+        included: true,
+      },
+    ]);
+    expect(share.routines[1].performances[0].clips).toEqual([]);
+    const sent = recapLinkInput(share, withMedia());
+    expect(sent.routines.map(r => r.performances[0].clipIds)).toEqual([[71, 73], []]);
+    expect(sent.routines[0].performances[0].mediaIds).not.toContain(32);
+    expect(recapClipCount(share)).toBe(2);
+  });
+
+  it("leaves unticked clips out of the link without touching their whole video", () => {
+    const share = buildCompetitionShare(
+      { ...input(withMedia()), clips },
+      { ...options, unpicked: new Set(["11:clip:71"]) },
+      "Nov 21, 2026"
+    );
+    const sent = recapLinkInput(share, withMedia()).routines[0].performances[0];
+    expect(sent.clipIds).toEqual([73]);
+    expect(sent.mediaIds).toContain(32);
+    expect(recapClipCount(share)).toBe(1);
+  });
+
+  it("drops a left-out performance's clips from the link", () => {
+    const share = buildCompetitionShare(
+      { ...input(withMedia()), clips },
+      { ...options, omitted: new Set([2]) },
+      "Nov 21, 2026"
+    );
+    expect(
+      recapLinkInput(share, withMedia()).routines.flatMap(r =>
+        r.performances.flatMap(p => p.clipIds)
+      )
+    ).toEqual([]);
+    expect(recapClipCount(share)).toBe(0);
   });
 
   const eventMedia = [
@@ -477,8 +579,45 @@ describe("competition share", () => {
       "Nov 21, 2026"
     );
     expect(share.previewChoices.map(item => item.key)).toEqual(["event:41", "11:41"]);
-    expect(share.previewKey).toBe("11:41");
-    expect(share.preview).toBe(41);
+    expect(share.preview?.key).toBe("11:41");
+    expect(recapLinkInput(share, details).previewMediaId).toBe(41);
+  });
+
+  it("offers ticked clip posters of ready videos as preview pictures, after the photos and videos", () => {
+    const withPosterless = { ...clips, 32: [...clips[32], clip(75, 32, { thumbUrl: "" })] };
+    const choicesOf = (unpicked: string[]) =>
+      buildCompetitionShare(
+        { ...input(withMedia()), clips: withPosterless },
+        { ...options, unpicked: new Set(unpicked) },
+        "Nov 21, 2026"
+      ).previewChoices.map(item => [item.key, item.thumbUrl]);
+    expect(choicesOf([])).toEqual([
+      ["11:31", "/api/photo/31/thumb"],
+      ["11:32", "/api/photo/32/thumb"],
+      ["11:33", "/api/photo/33/thumb"],
+      ["11:clip:71", "/api/photo/32/clip/71/2000"],
+    ]);
+    expect(choicesOf(["11:clip:71"]).map(([key]) => key)).not.toContain("11:clip:71");
+  });
+
+  it("sends a chosen clip poster as the preview instead of a photo or video", () => {
+    const choose = (preview: string, unpicked: string[] = []) =>
+      recapLinkInput(
+        buildCompetitionShare(
+          { ...input(withMedia()), clips },
+          { ...options, preview, unpicked: new Set(unpicked) },
+          "Nov 21, 2026"
+        ),
+        withMedia()
+      );
+    expect(choose("11:clip:71")).toMatchObject({ previewMediaId: 0, previewClipId: 71 });
+    expect(choose("11:31")).toMatchObject({ previewMediaId: 31, previewClipId: 0 });
+    expect(choose("none")).toMatchObject({ previewMediaId: 0, previewClipId: 0 });
+    expect(choose("11:clip:73")).toMatchObject({ previewMediaId: 31, previewClipId: 0 });
+    expect(choose("default", ["11:31", "11:32", "11:33"])).toMatchObject({
+      previewMediaId: 0,
+      previewClipId: 71,
+    });
   });
 });
 

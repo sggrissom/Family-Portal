@@ -67,7 +67,8 @@ Everything a person entered or decided:
   plus the photo's analysis version
 - **videos** and their files, with **transcripts** as a person left them
   (edited or removed included)
-- **clips**: each clip's bounds, poster frame and title, keyed to its video.
+- **clips**: each clip's bounds, poster frame, title and people, keyed to its
+  video.
   Only the Everything archive carries them, since only it carries the video
   files; each video file is still exported once
 - **places**
@@ -108,7 +109,7 @@ them again.
 | memberships (`family_membership`) | account state. Whoever imports is a member of the target family already |
 | the family's **video setting** | account state. Only an admin turns video on, so an import mustn't. Restored families get video when an admin turns it on |
 | chat | conversation between accounts, not family records |
-| family links, person-family links, the family page, recap links | sharing state, set up again on the target site |
+| family links, person-family links, the family page, recap links and the clip files rendered for them | sharing state, set up again on the target site |
 | tag suggestions and their bookkeeping | regenerated as photos are analysed |
 | appearance sync mutations and tombstones | bookkeeping for offline clients |
 | in-flight video uploads and archive imports | not finished media or family data |
@@ -226,6 +227,10 @@ An import always merges into the chosen family. There is one merge behaviour
   that video's duration. A clip whose video didn't come in, or that doesn't
   fit it, is skipped and counted in the `clips` section. An archive from
   before clips imports with none.
+- A clip's people are mapped to the people the import brought in or matched.
+  One who isn't in the file is left off the clip and counted in the `clips`
+  section's `peopleDropped`. Clips from an archive before people on clips
+  import with none.
 
 An import never reads or writes another family's data: the target family is
 resolved from the importer's own memberships, and people are matched only

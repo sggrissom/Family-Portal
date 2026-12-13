@@ -636,12 +636,18 @@ bounds are a convenience, not access control. Clips are never gallery items;
 a client that ignores them still sees each video as one item.
 
 A clip is `{id, familyId, sourceImageId, startMs, endMs, posterMs, title,
-createdBy, createdByName, createdAt, updatedAt, revision, thumbUrl,
-unplayable}`;
+personIds, people, createdBy, createdByName, createdAt, updatedAt, revision,
+thumbUrl, unplayable}`;
 `createdByName` is who added it, for display. Times are whole milliseconds from
 the start of the video; `endMs` is exclusive and `posterMs` lies in
 `[startMs, endMs)`. An empty `title` means "show the time range". A clip has
 no record time of its own; show its video's.
+
+`personIds` are the people in the clip, in the order they were tagged, and
+`people` is the same list as `{id, name}` for display. Both are empty for an
+untagged clip; tagging is optional. Deleting a person removes them from every
+clip (advancing its `revision`), and merging people moves the clip to the
+person merged into.
 
 If the video is processed again and comes out shorter, clips are returned
 trimmed to its new `durationMs` (with `posterMs` moved to the middle if the
@@ -649,28 +655,38 @@ trim left it outside). One left under 500 ms comes back with `unplayable`
 true: list it, but don't play it. Nothing is deleted; editing it to bounds
 that fit, or deleting it, works as usual.
 
-**`ListVideoClips`** `{videoId}` → `{clips}`
+**`ListVideoClips`** `{videoId}` → `{clips, people}`
 
 - Needs view access to the video. Clips come in start order, ties by `id`.
+- `people` are the choices for tagging: `{id, name, inCast}` for everyone in
+  the video's family. When the video is attached to a performance, that
+  performance's cast comes first with `inCast` true, then the rest of the
+  family, each part by name.
 - A missing video, a photo, or one in another family is `ErrClipNotFound`.
 
-**`CreateVideoClip`** `{videoId, startMs, endMs, posterMs, title}` → `{clip}`
+**`CreateVideoClip`** `{videoId, startMs, endMs, posterMs, title, personIds}` →
+`{clip}`
 
 - Needs edit access to the video; view-only members get `ErrClipNotFound`.
 - The video must be ready (`status` 0 with a playback file), else
   `ErrClipVideoNotReady`.
 - `0 <= startMs`, `endMs - startMs >= 500`, `endMs <= durationMs`, and
   `posterMs` inside the clip. The title is trimmed, at most 120 characters.
+- Every person in `personIds` must belong to the video's family, else
+  `ErrPersonNotFound`. Duplicates are dropped; the order is kept.
 - Clips do not count toward the upload allowance.
 
-**`UpdateVideoClip`** `{id, revision, startMs, endMs, posterMs, title}` →
-`{clip}`
+**`UpdateVideoClip`** `{id, revision, startMs, endMs, posterMs, title,
+personIds}` → `{clip}`
 
 - Anyone with edit access to the video can edit any of its clips, whoever
   added them. The clip keeps its `id`, its video and `createdBy`; `revision`
   goes up by one.
 - `revision` must be the one the client last read, else `ErrClipChanged`:
-  offer to reload. Bounds and title are checked as on create.
+  offer to reload. Bounds, title and people are checked as on create.
+- `personIds` replaces the clip's people; send `[]` to clear them. Leaving
+  it out (or `null`) keeps them, so a build that doesn't know about people
+  can still edit a clip without dropping its tags.
 - A missing clip, or one the caller cannot edit, is `ErrClipNotFound`.
 
 **`DeleteVideoClip`** `{id, revision}` → `{}`
@@ -1123,6 +1139,15 @@ reach it.
   family's media is refused with "That recap includes a photo or video that
   isn't in this event". A video still processing is accepted. An empty or
   missing list sends the performance text-only.
+- Each performance may also send `clipIds`, the clips the sender left ticked
+  from the videos attached to that performance (all of them by default, and
+  independent of whether the whole video is ticked). The server freezes each
+  clip's bounds, poster and title into the link, so later clip edits don't
+  reach it, and renders the stretch into its own file. A clip whose video is
+  no longer attached to that performance, failed or deleted, a clip with
+  nothing playable left, and an unknown or repeated id are skipped; another
+  family's clip is refused like its media. Older apps that send no `clipIds`
+  create links without clips.
 - The recap itself may send `mediaIds` for the event's own photos and videos
   (team photo, venue), ticked by default like a performance's. Each must be
   attached to this event; it is skipped or refused the same way.
@@ -1133,11 +1158,20 @@ reach it.
   0. It must be one of the ticked items, and a video must be ready (it has no
   poster before then); anything else is refused with "Choose a preview picture
   from the photos and videos in the link". A preview whose item was skipped
-  becomes 0. The `/recap/<token>` page is served
-  with the event name and, unless it's 0, an `og:image` at
-  `/recap/<token>/preview`: a resized copy of the photo or the video's poster,
-  served only while the link is live and the item is ready. If that item
-  later drops out, the link shows no picture rather than another one.
+  becomes 0.
+- Instead of `previewMediaId`, the recap may send `previewClipId`: one of the
+  ticked `clipIds`, whose poster as frozen into the link becomes the preview.
+  Offer ticked clips of ready videos that have a poster, after the photos and
+  videos. Sending both, or a clip that isn't ticked or whose video isn't
+  ready, is refused with the same error; a clip that was skipped becomes no
+  image. Older apps that send neither keep working.
+- The `/recap/<token>` page is served
+  with the event name and, unless there is no preview, an `og:image` at
+  `/recap/<token>/preview`: a resized copy of the photo, the video's poster or
+  the clip's frozen poster, served only while the link is live and the item is
+  ready. If that item later drops out (for a clip: the clip or its video is
+  deleted, or its video is taken off the performance), the link shows no
+  picture rather than another one.
 - The response's `url` holds the only copy of the token. The server stores a
   hash, so neither `ListRecapLinks` nor anything else can return the URL again.
 - `GetRecap { token }` answers without signing in. It is what the `/recap/`
@@ -1154,6 +1188,19 @@ reach it.
   The recap's own `media` holds the event's picked photos and videos, shown
   above the routines; they drop out the same way when deleted or taken off the
   event.
+  The recap's `highlights` holds its picked clips as `{index, url, title,
+  status, names}`: `title` is the clip's title when the link was made (may be
+  empty), `names` the people tagged on the clip then, limited to the cast of
+  the routines the recap includes (always a list; empty when the sender hid
+  names, and for links made before names were kept), `status` is "ready" or "processing" (the clip's own file is still
+  being made), and `url` is `/recap/<token>/media/highlights/<index>`, the
+  clip's poster as it was when the link was made: a still rendered with the
+  clip's file, and until that is ready the clip's current poster if it hasn't
+  moved since (404 otherwise). A highlight
+  drops out when its clip or video is deleted, its video is taken off the
+  performance, or its file couldn't be made. Links made before clips have an
+  empty list. The web page offers a chip per name (plus Everyone) that narrows
+  the tiles and Play all, and labels an untitled clip with its names.
 - `GetRecapVideoPlayback { token, index }` answers without signing in, for the
   video at `/recap/<token>/media/<index>`. It returns `{status, playbackUrl,
   mimeType, expiresAt}`: a signed address to the playback copy only (no
@@ -1162,6 +1209,10 @@ reach it.
   processing. Ask again once `expiresAt` passes. The family's video setting
   doesn't apply. A dead link, or an index that isn't a live video, gets "This
   link isn't available".
+- `GetRecapHighlightPlayback { token, index }` is the same for the highlight at
+  `/recap/<token>/media/highlights/<index>`. It signs only the clip's own
+  rendered file, never its video's, and returns an empty `playbackUrl` while
+  that file is being made.
 - `ListRecapLinks { eventId }` returns the event's links, newest first, expired
   ones included with `expired: true`. `RevokeRecapLink { id }` deletes one. It
   is allowed for the link's creator or a family admin, as `canRevoke` says.
@@ -1242,6 +1293,7 @@ header; there is no faster path.
 | websocket | 30 | 5 min | `/ws/chat` connects |
 | photo-read | 600 | 5 min | `/api/photo/*`, `/api/media/object/*` |
 | recap-read | 60 | 5 min | `/recap/*` pages, `GetRecap` and `GetRecapVideoPlayback` |
+| recap-playback | 300 | 5 min | `GetRecapHighlightPlayback` |
 | recap-media | 600 | 5 min | `/recap/*/media/*` and `/recap/*/preview` |
 | **default** | **300** | **1 min** | everything else under `/api/` and `/rpc/` |
 

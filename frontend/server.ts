@@ -1076,6 +1076,11 @@ export interface GetRecapVideoPlaybackResponse {
     expiresAt: string
 }
 
+export interface GetRecapHighlightPlaybackRequest {
+    token: string
+    index: number
+}
+
 export interface GetFamilyPageSettingsRequest {
     familyId: number
 }
@@ -1646,6 +1651,7 @@ export interface ListVideoClipsRequest {
 
 export interface ListVideoClipsResponse {
     clips: VideoClip[]
+    people: ClipPersonChoice[]
 }
 
 export interface CreateVideoClipRequest {
@@ -1654,6 +1660,7 @@ export interface CreateVideoClipRequest {
     endMs: number
     posterMs: number
     title: string
+    personIds: number[]
 }
 
 export interface VideoClipResponse {
@@ -1667,6 +1674,7 @@ export interface UpdateVideoClipRequest {
     endMs: number
     posterMs: number
     title: string
+    personIds: number[]
 }
 
 export interface DeleteVideoClipRequest {
@@ -2566,6 +2574,7 @@ export interface RecapInput {
     routines: RecapRoutineInput[]
     mediaIds: number[]
     previewMediaId: number
+    previewClipId: number
     groupBy: string
     sortByPlacement: boolean
 }
@@ -2597,6 +2606,7 @@ export interface PublishedRecap {
     sortByPlacement: boolean
     cover: RecapMedia | null
     media: RecapMedia[]
+    highlights: RecapHighlight[]
 }
 
 export interface FamilyPageSettings {
@@ -2941,9 +2951,17 @@ export interface VideoClip {
     createdAt: string
     updatedAt: string
     revision: number
+    personIds: number[]
+    people: ClipPerson[]
     createdByName: string
     thumbUrl: string
     unplayable: boolean
+}
+
+export interface ClipPersonChoice {
+    id: number
+    name: string
+    inCast: boolean
 }
 
 export interface ImportSection {
@@ -2951,6 +2969,7 @@ export interface ImportSection {
     imported: number
     merged: number
     skipped: number
+    peopleDropped: number
 }
 
 export interface ImportPerson {
@@ -3384,6 +3403,14 @@ export interface RecapMedia {
     status: string
 }
 
+export interface RecapHighlight {
+    index: number
+    url: string
+    title: string
+    status: string
+    names: string[]
+}
+
 export interface FamilyPageMemberSettings {
     personId: number
     name: string
@@ -3440,6 +3467,11 @@ export interface BookItem {
     photoId: number
     caption: string
     pinned: boolean
+}
+
+export interface ClipPerson {
+    id: number
+    name: string
 }
 
 export interface PerformanceStats {
@@ -3526,6 +3558,7 @@ export interface RecapPerformanceInput {
     appearanceId: number
     revision: number
     mediaIds: number[]
+    clipIds: number[]
 }
 
 export interface PublishedCastMember {
@@ -3979,6 +4012,10 @@ export async function GetRecap(data: GetRecapRequest): Promise<rpc.Response<GetR
 
 export async function GetRecapVideoPlayback(data: GetRecapVideoPlaybackRequest): Promise<rpc.Response<GetRecapVideoPlaybackResponse>> {
     return await rpc.call<GetRecapVideoPlaybackResponse>('GetRecapVideoPlayback', JSON.stringify(data));
+}
+
+export async function GetRecapHighlightPlayback(data: GetRecapHighlightPlaybackRequest): Promise<rpc.Response<GetRecapVideoPlaybackResponse>> {
+    return await rpc.call<GetRecapVideoPlaybackResponse>('GetRecapHighlightPlayback', JSON.stringify(data));
 }
 
 export async function GetFamilyPageSettings(data: GetFamilyPageSettingsRequest): Promise<rpc.Response<FamilyPageSettingsResponse>> {

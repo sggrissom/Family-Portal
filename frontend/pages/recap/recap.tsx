@@ -231,6 +231,7 @@ const Recap = ({
           byDancer={recap.groupBy === "dancer"}
         />
       )}
+      <Highlights highlights={recap.highlights ?? []} token={token} />
       {!showingHasVideo && eventMedia}
       {groups.map(group => (
         <preact.Fragment key={group.label}>
@@ -568,6 +569,22 @@ type VideoState = {
 
 const MAX_RENEWALS = 3;
 
+type PlaybackOwner = { video: HTMLVideoElement | null; pending: VideoState | null };
+const usePlaybackOwner = vlens.declareHook(
+  (token: string): PlaybackOwner => ({ video: null, pending: null })
+);
+
+function claimPlayback(
+  owner: PlaybackOwner,
+  video: HTMLVideoElement | null,
+  pending: VideoState | null = null
+) {
+  if (owner.pending && owner.pending !== pending) owner.pending.resumePlaying = false;
+  if (owner.video && owner.video !== video) owner.video.pause();
+  owner.video = video;
+  owner.pending = pending;
+}
+
 const useVideoState = vlens.declareHook(
   (url: string): VideoState => ({
     playback: null,
@@ -582,23 +599,43 @@ const useVideoState = vlens.declareHook(
   })
 );
 
-async function loadPlayback(state: VideoState, token: string, index: number) {
+type PlaybackLoader = (req: {
+  token: string;
+  index: number;
+}) => Promise<rpc.Response<server.GetRecapVideoPlaybackResponse>>;
+
+const videoPlayback: PlaybackLoader = req => server.GetRecapVideoPlayback(req);
+const highlightPlayback: PlaybackLoader = req => server.GetRecapHighlightPlayback(req);
+
+async function loadPlayback(state: VideoState, load: PlaybackLoader, token: string, index: number) {
   state.requested = true;
-  const [resp] = await server.GetRecapVideoPlayback({ token, index });
+  const [resp] = await load({ token, index });
   state.playback = resp ?? null;
   state.failed = !resp;
   vlens.scheduleRedraw();
 }
 
-function renew(state: VideoState, token: string, index: number, video: HTMLVideoElement | null) {
+function renew(
+  state: VideoState,
+  load: PlaybackLoader,
+  token: string,
+  index: number,
+  video: HTMLVideoElement | null
+) {
   state.renewals++;
   state.resumeAt = video?.currentTime ?? 0;
   state.resumePlaying = state.playing;
   state.playback = null;
-  loadPlayback(state, token, index);
+  loadPlayback(state, load, token, index);
 }
 
-function onVideoError(state: VideoState, token: string, index: number, event: Event) {
+function onVideoError(
+  state: VideoState,
+  load: PlaybackLoader,
+  token: string,
+  index: number,
+  event: Event
+) {
   const video = event.currentTarget as HTMLVideoElement;
   const playback = state.playback;
   if (!playback || !playback.playbackUrl) return;
@@ -609,18 +646,18 @@ function onVideoError(state: VideoState, token: string, index: number, event: Ev
     new Date(playback.expiresAt).getTime()
   );
   if (problem === "expired" && state.renewals < MAX_RENEWALS) {
-    renew(state, token, index, video);
+    renew(state, load, token, index, video);
     return;
   }
   state.failed = true;
   vlens.scheduleRedraw();
 }
 
-function onTryAgain(state: VideoState, token: string, index: number) {
+function onTryAgain(state: VideoState, load: PlaybackLoader, token: string, index: number) {
   state.renewals = 0;
   state.failed = false;
   state.posterBroken = false;
-  renew(state, token, index, null);
+  renew(state, load, token, index, null);
 }
 
 function onLoadedMetadata(state: VideoState, event: Event) {
@@ -631,9 +668,18 @@ function onLoadedMetadata(state: VideoState, event: Event) {
   state.resumePlaying = false;
 }
 
-function onPlayState(state: VideoState, event: Event) {
+function onPlayState(
+  state: VideoState,
+  owner: PlaybackOwner,
+  onStart: (() => void) | undefined,
+  event: Event
+) {
   state.playing = !(event.currentTarget as HTMLVideoElement).paused;
-  if (state.playing) state.started = true;
+  if (state.playing) {
+    claimPlayback(owner, event.currentTarget as HTMLVideoElement, state);
+    state.started = true;
+    onStart?.();
+  }
 }
 
 function onPosterError(state: VideoState) {
@@ -641,42 +687,69 @@ function onPosterError(state: VideoState) {
   vlens.scheduleRedraw();
 }
 
-/** Plays inside the tap itself, which iOS Safari requires, then hands off to native controls. */
-function onPlayTap(state: VideoState, event: Event) {
+/**
+ * Plays inside the tap itself, which iOS Safari requires, then hands off to native controls.
+ * A clip with no playback yet asks for it now and starts once it arrives.
+ */
+function onPlayTap(
+  state: VideoState,
+  load: PlaybackLoader,
+  token: string,
+  index: number,
+  owner: PlaybackOwner,
+  onStart: (() => void) | undefined,
+  event: Event
+) {
   const frame = (event.currentTarget as HTMLElement).parentElement;
-  frame
-    ?.querySelector("video")
-    ?.play()
-    .catch(() => {});
+  const video = frame?.querySelector("video") ?? null;
+  onStart?.();
+  claimPlayback(owner, video, state);
+  video?.play().catch(() => {});
   state.started = true;
+  if (!state.playback) state.resumePlaying = true;
+  if (!state.requested) {
+    loadPlayback(state, load, token, index);
+  }
   vlens.scheduleRedraw();
 }
+
+type Playable = { url: string; index: number; status: string };
 
 const RecapVideo = ({
   video,
   token,
   number,
+  highlight = false,
+  onStart,
 }: {
-  video: server.RecapMedia;
+  video: Playable;
   token: string;
   number: number;
+  highlight?: boolean;
+  onStart?: () => void;
 }) => {
   const text = copy.share.recapPage;
-  const label = text.video(number);
+  const label = highlight ? text.clip(number) : text.video(number);
+  const playLabel = highlight ? text.playClip(number) : text.playVideo(number);
+  const load = highlight ? highlightPlayback : videoPlayback;
   const state = useVideoState(video.url);
+  const owner = usePlaybackOwner(token);
   const processing =
     video.status === "processing" || (state.playback !== null && !state.playback.playbackUrl);
   if (processing) {
     return (
       <div className="recap-video recap-video-soon" role="status" aria-label={label}>
+        {highlight && !state.posterBroken && (
+          <img src={video.url} alt="" onError={vlens.cachePartial(onPosterError, state)} />
+        )}
         <div className="recap-video-message">
-          <strong>{text.videoComingSoon}</strong>
+          <strong>{highlight ? text.clipComingSoon : text.videoComingSoon}</strong>
           <span>{text.videoComingSoonNote}</span>
         </div>
       </div>
     );
   }
-  if (!state.requested) loadPlayback(state, token, video.index);
+  if (!state.requested && !highlight) loadPlayback(state, load, token, video.index);
   if (state.failed) {
     return (
       <div className="recap-video recap-video-soon" role="alert" aria-label={label}>
@@ -688,7 +761,7 @@ const RecapVideo = ({
           <button
             type="button"
             className="recap-try-again"
-            onClick={vlens.cachePartial(onTryAgain, state, token, video.index)}
+            onClick={vlens.cachePartial(onTryAgain, state, load, token, video.index)}
           >
             {text.tryAgain}
           </button>
@@ -697,40 +770,253 @@ const RecapVideo = ({
     );
   }
   const playback = state.playback;
-  if (!playback) {
+  if (!playback && !highlight) {
     return (
       <div className="recap-video">
         {!state.posterBroken && (
           <img src={video.url} alt={label} onError={vlens.cachePartial(onPosterError, state)} />
         )}
-        <button type="button" className="recap-play" aria-label={text.playVideo(number)} disabled />
+        <button type="button" className="recap-play" aria-label={playLabel} disabled />
       </div>
     );
   }
   return (
     <div className="recap-video">
       <video
-        key={playback.playbackUrl}
-        src={uploadUrl(playback.playbackUrl)}
+        key={state.renewals}
+        src={playback ? uploadUrl(playback.playbackUrl) : undefined}
         poster={video.url}
         aria-label={label}
         controls={state.started}
         playsInline
-        preload="none"
-        onError={vlens.cachePartial(onVideoError, state, token, video.index)}
+        preload={state.resumePlaying ? "auto" : "none"}
+        onError={vlens.cachePartial(onVideoError, state, load, token, video.index)}
         onLoadedMetadata={vlens.cachePartial(onLoadedMetadata, state)}
-        onPlay={vlens.cachePartial(onPlayState, state)}
-        onPause={vlens.cachePartial(onPlayState, state)}
+        onPlay={vlens.cachePartial(onPlayState, state, owner, onStart)}
+        onPause={vlens.cachePartial(onPlayState, state, owner, undefined)}
       />
       {!state.started && (
         <button
           type="button"
           className="recap-play"
-          aria-label={text.playVideo(number)}
-          onClick={vlens.cachePartial(onPlayTap, state)}
+          aria-label={playLabel}
+          onClick={event => onPlayTap(state, load, token, video.index, owner, onStart, event)}
         />
       )}
     </div>
+  );
+};
+
+type PlayAllState = {
+  playing: Playable | null;
+  video: HTMLVideoElement | null;
+  renewed: boolean;
+  turn: number;
+};
+
+const usePlayAllState = vlens.declareHook(
+  (token: string): PlayAllState => ({ playing: null, video: null, renewed: false, turn: 0 })
+);
+
+function isPlayable(item: Playable): boolean {
+  const state = useVideoState(item.url);
+  const processing = state.playback !== null && !state.playback.playbackUrl;
+  return item.status === "ready" && !state.failed && !processing;
+}
+
+function nextPlayable(queue: Playable[], after: Playable | null): Playable | undefined {
+  const start = after ? queue.findIndex(item => item.url === after.url) + 1 : 0;
+  return queue.slice(start).find(isPlayable);
+}
+
+function stillFresh(playback: server.GetRecapVideoPlaybackResponse | null): boolean {
+  if (!playback?.playbackUrl) return false;
+  return (
+    classifyPlaybackError(0, null, Date.now(), new Date(playback.expiresAt).getTime()) !== "expired"
+  );
+}
+
+/** Plays an item on the one Play all element, asking for its playback first when it has none or it has expired. */
+async function playOn(
+  state: PlayAllState,
+  queue: Playable[],
+  token: string,
+  video: HTMLVideoElement,
+  item: Playable | undefined,
+  renew = false
+) {
+  const turn = ++state.turn;
+  state.playing = item ?? null;
+  state.video = video;
+  state.renewed = renew;
+  vlens.scheduleRedraw();
+  if (!item) return;
+  video.hidden = false;
+  const tile = useVideoState(item.url);
+  if (renew || !stillFresh(tile.playback)) {
+    await loadPlayback(tile, highlightPlayback, token, item.index);
+    if (state.turn !== turn) return;
+    if (!tile.playback?.playbackUrl) {
+      playOn(state, queue, token, video, nextPlayable(queue, item));
+      return;
+    }
+  }
+  video.src = uploadUrl(tile.playback!.playbackUrl);
+  video.play().catch(() => {});
+}
+
+/** Starts inside the tap, which iOS Safari requires; the same element then plays the rest. */
+function onPlayAllTap(state: PlayAllState, queue: Playable[], token: string, event: Event) {
+  const video = (event.currentTarget as HTMLElement).parentElement?.querySelector("video");
+  if (video) {
+    claimPlayback(usePlaybackOwner(token), video);
+    playOn(state, queue, token, video, nextPlayable(queue, null));
+  }
+}
+
+function onPlayAllEnded(state: PlayAllState, queue: Playable[], token: string, event: Event) {
+  if (!state.playing) return;
+  const video = event.currentTarget as HTMLVideoElement;
+  playOn(state, queue, token, video, nextPlayable(queue, state.playing));
+}
+
+/** A failed clip gets its playback asked for again once, in case its link expired, before Play all moves on. */
+function onPlayAllError(state: PlayAllState, queue: Playable[], token: string, event: Event) {
+  if (!state.playing) return;
+  const video = event.currentTarget as HTMLVideoElement;
+  if (!state.renewed) playOn(state, queue, token, video, state.playing, true);
+  else playOn(state, queue, token, video, nextPlayable(queue, state.playing));
+}
+
+function stopPlayAll(state: PlayAllState) {
+  if (!state.playing) return;
+  state.turn++;
+  state.video?.pause();
+  state.playing = null;
+  vlens.scheduleRedraw();
+}
+
+const PlayAll = ({ queue, token }: { queue: Playable[]; token: string }) => {
+  const state = usePlayAllState(token);
+  const first = nextPlayable(queue, null);
+  if (first && !useVideoState(first.url).requested) {
+    loadPlayback(useVideoState(first.url), highlightPlayback, token, first.index);
+  }
+  const playing = state.playing;
+  return (
+    <div className="recap-highlight-stage">
+      <button
+        type="button"
+        className="recap-play-all"
+        disabled={!first}
+        onClick={vlens.cachePartial(onPlayAllTap, state, queue, token)}
+      >
+        {copy.share.recapPage.playAll}
+      </button>
+      <video
+        className="recap-highlight-player"
+        poster={playing?.url}
+        hidden={!playing}
+        controls
+        playsInline
+        preload="none"
+        onEnded={vlens.cachePartial(onPlayAllEnded, state, queue, token)}
+        onError={vlens.cachePartial(onPlayAllError, state, queue, token)}
+      />
+    </div>
+  );
+};
+
+type HighlightFilter = { person: string };
+
+const useHighlightFilter = vlens.declareHook((token: string): HighlightFilter => ({ person: "" }));
+
+function chooseHighlightPerson(
+  filter: HighlightFilter,
+  playAll: PlayAllState,
+  owner: PlaybackOwner,
+  person: string
+) {
+  if (filter.person === person) return;
+  filter.person = person;
+  stopPlayAll(playAll);
+  claimPlayback(owner, null);
+  vlens.scheduleRedraw();
+}
+
+function highlightPeople(highlights: server.RecapHighlight[]): string[] {
+  const people: string[] = [];
+  for (const highlight of highlights) {
+    for (const name of highlight.names ?? []) {
+      if (!people.includes(name)) people.push(name);
+    }
+  }
+  return people;
+}
+
+const Highlights = ({
+  highlights,
+  token,
+}: {
+  highlights: server.RecapHighlight[];
+  token: string;
+}) => {
+  const playAll = usePlayAllState(token);
+  const filter = useHighlightFilter(token);
+  if (highlights.length === 0) return null;
+  const text = copy.share.recapPage;
+  const people = highlightPeople(highlights);
+  const person = people.includes(filter.person) ? filter.person : "";
+  const shown = person
+    ? highlights.filter(highlight => highlight.names?.includes(person))
+    : highlights;
+  const chip = (label: string, value: string) => (
+    <button
+      key={value}
+      type="button"
+      className="recap-chip"
+      aria-pressed={person === value}
+      onClick={vlens.cachePartial(
+        chooseHighlightPerson,
+        filter,
+        playAll,
+        usePlaybackOwner(token),
+        value
+      )}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <section className="recap-highlights" aria-labelledby="recap-highlights-title">
+      <h2 id="recap-highlights-title" className="recap-highlights-title">
+        {text.highlights}
+      </h2>
+      {people.length > 0 && (
+        <div className="recap-chips" role="group" aria-label={text.highlightPeople}>
+          {chip(text.everyone, "")}
+          {people.map(name => chip(name, name))}
+        </div>
+      )}
+      <PlayAll queue={shown} token={token} />
+      <ul className="recap-highlight-list">
+        {shown.map((highlight, n) => {
+          const label = highlight.title || text.clipPeople(highlight.names ?? []);
+          return (
+            <li key={highlight.url} className="recap-highlight">
+              <RecapVideo
+                video={highlight}
+                token={token}
+                number={n + 1}
+                highlight
+                onStart={vlens.cachePartial(stopPlayAll, playAll)}
+              />
+              {label ? <p className="recap-highlight-title">{label}</p> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 };
 

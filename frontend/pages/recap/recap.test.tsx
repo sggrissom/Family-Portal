@@ -22,9 +22,11 @@ vi.mock("vlens", () => ({
   scheduleRedraw: () => {},
 }));
 const playback = vi.hoisted(() => vi.fn());
+const highlightPlayback = vi.hoisted(() => vi.fn());
 vi.mock("../../server", () => ({
   GetRecap: vi.fn(),
   GetRecapVideoPlayback: (req: unknown) => playback(req),
+  GetRecapHighlightPlayback: (req: unknown) => highlightPlayback(req),
 }));
 
 import { view } from "./recap";
@@ -63,6 +65,7 @@ const recap = (media: server.RecapMedia[]): server.PublishedRecap => ({
   sortByPlacement: false,
   cover: null,
   media,
+  highlights: [],
   routines: [
     {
       name: "Crew Battle",
@@ -114,6 +117,7 @@ const weekend: server.PublishedRecap = {
   sortByPlacement: false,
   cover: null,
   media: [],
+  highlights: [],
   routines: [
     {
       name: "Paper Wings",
@@ -806,9 +810,11 @@ describe("recap video", () => {
     page(withVideo());
     await settle();
     const first = page(withVideo());
-    byLabel(first, "Play video 1")[0].props.onClick(tapBeside({ play: () => Promise.resolve() }));
+    byLabel(first, "Play video 1")[0].props.onClick(
+      tapBeside({ play: () => Promise.resolve(), pause: vi.fn() })
+    );
     const playing = videos(page(withVideo()))[0];
-    playing.props.onPlay({ currentTarget: { paused: false } });
+    playing.props.onPlay({ currentTarget: { paused: false, pause: vi.fn() } });
 
     const renewed = { ...ready, playbackUrl: "https://media.example/clip.mp4?sig=2" };
     playback.mockResolvedValueOnce([renewed, ""]);
@@ -844,6 +850,443 @@ describe("recap video", () => {
   it("leaves no empty video space in a routine without video", () => {
     expect(frame(page(weekend))).toEqual([]);
     expect(findAll(page(weekend), n => n.props?.className === "recap-videos")).toEqual([]);
+  });
+});
+
+describe("recap highlights", () => {
+  const poster = (i: number) => `/recap/${token}/media/highlights/${i}`;
+  const highlight = (index: number, fields: Partial<server.RecapHighlight> = {}) => ({
+    index,
+    url: poster(index),
+    title: "",
+    status: "ready",
+    names: [],
+    ...fields,
+  });
+  const withHighlights = (highlights: server.RecapHighlight[]) => ({ ...weekend, highlights });
+  const section = (node: any) =>
+    findAll(node, n => n.type === "section" && n.props?.className === "recap-highlights");
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+  beforeEach(() => {
+    playback.mockReset();
+    highlightPlayback.mockReset();
+    highlightPlayback.mockResolvedValue([
+      {
+        status: "ready",
+        playbackUrl: "https://media.example/render.mp4?sig=1",
+        mimeType: "video/mp4",
+        expiresAt: "2099-01-01T00:00:00Z",
+      },
+      "",
+    ]);
+  });
+
+  it("has no Highlights section when the link has no clips", () => {
+    expect(section(page(weekend))).toEqual([]);
+    expect(texts(page(weekend))).not.toContain("Highlights");
+  });
+
+  it("lists each clip as a tile, labelled by its title or not at all", () => {
+    const shown = section(
+      page(withHighlights([highlight(0, { title: "Ava's solo" }), highlight(3)]))
+    );
+    expect(shown).toHaveLength(1);
+    expect(texts(shown[0])).toEqual(["Highlights", "Play all", "Ava's solo"]);
+    expect(findAll(shown[0], n => n.type === "li")).toHaveLength(2);
+  });
+
+  it("plays only the clip's own file, asked for by the highlight's index", async () => {
+    page(withHighlights([highlight(3)]));
+    await settle();
+    const videos = findAll(
+      section(page(withHighlights([highlight(3)])))[0],
+      n => n.type === "video" && n.props?.className !== "recap-highlight-player"
+    );
+    expect(highlightPlayback).toHaveBeenCalledWith({ token, index: 3 });
+    expect(playback).not.toHaveBeenCalled();
+    expect(videos.map(v => [v.props.src, v.props.poster])).toEqual([
+      ["https://media.example/render.mp4?sig=1", poster(3)],
+    ]);
+  });
+
+  it("asks for a clip's playback only when it plays, beyond the one Play all starts with", async () => {
+    const render = (i: number) => `https://media.example/render-${i}.mp4?sig=1`;
+    highlightPlayback.mockImplementation(({ index }: { index: number }) =>
+      Promise.resolve([
+        {
+          status: "ready",
+          playbackUrl: render(index),
+          mimeType: "video/mp4",
+          expiresAt: "2099-01-01T00:00:00Z",
+        },
+        "",
+      ])
+    );
+    const shown = withHighlights([highlight(0), highlight(1), highlight(2)]);
+    page(shown);
+    await settle();
+    page(shown);
+    await settle();
+    expect(highlightPlayback.mock.calls).toEqual([[{ token, index: 0 }]]);
+
+    const tiles = () =>
+      findAll(
+        section(page(shown))[0],
+        n => n.type === "video" && n.props?.className !== "recap-highlight-player"
+      );
+    expect(tiles().map(v => [v.props.src ?? "", v.props.poster])).toEqual([
+      [render(0), poster(0)],
+      ["", poster(1)],
+      ["", poster(2)],
+    ]);
+
+    const play = findAll(
+      section(page(shown))[0],
+      n => n.props?.["aria-label"] === "Play clip 2"
+    )[0];
+    expect(play.props.disabled).toBeFalsy();
+    const tileVideo = { play: vi.fn(() => Promise.resolve()), pause: vi.fn() };
+    play.props.onClick({ currentTarget: { parentElement: { querySelector: () => tileVideo } } });
+    expect(tileVideo.play).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(highlightPlayback.mock.calls).toEqual([[{ token, index: 0 }], [{ token, index: 1 }]]);
+
+    const loaded = tiles()[1];
+    expect(loaded.props.src).toBe(render(1));
+    const element = { currentTime: 0, play: vi.fn(() => Promise.resolve()) };
+    loaded.props.onLoadedMetadata({ currentTarget: element });
+    expect(element.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a clip still being prepared with its poster and a processing note", () => {
+    const shown = section(page(withHighlights([highlight(1, { status: "processing" })])))[0];
+    expect(findAll(shown, n => n.type === "img").map(img => img.props.src)).toEqual([poster(1)]);
+    expect(texts(shown)).toContain("Clip coming soon");
+    expect(highlightPlayback).not.toHaveBeenCalled();
+  });
+
+  describe("person chips", () => {
+    const chip = (node: any, name: string) =>
+      findAll(
+        node,
+        n => n.type === "button" && n.props?.["aria-pressed"] !== undefined && texts(n)[0] === name
+      )[0];
+    const chipNames = (node: any) =>
+      findAll(node, n => n.type === "button" && n.props?.["aria-pressed"] !== undefined).map(
+        n => texts(n)[0]
+      );
+    const tilePosters = (node: any) =>
+      findAll(section(node)[0], n => n.type === "li").map(li => {
+        const media = findAll(li, n => n.type === "video" || n.type === "img")[0];
+        return media.props.poster ?? media.props.src;
+      });
+    const named = () =>
+      withHighlights([
+        highlight(0, { names: ["Ava"], title: "Ava's solo" }),
+        highlight(1, { names: ["Bo", "Ava"] }),
+        highlight(2),
+        highlight(3, { names: ["Bo"] }),
+      ]);
+
+    it("offers Everyone and one chip per named person, in the order they first appear", () => {
+      const shown = section(page(named()))[0];
+      expect(chipNames(shown)).toEqual(["Everyone", "Ava", "Bo"]);
+      expect(chip(shown, "Everyone").props["aria-pressed"]).toBe(true);
+    });
+
+    it("labels an untitled clip with the people in it", () => {
+      expect(texts(section(page(named()))[0])).toEqual([
+        "Highlights",
+        "Everyone",
+        "Ava",
+        "Bo",
+        "Play all",
+        "Ava's solo",
+        "Bo & Ava",
+        "Bo",
+      ]);
+    });
+
+    it("has no chips when no clip names anyone", () => {
+      const shown = section(page(withHighlights([highlight(0), highlight(1)])))[0];
+      expect(chipNames(shown)).toEqual([]);
+      expect(texts(shown)).toEqual(["Highlights", "Play all"]);
+    });
+
+    it("narrows the tiles to the chosen person's clips, a two-person clip under both", async () => {
+      page(named());
+      await settle();
+      chip(page(named()), "Bo").props.onClick();
+      expect(tilePosters(page(named()))).toEqual([poster(1), poster(3)]);
+      expect(chip(page(named()), "Bo").props["aria-pressed"]).toBe(true);
+
+      chip(page(named()), "Ava").props.onClick();
+      expect(tilePosters(page(named()))).toEqual([poster(0), poster(1)]);
+
+      chip(page(named()), "Everyone").props.onClick();
+      expect(tilePosters(page(named()))).toEqual([poster(0), poster(1), poster(2), poster(3)]);
+    });
+
+    it("plays only the chosen person's clips with Play all, in play order", async () => {
+      const render = (i: number) => `https://media.example/render-${i}.mp4?sig=1`;
+      highlightPlayback.mockImplementation(({ index }: { index: number }) =>
+        Promise.resolve([
+          {
+            status: "ready",
+            playbackUrl: render(index),
+            mimeType: "video/mp4",
+            expiresAt: "2099-01-01T00:00:00Z",
+          },
+          "",
+        ])
+      );
+      page(named());
+      await settle();
+      chip(page(named()), "Bo").props.onClick();
+      page(named());
+      await settle();
+      const video = { src: "", hidden: true, play: vi.fn(() => Promise.resolve()) };
+      findAll(
+        page(named()),
+        n => n.type === "button" && texts(n)[0] === "Play all"
+      )[0].props.onClick({
+        currentTarget: { parentElement: { querySelector: () => video } },
+      });
+      expect(video.src).toBe(render(1));
+      const player = () =>
+        findAll(
+          page(named()),
+          n => n.type === "video" && n.props?.className === "recap-highlight-player"
+        )[0];
+      player().props.onEnded({ currentTarget: video });
+      await settle();
+      expect(video.src).toBe(render(3));
+      player().props.onEnded({ currentTarget: video });
+      expect(video.play).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("Play all", () => {
+    const render = (i: number) => `https://media.example/render-${i}.mp4?sig=1`;
+    const shown = [highlight(4), highlight(1, { status: "processing" }), highlight(2)];
+    const player = (node: any) =>
+      findAll(node, n => n.type === "video" && n.props?.className === "recap-highlight-player");
+    const playAll = (node: any) =>
+      findAll(node, n => n.type === "button" && texts(n)[0] === "Play all")[0];
+    /** The single video element Play all drives. */
+    const element = () => ({ src: "", hidden: true, play: vi.fn(() => Promise.resolve()) });
+    const tapPlayAll = (node: any, video: ReturnType<typeof element>) =>
+      playAll(node).props.onClick({
+        currentTarget: { parentElement: { querySelector: () => video } },
+      });
+
+    beforeEach(() => {
+      highlightPlayback.mockImplementation(({ index }: { index: number }) =>
+        Promise.resolve([
+          {
+            status: "ready",
+            playbackUrl: render(index),
+            mimeType: "video/mp4",
+            expiresAt: "2099-01-01T00:00:00Z",
+          },
+          "",
+        ])
+      );
+    });
+
+    it("plays the ready clips one after another on one player, skipping ones still processing", async () => {
+      page(withHighlights(shown));
+      await settle();
+      const video = element();
+      tapPlayAll(section(page(withHighlights(shown)))[0], video);
+      expect(video.src).toBe(render(4));
+      expect(video.play).toHaveBeenCalledTimes(1);
+
+      const first = player(page(withHighlights(shown)));
+      expect(first.map(v => [v.props.poster, v.props.playsInline, v.props.hidden])).toEqual([
+        [poster(4), true, false],
+      ]);
+
+      first[0].props.onEnded({ currentTarget: video });
+      await settle();
+      expect(video.src).toBe(render(2));
+      expect(video.play).toHaveBeenCalledTimes(2);
+      expect(player(page(withHighlights(shown))).map(v => v.props.poster)).toEqual([poster(2)]);
+
+      player(page(withHighlights(shown)))[0].props.onEnded({ currentTarget: video });
+      expect(video.play).toHaveBeenCalledTimes(2);
+      expect(player(page(withHighlights(shown)))[0].props.hidden).toBe(true);
+    });
+
+    /** Playback whose link is signed afresh, with a new version, each time it's asked for. */
+    const resigning = (expiredFirst: number | null = null) => {
+      const asked = new Map<number, number>();
+      highlightPlayback.mockImplementation(({ index }: { index: number }) => {
+        const v = (asked.get(index) ?? 0) + 1;
+        asked.set(index, v);
+        const expired = index === expiredFirst && v === 1;
+        return Promise.resolve([
+          {
+            status: "ready",
+            playbackUrl: `${render(index)}&v=${v}`,
+            mimeType: "video/mp4",
+            expiresAt: expired ? "2000-01-01T00:00:00Z" : "2099-01-01T00:00:00Z",
+          },
+          "",
+        ]);
+      });
+    };
+    const twoReady = [highlight(4), highlight(2)];
+
+    it("asks again for a clip that fails to play, once, before moving on", async () => {
+      resigning();
+      page(withHighlights(twoReady));
+      await settle();
+      const video = element();
+      tapPlayAll(section(page(withHighlights(twoReady)))[0], video);
+      expect(video.src).toBe(`${render(4)}&v=1`);
+
+      const onError = () => player(page(withHighlights(twoReady)))[0].props.onError;
+      onError()({ currentTarget: video });
+      await settle();
+      expect(video.src).toBe(`${render(4)}&v=2`);
+      expect(video.play).toHaveBeenCalledTimes(2);
+
+      onError()({ currentTarget: video });
+      await settle();
+      expect(video.src).toBe(`${render(2)}&v=1`);
+      expect(video.play).toHaveBeenCalledTimes(3);
+    });
+
+    it("asks again for a clip whose link has expired by the time Play all reaches it", async () => {
+      resigning(2);
+      page(withHighlights(twoReady));
+      await settle();
+      const tile = findAll(
+        page(withHighlights(twoReady)),
+        n => n.props?.["aria-label"] === "Play clip 2"
+      )[0];
+      tile.props.onClick({
+        currentTarget: {
+          parentElement: {
+            querySelector: () => ({ play: () => Promise.resolve(), pause: vi.fn() }),
+          },
+        },
+      });
+      await settle();
+
+      const video = element();
+      tapPlayAll(section(page(withHighlights(twoReady)))[0], video);
+      player(page(withHighlights(twoReady)))[0].props.onEnded({ currentTarget: video });
+      await settle();
+      expect(video.src).toBe(`${render(2)}&v=2`);
+      expect(video.play).toHaveBeenCalledTimes(2);
+    });
+
+    it("stops when a single clip is tapped, leaving only that clip playing", async () => {
+      page(withHighlights(shown));
+      await settle();
+      const video = { ...element(), pause: vi.fn() };
+      tapPlayAll(section(page(withHighlights(shown)))[0], video);
+
+      const tile = findAll(
+        page(withHighlights(shown)),
+        n => n.props?.["aria-label"] === "Play clip 3"
+      )[0];
+      const tileVideo = { play: vi.fn(() => Promise.resolve()), pause: vi.fn() };
+      tile.props.onClick({ currentTarget: { parentElement: { querySelector: () => tileVideo } } });
+      const tiles = findAll(
+        page(withHighlights(shown)),
+        n => n.type === "video" && n.props?.className !== "recap-highlight-player"
+      );
+      tiles[1].props.onPlay({ currentTarget: { paused: false, pause: vi.fn() } });
+
+      expect(tileVideo.play).toHaveBeenCalledTimes(1);
+      expect(video.pause).toHaveBeenCalled();
+      const after = player(page(withHighlights(shown)));
+      expect(after[0].props.hidden).toBe(true);
+      after[0].props.onEnded({ currentTarget: video });
+      expect(video.play).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not start a late tile request after Play all takes over", async () => {
+      page(withHighlights(twoReady));
+      await settle();
+      let resolve!: (response: unknown) => void;
+      highlightPlayback.mockReturnValueOnce(
+        new Promise(done => {
+          resolve = done;
+        })
+      );
+      const tileVideo = { play: vi.fn(() => Promise.resolve()), pause: vi.fn() };
+      findAll(
+        page(withHighlights(twoReady)),
+        n => n.props?.["aria-label"] === "Play clip 2"
+      )[0].props.onClick({
+        currentTarget: { parentElement: { querySelector: () => tileVideo } },
+      });
+      const video = element();
+      tapPlayAll(section(page(withHighlights(twoReady)))[0], video);
+      resolve([{ playbackUrl: render(2), expiresAt: "2099-01-01T00:00:00Z", status: "ready" }, ""]);
+      await settle();
+      const tile = findAll(
+        page(withHighlights(twoReady)),
+        n => n.type === "video" && n.props?.poster === poster(2)
+      )[0];
+      tile.props.onLoadedMetadata({ currentTarget: tileVideo });
+      expect(tileVideo.play).toHaveBeenCalledTimes(1);
+      expect(tileVideo.pause).toHaveBeenCalledTimes(1);
+      expect(video.play).toHaveBeenCalledTimes(1);
+    });
+
+    it("starts a tapped tile when its initial prefetch finishes", async () => {
+      let resolve!: (response: unknown) => void;
+      highlightPlayback.mockReturnValueOnce(
+        new Promise(done => {
+          resolve = done;
+        })
+      );
+      page(withHighlights(twoReady));
+      const tileVideo = { play: vi.fn(() => Promise.resolve()), pause: vi.fn() };
+      findAll(
+        page(withHighlights(twoReady)),
+        n => n.props?.["aria-label"] === "Play clip 1"
+      )[0].props.onClick({
+        currentTarget: { parentElement: { querySelector: () => tileVideo } },
+      });
+      resolve([{ playbackUrl: render(4), expiresAt: "2099-01-01T00:00:00Z", status: "ready" }, ""]);
+      await settle();
+      const tile = findAll(
+        page(withHighlights(twoReady)),
+        n => n.type === "video" && n.props?.poster === poster(4)
+      )[0];
+      tile.props.onLoadedMetadata({ currentTarget: tileVideo });
+      expect(tileVideo.play).toHaveBeenCalledTimes(2);
+      expect(highlightPlayback).toHaveBeenCalledTimes(1);
+    });
+
+    it("pauses a clip that's playing when Play all starts", async () => {
+      page(withHighlights(shown));
+      await settle();
+      const tileVideo = { paused: false, play: vi.fn(() => Promise.resolve()), pause: vi.fn() };
+      findAll(
+        page(withHighlights(shown)),
+        n => n.props?.["aria-label"] === "Play clip 1"
+      )[0].props.onClick({
+        currentTarget: { parentElement: { querySelector: () => tileVideo } },
+      });
+      const tiles = findAll(
+        page(withHighlights(shown)),
+        n => n.type === "video" && n.props?.className !== "recap-highlight-player"
+      );
+      tiles[0].props.onPlay({ currentTarget: tileVideo });
+
+      const video = element();
+      tapPlayAll(section(page(withHighlights(shown)))[0], video);
+      expect(tileVideo.pause).toHaveBeenCalledTimes(1);
+      expect(video.play).toHaveBeenCalledTimes(1);
+    });
   });
 });
 
