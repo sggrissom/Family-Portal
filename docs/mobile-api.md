@@ -1292,7 +1292,8 @@ header; there is no faster path.
 | upload | 120 | 10 min | `/api/upload-photo`, `/api/media/upload/*` |
 | websocket | 30 | 5 min | `/ws/chat` connects |
 | photo-read | 600 | 5 min | `/api/photo/*`, `/api/media/object/*` |
-| recap-read | 60 | 5 min | `/recap/*` pages, `GetRecap`, `GetRecapVideoPlayback` and `GetRecapHighlightPlayback` |
+| recap-read | 60 | 5 min | `/recap/*` pages, `GetRecap` and `GetRecapVideoPlayback` |
+| recap-playback | 300 | 5 min | `GetRecapHighlightPlayback` |
 | recap-media | 600 | 5 min | `/recap/*/media/*` and `/recap/*/preview` |
 | **default** | **300** | **1 min** | everything else under `/api/` and `/rpc/` |
 

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"go.hasen.dev/vbolt"
@@ -96,9 +95,14 @@ func writeClipRenderTx(tx *vbolt.Tx, r *ClipRender) {
 }
 
 // requestClipRenderTx returns the render for these bounds, recording a new
-// one when there is none. Pass the id to queueClipRenders after committing.
+// one when there is none and retrying one that failed. Pass the id to
+// queueClipRenders after committing.
 func requestClipRenderTx(tx *vbolt.Tx, b ClipBounds) int {
 	if r, ok := getClipRender(tx, b); ok {
+		if r.Failed() {
+			r.Status = ClipRenderPending
+			writeClipRenderTx(tx, &r)
+		}
 		return r.Id
 	}
 	r := ClipRender{Id: vbolt.NextIntId(tx, ClipRenderBkt), ClipId: b.ClipId, StartMs: b.StartMs, EndMs: b.EndMs, CreatedAt: time.Now()}
@@ -266,7 +270,7 @@ func (w *clipRenderWorker) process(renderId int) error {
 	if err != nil {
 		return errRetryLater
 	}
-	key := "renders/" + strconv.Itoa(render.ClipId) + "/" + id + ext
+	key := "renders/" + id + ext
 	if err := putFile(w.ctx, store, key, out, contentType); err != nil {
 		return errRetryLater
 	}

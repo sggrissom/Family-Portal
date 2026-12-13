@@ -40,6 +40,10 @@ export type RecapLinksState = {
   introduction: string;
   /** Clips by video id, for the videos on the event's performances. */
   clips: Record<number, server.VideoClip[]>;
+  clipsLoading: boolean;
+  clipsError: string;
+  clipVideoIds: number[];
+  clipsRequest: number;
 };
 
 export function newRecapLinks(): RecapLinksState {
@@ -60,6 +64,10 @@ export function newRecapLinks(): RecapLinksState {
     sortByPlacement: false,
     introduction: "",
     clips: {},
+    clipsLoading: false,
+    clipsError: "",
+    clipVideoIds: [],
+    clipsRequest: 0,
   };
 }
 
@@ -91,14 +99,28 @@ export async function openRecapLinks(
 }
 
 async function loadRecapClips(state: RecapLinksState, eventId: number, videoIds: number[]) {
+  const request = ++state.clipsRequest;
+  state.clipVideoIds = videoIds;
+  state.clipsLoading = videoIds.length > 0;
+  state.clipsError = "";
   const lists = await Promise.all(
     [...new Set(videoIds)].map(async videoId => {
       const [resp] = await server.ListVideoClips({ videoId });
-      return [videoId, resp?.clips ?? []] as const;
+      return [videoId, resp ? (resp.clips ?? []) : null] as const;
     })
   );
-  if (state.eventId !== eventId) return;
-  state.clips = Object.fromEntries(lists.filter(([, clips]) => clips.length > 0));
+  if (state.eventId !== eventId || state.clipsRequest !== request) return;
+  state.clipsLoading = false;
+  if (lists.some(([, clips]) => clips === null)) {
+    state.clipsError = "Couldn't load the clips. Try again before creating a link.";
+  } else {
+    state.clips = Object.fromEntries(lists.map(([id, clips]) => [id, clips ?? []]));
+  }
+  vlens.scheduleRedraw();
+}
+
+function retryRecapClips(state: RecapLinksState) {
+  void loadRecapClips(state, state.eventId, state.clipVideoIds);
   vlens.scheduleRedraw();
 }
 
@@ -108,6 +130,7 @@ function onExpiryChange(state: RecapLinksState, event: Event) {
 }
 
 function setConfirming(state: RecapLinksState, confirming: boolean) {
+  if (confirming && (state.clipsLoading || state.clipsError)) return;
   state.confirming = confirming;
   state.error = "";
   vlens.scheduleRedraw();
@@ -133,7 +156,7 @@ async function onPublish(
   recap: CompetitionShare,
   appearances: server.AppearanceDetail[]
 ) {
-  if (state.publishing) return;
+  if (state.publishing || state.clipsLoading || state.clipsError) return;
   state.publishing = true;
   state.error = "";
   vlens.scheduleRedraw();
@@ -282,7 +305,7 @@ export const RecapLinks = ({
             <button
               type="button"
               className="btn btn-primary"
-              disabled={state.publishing || count === 0}
+              disabled={state.publishing || count === 0 || state.clipsLoading || !!state.clipsError}
               onClick={vlens.cachePartial(onPublish, state, recap, appearances)}
             >
               {state.publishing ? text.publishing : text.publish}
@@ -356,7 +379,7 @@ export const RecapLinks = ({
           <button
             type="button"
             className="btn btn-secondary"
-            disabled={count === 0}
+            disabled={count === 0 || state.clipsLoading || !!state.clipsError}
             onClick={vlens.cachePartial(setConfirming, state, true)}
           >
             <Icon symbol={Link} /> {text.create}
@@ -368,6 +391,15 @@ export const RecapLinks = ({
         <p className="error-message" role="alert">
           {state.error}
         </p>
+      )}
+      {state.clipsLoading && <p role="status">Loading clips…</p>}
+      {state.clipsError && (
+        <div role="alert">
+          <p>{state.clipsError}</p>
+          <button type="button" onClick={vlens.cachePartial(retryRecapClips, state)}>
+            {copy.share.recapPage.tryAgain}
+          </button>
+        </div>
       )}
       <p className="share-dialog-note">{text.turnOffNote}</p>
 
@@ -429,44 +461,57 @@ const RecapMediaPicker = ({
           <legend>{group.where}</legend>
           <div className="recap-link-media-row">
             {group.media.map(item => (
-              <label
-                key={item.key}
-                className={`recap-link-media-item${item.kind === "video" ? " is-video" : ""}`}
-              >
-                <input
-                  type="checkbox"
-                  checked={item.included}
-                  aria-label={mediaLabel(group.media, item, group.where)}
-                  onChange={vlens.cachePartial(onToggleMedia, state, item.key)}
-                />
-                <img src={`/api/photo/${item.id}/thumb`} alt="" loading="lazy" />
-              </label>
+              <div key={item.key} className={item.kind === "video" ? "recap-link-video-picks" : ""}>
+                <label
+                  className={`recap-link-media-item${item.kind === "video" ? " is-video" : ""}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={item.included}
+                    aria-label={mediaLabel(group.media, item, group.where)}
+                    onChange={vlens.cachePartial(onToggleMedia, state, item.key)}
+                  />
+                  <img src={`/api/photo/${item.id}/thumb`} alt="" loading="lazy" />
+                </label>
+                {item.kind === "video" && group.clips.some(clip => clip.videoId === item.id) && (
+                  <ul
+                    className="recap-link-clips"
+                    aria-label={text.clipsIn(mediaLabel(group.media, item, group.where))}
+                  >
+                    {group.clips
+                      .filter(clip => clip.videoId === item.id)
+                      .map(clip => (
+                        <li key={clip.key}>
+                          <label className="recap-link-clip">
+                            <input
+                              type="checkbox"
+                              checked={clip.included}
+                              onChange={vlens.cachePartial(onToggleMedia, state, clip.key)}
+                            />
+                            {clip.thumbUrl ? (
+                              <img src={clip.thumbUrl} alt="" loading="lazy" />
+                            ) : (
+                              <span className="recap-link-clip-poster" />
+                            )}
+                            <span className="recap-link-clip-label">
+                              {clipLabel(clip)}
+                              {clip.people.length > 0 && (
+                                <small className="recap-link-clip-people">
+                                  {clip.people.map(person => person.name).join(", ")}
+                                </small>
+                              )}
+                            </span>
+                            <span className="recap-link-clip-length">
+                              {formatDuration(clipLengthMs(clip))}
+                            </span>
+                          </label>
+                        </li>
+                      ))}
+                  </ul>
+                )}
+              </div>
             ))}
           </div>
-          {group.clips.length > 0 && (
-            <ul className="recap-link-clips" aria-label={text.clipsIn(group.where)}>
-              {group.clips.map(clip => (
-                <li key={clip.key}>
-                  <label className="recap-link-clip">
-                    <input
-                      type="checkbox"
-                      checked={clip.included}
-                      onChange={vlens.cachePartial(onToggleMedia, state, clip.key)}
-                    />
-                    {clip.thumbUrl ? (
-                      <img src={clip.thumbUrl} alt="" loading="lazy" />
-                    ) : (
-                      <span className="recap-link-clip-poster" />
-                    )}
-                    <span className="recap-link-clip-label">{clipLabel(clip)}</span>
-                    <span className="recap-link-clip-length">
-                      {formatDuration(clipLengthMs(clip))}
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          )}
         </fieldset>
       ))}
       {clipCount > 0 && <p className="share-dialog-note">{text.clipsInLink(clipCount)}</p>}
