@@ -223,6 +223,15 @@ test("a recap link opens signed out with its preview card, event and performance
     await expect(video).toHaveAttribute("controls", "");
     await expect.poll(() => video.evaluate(v => (v as HTMLVideoElement).paused)).toBe(false);
     await video.evaluate(v => (v as HTMLVideoElement).pause());
+
+    const player = highlights.locator("video.recap-highlight-player");
+    await expect(player).toBeHidden();
+    await highlights.getByRole("button", { name: "Play all" }).click();
+    await expect(player).toBeVisible();
+    await expect
+      .poll(() => player.evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 15_000 })
+      .toBeGreaterThan(0);
+    await expect(player).toBeHidden({ timeout: 15_000 });
   });
 
   await test.step("they can open the picked photo full-screen", async () => {
@@ -417,10 +426,12 @@ test("a clip picked for a recap link plays as a highlight from its own short fil
     await expect(phone.locator(".recap-performance video")).toHaveCount(0);
     await expect(async () => {
       await phone.reload();
-      await expect(highlights.locator("video")).toHaveCount(1, { timeout: 2000 });
+      await expect(highlights.locator(".recap-highlight-list video")).toHaveCount(1, {
+        timeout: 2000,
+      });
     }).toPass({ timeout: 60_000 });
 
-    const video = highlights.locator("video");
+    const video = highlights.locator(".recap-highlight-list video");
     expect(await video.getAttribute("poster")).toBe(`${recapPath}/media/highlights/0`);
     await highlights.getByRole("button", { name: "Play clip 1" }).click();
     await expect(video).toHaveAttribute("controls", "");
