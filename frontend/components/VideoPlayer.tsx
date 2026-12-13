@@ -408,6 +408,7 @@ export const VideoPlayer = ({
   loop = false,
   playOnChange = false,
   playRequest = 0,
+  autoPlay = false,
   onTime,
   transcript = null,
 }: {
@@ -418,6 +419,7 @@ export const VideoPlayer = ({
   loop?: boolean;
   playOnChange?: boolean;
   playRequest?: number;
+  autoPlay?: boolean;
   onTime?: (seconds: number) => void;
   transcript?: server.GetVideoTranscriptResponse | null;
 }) => {
@@ -434,7 +436,7 @@ export const VideoPlayer = ({
       problem: "",
       forcePlay: false,
       resumeAt: startAt,
-      resumePlaying: false,
+      resumePlaying: autoPlay,
       position: 0,
       playing: false,
       renewals: 0,
