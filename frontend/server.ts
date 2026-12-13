@@ -1076,6 +1076,11 @@ export interface GetRecapVideoPlaybackResponse {
     expiresAt: string
 }
 
+export interface GetRecapHighlightPlaybackRequest {
+    token: string
+    index: number
+}
+
 export interface GetFamilyPageSettingsRequest {
     familyId: number
 }
@@ -2600,6 +2605,7 @@ export interface PublishedRecap {
     sortByPlacement: boolean
     cover: RecapMedia | null
     media: RecapMedia[]
+    highlights: RecapHighlight[]
 }
 
 export interface FamilyPageSettings {
@@ -3396,6 +3402,13 @@ export interface RecapMedia {
     status: string
 }
 
+export interface RecapHighlight {
+    index: number
+    url: string
+    title: string
+    status: string
+}
+
 export interface FamilyPageMemberSettings {
     personId: number
     name: string
@@ -3543,6 +3556,7 @@ export interface RecapPerformanceInput {
     appearanceId: number
     revision: number
     mediaIds: number[]
+    clipIds: number[]
 }
 
 export interface PublishedCastMember {
@@ -3996,6 +4010,10 @@ export async function GetRecap(data: GetRecapRequest): Promise<rpc.Response<GetR
 
 export async function GetRecapVideoPlayback(data: GetRecapVideoPlaybackRequest): Promise<rpc.Response<GetRecapVideoPlaybackResponse>> {
     return await rpc.call<GetRecapVideoPlaybackResponse>('GetRecapVideoPlayback', JSON.stringify(data));
+}
+
+export async function GetRecapHighlightPlayback(data: GetRecapHighlightPlaybackRequest): Promise<rpc.Response<GetRecapVideoPlaybackResponse>> {
+    return await rpc.call<GetRecapVideoPlaybackResponse>('GetRecapHighlightPlayback', JSON.stringify(data));
 }
 
 export async function GetFamilyPageSettings(data: GetFamilyPageSettingsRequest): Promise<rpc.Response<FamilyPageSettingsResponse>> {

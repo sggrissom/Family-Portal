@@ -231,6 +231,7 @@ const Recap = ({
           byDancer={recap.groupBy === "dancer"}
         />
       )}
+      <Highlights highlights={recap.highlights ?? []} token={token} />
       {!showingHasVideo && eventMedia}
       {groups.map(group => (
         <preact.Fragment key={group.label}>
@@ -582,23 +583,43 @@ const useVideoState = vlens.declareHook(
   })
 );
 
-async function loadPlayback(state: VideoState, token: string, index: number) {
+type PlaybackLoader = (req: {
+  token: string;
+  index: number;
+}) => Promise<rpc.Response<server.GetRecapVideoPlaybackResponse>>;
+
+const videoPlayback: PlaybackLoader = req => server.GetRecapVideoPlayback(req);
+const highlightPlayback: PlaybackLoader = req => server.GetRecapHighlightPlayback(req);
+
+async function loadPlayback(state: VideoState, load: PlaybackLoader, token: string, index: number) {
   state.requested = true;
-  const [resp] = await server.GetRecapVideoPlayback({ token, index });
+  const [resp] = await load({ token, index });
   state.playback = resp ?? null;
   state.failed = !resp;
   vlens.scheduleRedraw();
 }
 
-function renew(state: VideoState, token: string, index: number, video: HTMLVideoElement | null) {
+function renew(
+  state: VideoState,
+  load: PlaybackLoader,
+  token: string,
+  index: number,
+  video: HTMLVideoElement | null
+) {
   state.renewals++;
   state.resumeAt = video?.currentTime ?? 0;
   state.resumePlaying = state.playing;
   state.playback = null;
-  loadPlayback(state, token, index);
+  loadPlayback(state, load, token, index);
 }
 
-function onVideoError(state: VideoState, token: string, index: number, event: Event) {
+function onVideoError(
+  state: VideoState,
+  load: PlaybackLoader,
+  token: string,
+  index: number,
+  event: Event
+) {
   const video = event.currentTarget as HTMLVideoElement;
   const playback = state.playback;
   if (!playback || !playback.playbackUrl) return;
@@ -609,18 +630,18 @@ function onVideoError(state: VideoState, token: string, index: number, event: Ev
     new Date(playback.expiresAt).getTime()
   );
   if (problem === "expired" && state.renewals < MAX_RENEWALS) {
-    renew(state, token, index, video);
+    renew(state, load, token, index, video);
     return;
   }
   state.failed = true;
   vlens.scheduleRedraw();
 }
 
-function onTryAgain(state: VideoState, token: string, index: number) {
+function onTryAgain(state: VideoState, load: PlaybackLoader, token: string, index: number) {
   state.renewals = 0;
   state.failed = false;
   state.posterBroken = false;
-  renew(state, token, index, null);
+  renew(state, load, token, index, null);
 }
 
 function onLoadedMetadata(state: VideoState, event: Event) {
@@ -652,31 +673,40 @@ function onPlayTap(state: VideoState, event: Event) {
   vlens.scheduleRedraw();
 }
 
+type Playable = { url: string; index: number; status: string };
+
 const RecapVideo = ({
   video,
   token,
   number,
+  highlight = false,
 }: {
-  video: server.RecapMedia;
+  video: Playable;
   token: string;
   number: number;
+  highlight?: boolean;
 }) => {
   const text = copy.share.recapPage;
-  const label = text.video(number);
+  const label = highlight ? text.clip(number) : text.video(number);
+  const playLabel = highlight ? text.playClip(number) : text.playVideo(number);
+  const load = highlight ? highlightPlayback : videoPlayback;
   const state = useVideoState(video.url);
   const processing =
     video.status === "processing" || (state.playback !== null && !state.playback.playbackUrl);
   if (processing) {
     return (
       <div className="recap-video recap-video-soon" role="status" aria-label={label}>
+        {highlight && !state.posterBroken && (
+          <img src={video.url} alt="" onError={vlens.cachePartial(onPosterError, state)} />
+        )}
         <div className="recap-video-message">
-          <strong>{text.videoComingSoon}</strong>
+          <strong>{highlight ? text.clipComingSoon : text.videoComingSoon}</strong>
           <span>{text.videoComingSoonNote}</span>
         </div>
       </div>
     );
   }
-  if (!state.requested) loadPlayback(state, token, video.index);
+  if (!state.requested) loadPlayback(state, load, token, video.index);
   if (state.failed) {
     return (
       <div className="recap-video recap-video-soon" role="alert" aria-label={label}>
@@ -688,7 +718,7 @@ const RecapVideo = ({
           <button
             type="button"
             className="recap-try-again"
-            onClick={vlens.cachePartial(onTryAgain, state, token, video.index)}
+            onClick={vlens.cachePartial(onTryAgain, state, load, token, video.index)}
           >
             {text.tryAgain}
           </button>
@@ -703,7 +733,7 @@ const RecapVideo = ({
         {!state.posterBroken && (
           <img src={video.url} alt={label} onError={vlens.cachePartial(onPosterError, state)} />
         )}
-        <button type="button" className="recap-play" aria-label={text.playVideo(number)} disabled />
+        <button type="button" className="recap-play" aria-label={playLabel} disabled />
       </div>
     );
   }
@@ -717,7 +747,7 @@ const RecapVideo = ({
         controls={state.started}
         playsInline
         preload="none"
-        onError={vlens.cachePartial(onVideoError, state, token, video.index)}
+        onError={vlens.cachePartial(onVideoError, state, load, token, video.index)}
         onLoadedMetadata={vlens.cachePartial(onLoadedMetadata, state)}
         onPlay={vlens.cachePartial(onPlayState, state)}
         onPause={vlens.cachePartial(onPlayState, state)}
@@ -726,11 +756,36 @@ const RecapVideo = ({
         <button
           type="button"
           className="recap-play"
-          aria-label={text.playVideo(number)}
+          aria-label={playLabel}
           onClick={vlens.cachePartial(onPlayTap, state)}
         />
       )}
     </div>
+  );
+};
+
+const Highlights = ({
+  highlights,
+  token,
+}: {
+  highlights: server.RecapHighlight[];
+  token: string;
+}) => {
+  if (highlights.length === 0) return null;
+  return (
+    <section className="recap-highlights" aria-labelledby="recap-highlights-title">
+      <h2 id="recap-highlights-title" className="recap-highlights-title">
+        {copy.share.recapPage.highlights}
+      </h2>
+      <ul className="recap-highlight-list">
+        {highlights.map((highlight, n) => (
+          <li key={highlight.url} className="recap-highlight">
+            <RecapVideo video={highlight} token={token} number={n + 1} highlight />
+            {highlight.title ? <p className="recap-highlight-title">{highlight.title}</p> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 };
 

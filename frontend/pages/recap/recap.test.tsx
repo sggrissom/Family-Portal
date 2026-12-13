@@ -22,9 +22,11 @@ vi.mock("vlens", () => ({
   scheduleRedraw: () => {},
 }));
 const playback = vi.hoisted(() => vi.fn());
+const highlightPlayback = vi.hoisted(() => vi.fn());
 vi.mock("../../server", () => ({
   GetRecap: vi.fn(),
   GetRecapVideoPlayback: (req: unknown) => playback(req),
+  GetRecapHighlightPlayback: (req: unknown) => highlightPlayback(req),
 }));
 
 import { view } from "./recap";
@@ -63,6 +65,7 @@ const recap = (media: server.RecapMedia[]): server.PublishedRecap => ({
   sortByPlacement: false,
   cover: null,
   media,
+  highlights: [],
   routines: [
     {
       name: "Crew Battle",
@@ -114,6 +117,7 @@ const weekend: server.PublishedRecap = {
   sortByPlacement: false,
   cover: null,
   media: [],
+  highlights: [],
   routines: [
     {
       name: "Paper Wings",
@@ -844,6 +848,70 @@ describe("recap video", () => {
   it("leaves no empty video space in a routine without video", () => {
     expect(frame(page(weekend))).toEqual([]);
     expect(findAll(page(weekend), n => n.props?.className === "recap-videos")).toEqual([]);
+  });
+});
+
+describe("recap highlights", () => {
+  const poster = (i: number) => `/recap/${token}/media/highlights/${i}`;
+  const highlight = (index: number, fields: Partial<server.RecapHighlight> = {}) => ({
+    index,
+    url: poster(index),
+    title: "",
+    status: "ready",
+    ...fields,
+  });
+  const withHighlights = (highlights: server.RecapHighlight[]) => ({ ...weekend, highlights });
+  const section = (node: any) =>
+    findAll(node, n => n.type === "section" && n.props?.className === "recap-highlights");
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+  beforeEach(() => {
+    playback.mockReset();
+    highlightPlayback.mockReset();
+    highlightPlayback.mockResolvedValue([
+      {
+        status: "ready",
+        playbackUrl: "https://media.example/render.mp4?sig=1",
+        mimeType: "video/mp4",
+        expiresAt: "2099-01-01T00:00:00Z",
+      },
+      "",
+    ]);
+  });
+
+  it("has no Highlights section when the link has no clips", () => {
+    expect(section(page(weekend))).toEqual([]);
+    expect(texts(page(weekend))).not.toContain("Highlights");
+  });
+
+  it("lists each clip as a tile, labelled by its title or not at all", () => {
+    const shown = section(
+      page(withHighlights([highlight(0, { title: "Ava's solo" }), highlight(3)]))
+    );
+    expect(shown).toHaveLength(1);
+    expect(texts(shown[0])).toEqual(["Highlights", "Ava's solo"]);
+    expect(findAll(shown[0], n => n.type === "li")).toHaveLength(2);
+  });
+
+  it("plays only the clip's own file, asked for by the highlight's index", async () => {
+    page(withHighlights([highlight(3)]));
+    await settle();
+    const videos = findAll(
+      section(page(withHighlights([highlight(3)])))[0],
+      n => n.type === "video"
+    );
+    expect(highlightPlayback).toHaveBeenCalledWith({ token, index: 3 });
+    expect(playback).not.toHaveBeenCalled();
+    expect(videos.map(v => [v.props.src, v.props.poster])).toEqual([
+      ["https://media.example/render.mp4?sig=1", poster(3)],
+    ]);
+  });
+
+  it("shows a clip still being prepared with its poster and a processing note", () => {
+    const shown = section(page(withHighlights([highlight(1, { status: "processing" })])))[0];
+    expect(findAll(shown, n => n.type === "img").map(img => img.props.src)).toEqual([poster(1)]);
+    expect(texts(shown)).toContain("Clip coming soon");
+    expect(highlightPlayback).not.toHaveBeenCalled();
   });
 });
 

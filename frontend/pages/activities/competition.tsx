@@ -379,7 +379,11 @@ function onOpenShare(
   share.isSnapshot = looksUnfinished(data.detail.event, state.appearances, today);
   openShareDialog(share.dialog);
   if (auth.canContribute(data.detail.event.familyId)) {
-    void openRecapLinks(share.links, data.detail.event.id);
+    const videoIds = state.appearances
+      .flatMap(detail => detail.media ?? [])
+      .filter(item => item.mediaKind === server.MediaVideo)
+      .map(item => item.id);
+    void openRecapLinks(share.links, data.detail.event.id, videoIds);
   }
 }
 
@@ -408,7 +412,7 @@ const CompetitionShareDialog = ({
   editable: boolean;
 }) => {
   if (!share.dialog.open) return null;
-  const input = shareInput(data, state);
+  const input = { ...shareInput(data, state), clips: share.links.clips };
   const recap = buildCompetitionShare(
     input,
     {
