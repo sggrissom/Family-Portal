@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,6 +94,9 @@ func TestClipRenderHoldsOnlyTheFrozenStretch(t *testing.T) {
 		t.Fatalf("render after the worker ran = %+v, want ready", render)
 	}
 	probe := fx.renderedProbe(t, fx.store, render)
+	if strings.Count(render.Key, "/") != 1 {
+		t.Fatalf("render key %q exposes an internal record path", render.Key)
+	}
 	assertSeconds(t, probe, 1.5)
 	if probe.VideoCodec != "h264" || probe.AudioCodec != "aac" {
 		t.Fatalf("rendered codecs = %q/%q, want h264/aac", probe.VideoCodec, probe.AudioCodec)
@@ -403,5 +407,37 @@ func TestClipStillIsTheFrameAtItsTime(t *testing.T) {
 	}
 	if got := fx.render(t, pastTheEnd); !got.Failed() {
 		t.Fatalf("still past the video's end = %+v, want failed", got)
+	}
+}
+
+func TestRequestingAFailedRenderTriesAgain(t *testing.T) {
+	fx := setupClipRenders(t)
+	clip := fx.createClip(t, CreateVideoClipRequest{VideoId: fx.video.Id, StartMs: 500, EndMs: 3500, PosterMs: 1000})
+	stretch := ClipBounds{ClipId: clip.Id, StartMs: 500, EndMs: 3500}
+	still := clipStill(clip.Id, 1000)
+
+	ffmpeg := fx.renders.tools.ffmpeg
+	fx.renders.tools.ffmpeg = "false"
+	for _, id := range fx.request(t, stretch, still) {
+		for i := 0; i < maxClipRenderAttempts; i++ {
+			fx.renders.process(id)
+		}
+	}
+	for _, b := range []ClipBounds{stretch, still} {
+		if got := fx.render(t, b); !got.Failed() {
+			t.Fatalf("render %+v after failing every attempt = %+v, want failed", b, got)
+		}
+	}
+
+	fx.renders.tools.ffmpeg = ffmpeg
+	for _, id := range fx.request(t, stretch, still) {
+		if err := fx.renders.process(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, b := range []ClipBounds{stretch, still} {
+		if got := fx.render(t, b); !got.Ready() || got.Key == "" {
+			t.Fatalf("render %+v requested again after failing = %+v, want ready", b, got)
+		}
 	}
 }

@@ -40,6 +40,7 @@ var (
 	rateRuleClientError   = RateLimitRule{Name: "client-error", Burst: 20, Window: 5 * time.Minute}
 	rateRuleRecapRead     = RateLimitRule{Name: "recap-read", Burst: 60, Window: 5 * time.Minute}
 	rateRuleRecapMedia    = RateLimitRule{Name: "recap-media", Burst: 600, Window: 5 * time.Minute}
+	rateRuleRecapPlayback = RateLimitRule{Name: "recap-playback", Burst: 300, Window: 5 * time.Minute}
 	rateRuleFamilyPage    = RateLimitRule{Name: "family-page-read", Burst: 300, Window: 5 * time.Minute}
 	rateRuleDefault       = RateLimitRule{Name: "default", Burst: 300, Window: time.Minute}
 )
@@ -73,7 +74,7 @@ var exactPathRules = map[string]RateLimitRule{
 	"/rpc/BeginArchiveImport":         rateRuleImport,
 	"/rpc/GetRecap":                   rateRuleRecapRead,
 	"/rpc/GetRecapVideoPlayback":      rateRuleRecapRead,
-	"/rpc/GetRecapHighlightPlayback":  rateRuleRecapRead,
+	"/rpc/GetRecapHighlightPlayback":  rateRuleRecapPlayback,
 	"/rpc/GetPublicFamilyPage":        rateRuleFamilyPage,
 }
 

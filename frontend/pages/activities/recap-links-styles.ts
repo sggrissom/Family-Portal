@@ -283,3 +283,17 @@ block(`
   font-variant-numeric: tabular-nums;
 }
 `);
+
+block(`
+.recap-link-video-picks {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+`);
+
+block(`
+.recap-link-clip-people {
+  display: block;
+  color: var(--muted);
+}
+`);

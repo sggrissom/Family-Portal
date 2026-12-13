@@ -431,9 +431,9 @@ test("clips picked for a recap link play as highlights from their own short file
     await page.reload();
     await page.getByRole("button", { name: "Share" }).click();
     const dialog = page.getByRole("dialog");
-    const clips = dialog.getByRole("list", { name: /^Clips, Crew Battle/ });
+    const clips = dialog.getByRole("list", { name: /^Clips, Video 1, Crew Battle/ });
     await expect(clips.getByRole("listitem")).toHaveCount(2);
-    await expect(clips.getByRole("listitem").first()).toHaveText(/The joke\s*0:02/);
+    await expect(clips.getByRole("listitem").first()).toHaveText(/The joke\s*Ava Quill\s*0:02/);
     await expect(clips.getByRole("checkbox").first()).toBeChecked();
     await expect(clips.getByRole("checkbox").last()).toBeChecked();
     await dialog.getByRole("checkbox", { name: /^Video 1, Crew Battle/ }).uncheck();
@@ -474,6 +474,26 @@ test("clips picked for a recap link play as highlights from their own short file
       .toBeGreaterThan(1.5);
     expect(await video.evaluate(v => (v as HTMLVideoElement).duration)).toBeLessThan(2.5);
     await video.evaluate(v => (v as HTMLVideoElement).pause());
+  });
+
+  await test.step("switching between a single clip and Play all leaves only one video playing", async () => {
+    const highlights = phone.locator(".recap-highlights");
+    const first = highlights.locator(".recap-highlight-list video").first();
+    await first.evaluate(async v => {
+      const video = v as HTMLVideoElement;
+      video.currentTime = 0;
+      await video.play();
+    });
+    const player = highlights.locator("video.recap-highlight-player");
+    await highlights.getByRole("button", { name: "Play all" }).click();
+    await expect.poll(() => first.evaluate(v => (v as HTMLVideoElement).paused)).toBe(true);
+    await expect.poll(() => player.evaluate(v => (v as HTMLVideoElement).paused)).toBe(false);
+    await highlights.getByRole("button", { name: "Play clip 2" }).click();
+    const second = highlights.locator(".recap-highlight-list video").nth(1);
+    await expect.poll(() => second.evaluate(v => (v as HTMLVideoElement).paused)).toBe(false);
+    await expect.poll(() => player.evaluate(v => (v as HTMLVideoElement).paused)).toBe(true);
+    await expect(player).toBeHidden();
+    await second.evaluate(v => (v as HTMLVideoElement).pause());
   });
 
   await test.step("choosing one dancer narrows the tiles, and Play all plays only their clip's short file", async () => {

@@ -85,6 +85,7 @@ export interface RecapClipChoice {
   videoId: number;
   thumbUrl: string;
   title: string;
+  people: server.ClipPerson[];
   startMs: number;
   endMs: number;
   included: boolean;
@@ -216,6 +217,7 @@ function recapClipChoices(
         videoId: clip.sourceImageId,
         thumbUrl: clip.thumbUrl,
         title: clip.title,
+        people: clip.people ?? [],
         startMs: clip.startMs,
         endMs: clip.endMs,
         included: !unpicked.has(key),

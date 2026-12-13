@@ -525,9 +525,9 @@ func TestOlderAppsCreateLinksWithoutClipIds(t *testing.T) {
 	}
 }
 
-func TestHighlightPlaybackIsRateLimitedWithRecapReads(t *testing.T) {
-	if rule, ok := ruleForPath("/rpc/GetRecapHighlightPlayback"); !ok || rule.Name != rateRuleRecapRead.Name {
-		t.Errorf("ruleForPath(highlight playback) = %+v, %v; want the recap-read rule", rule, ok)
+func TestHighlightPlaybackIsRateLimited(t *testing.T) {
+	if rule, ok := ruleForPath("/rpc/GetRecapHighlightPlayback"); !ok || rule.Name != rateRuleRecapPlayback.Name {
+		t.Errorf("ruleForPath(highlight playback) = %+v, %v; want the recap-playback rule", rule, ok)
 	}
 	path := recapHighlightURL("0123456789abcdef0123456789abcdef", 2)
 	if got := redactRecapPath(path); got != "/recap/[redacted]/media/highlights/2" {

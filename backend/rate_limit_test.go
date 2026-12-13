@@ -400,3 +400,23 @@ func TestRateLimitingCannotBeDisabledInReleaseBuilds(t *testing.T) {
 		t.Fatal("rateLimitingEnabled() ignored the opt-out in a local build")
 	}
 }
+
+func TestPlayingManyHighlightsLeavesTheRecapReadable(t *testing.T) {
+	wrapper, _, _ := wrapperUnderTest(t)
+	client := "203.0.113.30:5000"
+
+	for i := 0; i < 100; i++ {
+		recorder := httptest.NewRecorder()
+		wrapper.ServeHTTP(recorder, postTo("/rpc/GetRecapHighlightPlayback", client))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("highlight playback %d got status %d, want %d", i+1, recorder.Code, http.StatusOK)
+		}
+	}
+	for _, path := range []string{"/rpc/GetRecap", "/recap/0123456789abcdef0123456789abcdef"} {
+		recorder := httptest.NewRecorder()
+		wrapper.ServeHTTP(recorder, postTo(path, client))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("%s after playing 100 highlights got status %d, want %d", path, recorder.Code, http.StatusOK)
+		}
+	}
+}

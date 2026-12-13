@@ -395,7 +395,10 @@ describe("competition share", () => {
     ...fields,
   });
   const clips = {
-    32: [clip(71, 32, { title: "Entrance" }), clip(72, 32, { unplayable: true })],
+    32: [
+      clip(71, 32, { title: "Entrance", people: [{ id: 5, name: "Clara" }] }),
+      clip(72, 32, { unplayable: true }),
+    ],
     35: [clip(73, 35, { startMs: 0, endMs: 1500 })],
     36: [clip(74, 36)],
   };
@@ -413,6 +416,7 @@ describe("competition share", () => {
         videoId: 32,
         thumbUrl: "/api/photo/32/clip/71/2000",
         title: "Entrance",
+        people: [{ id: 5, name: "Clara" }],
         startMs: 1000,
         endMs: 4000,
         included: true,
@@ -423,6 +427,7 @@ describe("competition share", () => {
         videoId: 35,
         thumbUrl: "/api/photo/35/clip/73/2000",
         title: "",
+        people: [],
         startMs: 0,
         endMs: 1500,
         included: true,
