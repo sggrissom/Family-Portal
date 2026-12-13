@@ -768,3 +768,37 @@ block(`
   display: block;
 }
 `);
+
+block(`
+.recap-highlights {
+  margin-top: 24px;
+}
+`);
+
+block(`
+.recap-highlights-title {
+  margin: 0 0 12px;
+  font-family: var(--recap-display);
+  font-size: clamp(1.4rem, 5.5vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.15;
+}
+`);
+
+block(`
+.recap-highlight-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+`);
+
+block(`
+.recap-highlight-title {
+  margin: 6px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+`);

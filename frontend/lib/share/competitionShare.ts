@@ -78,6 +78,17 @@ export interface RecapMediaChoice {
   included: boolean;
 }
 
+/** A clip of a video on the performance; ticked by default, apart from its whole video. */
+export interface RecapClipChoice {
+  key: string;
+  id: number;
+  thumbUrl: string;
+  title: string;
+  startMs: number;
+  endMs: number;
+  included: boolean;
+}
+
 export interface RecapPerformance {
   noncompetitive?: boolean;
   id: number;
@@ -85,6 +96,7 @@ export interface RecapPerformance {
   matchup: string | null;
   results: RecapResult[];
   media: RecapMediaChoice[];
+  clips: RecapClipChoice[];
 }
 
 export interface RecapRoutine {
@@ -134,6 +146,8 @@ export interface CompetitionShareInput {
   appearances: server.AppearanceDetail[];
   eventMedia: server.MediaRef[];
   people: server.Person[];
+  /** Clips by video id, for the videos on the performances. */
+  clips?: Record<number, server.VideoClip[]>;
 }
 
 /** The routines that can go in a recap: the page's cards that have something recorded. */
@@ -176,6 +190,38 @@ function recapMediaChoices(
         included: !unpicked.has(key),
       };
     });
+}
+
+function recapClipChoices(
+  media: server.MediaRef[] | null,
+  clips: Record<number, server.VideoClip[]>,
+  unpicked: Set<string>,
+  appearanceId: number
+): RecapClipChoice[] {
+  return (media ?? [])
+    .filter(item => item.mediaKind === server.MediaVideo && item.status !== Status.Failed)
+    .flatMap(item => clips[item.id] ?? [])
+    .filter(clip => !clip.unplayable)
+    .map(clip => {
+      const key = `${appearanceId}:clip:${clip.id}`;
+      return {
+        key,
+        id: clip.id,
+        thumbUrl: clip.thumbUrl,
+        title: clip.title,
+        startMs: clip.startMs,
+        endMs: clip.endMs,
+        included: !unpicked.has(key),
+      };
+    });
+}
+
+/** How many clips the link will carry. */
+export function recapClipCount(share: CompetitionShare): number {
+  return share.routines
+    .flatMap(routine => routine.performances)
+    .flatMap(performance => performance.clips)
+    .filter(clip => clip.included).length;
 }
 
 /** A chosen picture that is no longer a choice goes back to the default: the first photo, else the first video. */
@@ -233,6 +279,12 @@ export function buildCompetitionShare(
               return { kind: result.kind, text: resultText(result), detail: detailText || null };
             }),
             media: recapMediaChoices(detail.media, options.unpicked, detail.appearance.id),
+            clips: recapClipChoices(
+              detail.media,
+              input.clips ?? {},
+              options.unpicked,
+              detail.appearance.id
+            ),
           };
         }),
       };
@@ -317,6 +369,7 @@ export function recapLinkInput(
         appearanceId: performance.id,
         revision: revisions.get(performance.id) ?? 0,
         mediaIds: includedIds(performance.media),
+        clipIds: includedIds(performance.clips),
       })),
     })),
     mediaIds: includedIds(share.media),
@@ -326,6 +379,6 @@ export function recapLinkInput(
   };
 }
 
-function includedIds(media: RecapMediaChoice[]): number[] {
+function includedIds(media: { id: number; included: boolean }[]): number[] {
   return media.filter(item => item.included).map(item => item.id);
 }
