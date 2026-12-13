@@ -858,6 +858,7 @@ describe("recap highlights", () => {
     url: poster(index),
     title: "",
     status: "ready",
+    names: [],
     ...fields,
   });
   const withHighlights = (highlights: server.RecapHighlight[]) => ({ ...weekend, highlights });
@@ -912,6 +913,104 @@ describe("recap highlights", () => {
     expect(findAll(shown, n => n.type === "img").map(img => img.props.src)).toEqual([poster(1)]);
     expect(texts(shown)).toContain("Clip coming soon");
     expect(highlightPlayback).not.toHaveBeenCalled();
+  });
+
+  describe("person chips", () => {
+    const chip = (node: any, name: string) =>
+      findAll(
+        node,
+        n => n.type === "button" && n.props?.["aria-pressed"] !== undefined && texts(n)[0] === name
+      )[0];
+    const chipNames = (node: any) =>
+      findAll(node, n => n.type === "button" && n.props?.["aria-pressed"] !== undefined).map(
+        n => texts(n)[0]
+      );
+    const tilePosters = (node: any) =>
+      findAll(section(node)[0], n => n.type === "li").map(li => {
+        const media = findAll(li, n => n.type === "video" || n.type === "img")[0];
+        return media.props.poster ?? media.props.src;
+      });
+    const named = () =>
+      withHighlights([
+        highlight(0, { names: ["Ava"], title: "Ava's solo" }),
+        highlight(1, { names: ["Bo", "Ava"] }),
+        highlight(2),
+        highlight(3, { names: ["Bo"] }),
+      ]);
+
+    it("offers Everyone and one chip per named person, in the order they first appear", () => {
+      const shown = section(page(named()))[0];
+      expect(chipNames(shown)).toEqual(["Everyone", "Ava", "Bo"]);
+      expect(chip(shown, "Everyone").props["aria-pressed"]).toBe(true);
+    });
+
+    it("labels an untitled clip with the people in it", () => {
+      expect(texts(section(page(named()))[0])).toEqual([
+        "Highlights",
+        "Everyone",
+        "Ava",
+        "Bo",
+        "Play all",
+        "Ava's solo",
+        "Bo & Ava",
+        "Bo",
+      ]);
+    });
+
+    it("has no chips when no clip names anyone", () => {
+      const shown = section(page(withHighlights([highlight(0), highlight(1)])))[0];
+      expect(chipNames(shown)).toEqual([]);
+      expect(texts(shown)).toEqual(["Highlights", "Play all"]);
+    });
+
+    it("narrows the tiles to the chosen person's clips, a two-person clip under both", async () => {
+      page(named());
+      await settle();
+      chip(page(named()), "Bo").props.onClick();
+      expect(tilePosters(page(named()))).toEqual([poster(1), poster(3)]);
+      expect(chip(page(named()), "Bo").props["aria-pressed"]).toBe(true);
+
+      chip(page(named()), "Ava").props.onClick();
+      expect(tilePosters(page(named()))).toEqual([poster(0), poster(1)]);
+
+      chip(page(named()), "Everyone").props.onClick();
+      expect(tilePosters(page(named()))).toEqual([poster(0), poster(1), poster(2), poster(3)]);
+    });
+
+    it("plays only the chosen person's clips with Play all, in play order", async () => {
+      const render = (i: number) => `https://media.example/render-${i}.mp4?sig=1`;
+      highlightPlayback.mockImplementation(({ index }: { index: number }) =>
+        Promise.resolve([
+          {
+            status: "ready",
+            playbackUrl: render(index),
+            mimeType: "video/mp4",
+            expiresAt: "2099-01-01T00:00:00Z",
+          },
+          "",
+        ])
+      );
+      page(named());
+      await settle();
+      chip(page(named()), "Bo").props.onClick();
+      const video = { src: "", hidden: true, play: vi.fn(() => Promise.resolve()) };
+      findAll(
+        page(named()),
+        n => n.type === "button" && texts(n)[0] === "Play all"
+      )[0].props.onClick({
+        currentTarget: { parentElement: { querySelector: () => video } },
+      });
+      expect(video.src).toBe(render(1));
+      const player = () =>
+        findAll(
+          page(named()),
+          n => n.type === "video" && n.props?.className === "recap-highlight-player"
+        )[0];
+      player().props.onEnded({ currentTarget: video });
+      expect(video.src).toBe(render(3));
+      player().props.onEnded({ currentTarget: video });
+      expect(video.play).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe("Play all", () => {
