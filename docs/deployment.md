@@ -311,7 +311,9 @@ and HTTP 5xx with exponential backoff up to five minutes. Requests are bounded
 at 60 seconds. The units can start in either order; no app restart is needed
 when the daemon returns. Invalid-image responses are marked failed and skipped
 for the rest of that run, with the admin reanalysis action or startup sweep
-allowing another attempt.
+allowing another attempt. Video analysis does not wait for the daemon: it skips
+a video's faces and still transcribes it, and the next startup sweep picks the
+faces up.
 
 ## Photo features
 

@@ -167,8 +167,11 @@ func (w *videoAnalysisWorker) analyzeMedia(imageId int) error {
 		}
 	}
 	if needFaces {
-		if err := w.analyzeFaces(image, sampled); err != nil || w.ctx.Err() != nil {
-			return err
+		if err := w.analyzeFaces(image, sampled); err != nil {
+			LogWarn(LogCategoryWorker, "Video faces skipped until the next sweep", map[string]interface{}{"videoId": imageId, "error": err.Error()})
+		}
+		if w.ctx.Err() != nil {
+			return nil
 		}
 	}
 	if needTranscript {
