@@ -145,7 +145,7 @@ func embedSpeech(db *vbolt.DB, client *visionClient, imageId int) error {
 	}
 	vectors, err := embedSentences(client, texts)
 	if errors.Is(err, errVisionUnavailable) || errors.Is(err, errRetryLater) {
-		return errRetryLater
+		return retryBecause("transcript embedding", err)
 	}
 	if err != nil {
 		LogWarn(LogCategoryWorker, "Transcript embedding failed", map[string]interface{}{"videoId": imageId, "error": err.Error()})

@@ -253,6 +253,13 @@ type GetVideoTranscriptResponse struct {
 	CaptionUrl string              `json:"captionUrl"`
 }
 
+// transcriptQueued is a video the analysis worker holds and can transcribe.
+// Videos it drops, such as one with no playback file, never get a record.
+func transcriptQueued(imageId int) bool {
+	w := globalVideoAnalysisWorker
+	return w != nil && w.speech != nil && w.has(imageId)
+}
+
 var ErrTranscriptNotFound = errors.New("Transcript not found or access denied")
 
 func transcriptResponse(tx *vbolt.Tx, user User, image Image) (resp GetVideoTranscriptResponse) {
@@ -261,7 +268,7 @@ func transcriptResponse(tx *vbolt.Tx, user User, image Image) (resp GetVideoTran
 	resp.CanEdit = CanAccessFamily(tx, user, image.FamilyId, AccessContribute)
 	t, found := GetVideoTranscriptRecord(tx, image.Id)
 	if !found {
-		resp.Pending = image.Status == PhotoReady && resp.Available
+		resp.Pending = image.Status == PhotoReady && transcriptQueued(image.Id)
 		resp.Status = TranscriptNoSpeech
 		return
 	}

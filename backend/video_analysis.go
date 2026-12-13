@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"family/cfg"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -99,6 +100,14 @@ func videosNeedingAnalysis(db *vbolt.DB, vision, faces, transcripts bool) (ids [
 // process runs each analysis the video is missing over one local copy of its
 // playback file, then embeds what its transcript says.
 func (w *videoAnalysisWorker) process(imageId int) error {
+	err := w.analyze(imageId)
+	if errors.Is(err, errRetryLater) {
+		LogWarn(LogCategoryWorker, "Video analysis will retry", map[string]interface{}{"videoId": imageId, "error": err.Error()})
+	}
+	return err
+}
+
+func (w *videoAnalysisWorker) analyze(imageId int) error {
 	if err := w.analyzeMedia(imageId); err != nil || w.ctx.Err() != nil {
 		return err
 	}
@@ -122,17 +131,17 @@ func (w *videoAnalysisWorker) analyzeMedia(imageId int) error {
 	}
 	store := activeMediaStore()
 	if store == nil {
-		return errRetryLater
+		return retryBecause("no media store", nil)
 	}
 	release, diskErr := diskBudget.reserve(cfg.MediaDir, int64(image.FileSize)+analysisScratchBytes, cfg.MinFreeDiskBytes)
 	if diskErr != nil {
-		return errRetryLater
+		return retryBecause("no disk room", diskErr)
 	}
 	defer release()
 
 	workDir, err := os.MkdirTemp(w.scratch, strconv.Itoa(imageId)+"-")
 	if err != nil {
-		return errRetryLater
+		return retryBecause("no scratch directory", err)
 	}
 	defer os.RemoveAll(workDir)
 
@@ -142,7 +151,7 @@ func (w *videoAnalysisWorker) analyzeMedia(imageId int) error {
 		return nil
 	}
 	if err != nil {
-		return errRetryLater
+		return retryBecause("playback file not copied", err)
 	}
 
 	var sampled sampledFrames
@@ -168,6 +177,10 @@ func (w *videoAnalysisWorker) analyzeMedia(imageId int) error {
 		}
 	}
 	return nil
+}
+
+func retryBecause(reason string, err error) error {
+	return fmt.Errorf("%w: %s: %v", errRetryLater, reason, err)
 }
 
 func (w *videoAnalysisWorker) analyzeFrames(image Image, sampled sampledFrames) error {
@@ -217,7 +230,7 @@ func (w *videoAnalysisWorker) analyzeFaces(image Image, sampled sampledFrames) e
 		}
 		faces, err := detectFrameFaces(w.faces, file)
 		if errors.Is(err, errRetryLater) {
-			return errRetryLater
+			return err
 		}
 		if err != nil {
 			LogWarn(LogCategoryWorker, "Video frame face detection failed", map[string]interface{}{"videoId": image.Id, "offsetMs": frame.OffsetMs, "error": err.Error()})
