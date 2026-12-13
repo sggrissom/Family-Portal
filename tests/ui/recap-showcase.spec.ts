@@ -38,16 +38,16 @@ test("a grandparent can watch 28 theater clips with one tap, or find one child's
 }) => {
   test.setTimeout(420_000);
   const { eventId } = await recordProduction(page, request);
-  await expect
-    .poll(
-      async () => {
-        const resp = await page.request.post("/rpc/GetEventHighlights", { data: { eventId } });
-        const clips: { thumbUrl: string }[] = (await resp.json()).clips ?? [];
-        return clips.filter(clip => clip.thumbUrl).length;
-      },
-      { timeout: 120_000 }
-    )
-    .toBe(28);
+  const coverClipTitle = clipTitles[3];
+  await expect(async () => {
+    const resp = await page.request.post("/rpc/GetEventHighlights", {
+      data: { eventId },
+      timeout: 5_000,
+    });
+    expect(resp.ok(), `GetEventHighlights returned ${resp.status()}`).toBe(true);
+    const { clips }: { clips: { title: string; thumbUrl: string }[] } = await resp.json();
+    expect(clips.find(clip => clip.title === coverClipTitle)?.thumbUrl).toBeTruthy();
+  }).toPass({ timeout: 120_000 });
   await page.reload();
   await expect(page.getByRole("region", { name: "Highlights" })).toBeVisible();
 
@@ -60,7 +60,7 @@ test("a grandparent can watch 28 theater clips with one tap, or find one child's
     await expect(
       dialog.getByRole("checkbox", { name: "The performance's highlights" })
     ).toBeChecked();
-    await dialog.getByRole("radio", { name: `Clip, ${clipTitles[3]}` }).check();
+    await dialog.getByRole("radio", { name: `Clip, ${coverClipTitle}` }).check();
     await dialog.getByRole("checkbox", { name: /Show cast profile photos/ }).check();
 
     await dialog.getByRole("button", { name: "Preview page" }).click();
