@@ -25,16 +25,27 @@ func init() {
 }
 
 // copyRecapHighlights freezes the included highlights into the link: the
-// show's set, then each named person's by name. A clip in more than one set
-// is one pick. Clips no longer allowed in the event's highlights are skipped,
-// and a set left empty isn't carried.
-func copyRecapHighlights(tx *vbolt.Tx, event Event, in RecapInput, names map[int]string) ([]RecapClipPick, []RecapHighlightSetPick) {
+// show's set, then each named person's by name. Only clips of the included
+// performances are copied, and only the sets of the included routines' cast.
+// A clip in more than one set is one pick. Clips no longer allowed in the
+// event's highlights are skipped, and a set left empty isn't carried.
+func copyRecapHighlights(tx *vbolt.Tx, event Event, in RecapInput, cast map[int]bool, names map[int]string) ([]RecapClipPick, []RecapHighlightSetPick) {
 	stage := readEventStage(tx, event)
+	performanceOf := map[int]int{}
+	for _, routine := range in.Routines {
+		for _, performance := range routine.Performances {
+			for _, videoId := range GetAppearancePhotoIds(tx, performance.AppearanceId) {
+				if _, seen := performanceOf[videoId]; !seen {
+					performanceOf[videoId] = performance.AppearanceId
+				}
+			}
+		}
+	}
 	var people []RecapHighlightSetPick
 	if in.ShowsNames {
 		for _, personId := range in.HighlightPersonIds {
 			name, ok := names[personId]
-			if ok && stage.inCast(personId) && !slices.ContainsFunc(people, func(set RecapHighlightSetPick) bool { return set.PersonId == personId }) {
+			if ok && cast[personId] && !slices.ContainsFunc(people, func(set RecapHighlightSetPick) bool { return set.PersonId == personId }) {
 				people = append(people, RecapHighlightSetPick{PersonId: personId, Name: name})
 			}
 		}
@@ -54,7 +65,8 @@ func copyRecapHighlights(tx *vbolt.Tx, event Event, in RecapInput, names map[int
 	for _, set := range sets {
 		for _, clipId := range getHighlightSet(tx, event.Id, set.PersonId).ClipIds {
 			clip, ok := stage.byId[clipId]
-			if !ok {
+			appearanceId, included := performanceOf[clip.SourceImageId]
+			if !ok || !included {
 				continue
 			}
 			at, picked := pickAt[clipId]
@@ -63,7 +75,7 @@ func copyRecapHighlights(tx *vbolt.Tx, event Event, in RecapInput, names map[int
 				at = len(picks)
 				pickAt[clipId] = at
 				picks = append(picks, RecapClipPick{
-					AppearanceId: stage.appearanceOf[clipId],
+					AppearanceId: appearanceId,
 					ClipId:       clip.Id,
 					StartMs:      clip.StartMs,
 					EndMs:        clip.EndMs,

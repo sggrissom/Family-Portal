@@ -49,20 +49,21 @@ func TestRecapLinkCopiesOnlyTheIncludedHighlightsInTheirOrder(t *testing.T) {
 	}
 }
 
-func TestCoverClipMustBeInAnIncludedSet(t *testing.T) {
+func TestCoverClipOutsideTheIncludedSetsIsNoCover(t *testing.T) {
 	fx := setupHighlightsFixture(t)
 	fx.setHighlights(t, fx.event.Id, 0, 0, fx.song.Id)
 	fx.setHighlights(t, fx.event.Id, fx.alice.Id, 0, fx.solo.Id)
 	fx.setHighlights(t, fx.event.Id, fx.bob.Id, 0, fx.bow.Id)
 	photo := fx.addFamilyPhoto(t, fx.familyId, nil)
 	fx.attachPhotos(t, fx.appearance.Id, fx.video.Id, photo.Id)
+	other := fx.otherFamily(t)
+	otherVideo := other.addReadyVideo(t, "theirs.mov", 60_000)
+	theirs := other.createClip(t, CreateVideoClipRequest{VideoId: otherVideo.Id, StartMs: 1_000, EndMs: 5_000, PosterMs: 2_000, Title: "Theirs"})
 
 	for name, cover := range map[string]func(*RecapInput){
-		"in a set left out":        func(in *RecapInput) { in.PreviewClipId = fx.bow.Id },
-		"no such clip":             func(in *RecapInput) { in.PreviewClipId = 999999 },
-		"a photo and a clip":       func(in *RecapInput) { in.PreviewClipId, in.PreviewMediaId = fx.song.Id, photo.Id },
-		"a person's set, unnamed":  func(in *RecapInput) { in.PreviewClipId, in.ShowsNames = fx.solo.Id, false },
-		"the show's set, left out": func(in *RecapInput) { in.PreviewClipId, in.IncludesShowHighlights = fx.song.Id, false },
+		"no such clip":          func(in *RecapInput) { in.PreviewClipId = 999999 },
+		"another family's clip": func(in *RecapInput) { in.PreviewClipId = theirs.Id },
+		"a photo and a clip":    func(in *RecapInput) { in.PreviewClipId, in.PreviewMediaId = fx.song.Id, photo.Id },
 	} {
 		input := fx.recapOfHighlights(t, true, fx.alice.Id)
 		input.Routines[0].Performances[0].MediaIds = []int{photo.Id}
@@ -70,6 +71,21 @@ func TestCoverClipMustBeInAnIncludedSet(t *testing.T) {
 		if _, err := callAs(t, fx.resultsFixture, CreateRecapLink, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}); err != ErrRecapPreviewNotHere {
 			t.Errorf("%s: CreateRecapLink() error = %v, want %v", name, err, ErrRecapPreviewNotHere)
 		}
+	}
+
+	for name, cover := range map[string]func(*RecapInput){
+		"in a set left out":        func(in *RecapInput) { in.PreviewClipId = fx.bow.Id },
+		"a person's set, unnamed":  func(in *RecapInput) { in.PreviewClipId, in.ShowsNames = fx.solo.Id, false },
+		"the show's set, left out": func(in *RecapInput) { in.PreviewClipId, in.IncludesShowHighlights = fx.song.Id, false },
+	} {
+		input := fx.recapOfHighlights(t, true, fx.alice.Id)
+		cover(&input)
+		resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input})
+		vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+			if link := GetRecapLinkById(tx, resp.Link.Id); link.PreviewClipId != 0 || link.PreviewImageId != 0 {
+				t.Errorf("%s: preview = clip %d, image %d, want none", name, link.PreviewClipId, link.PreviewImageId)
+			}
+		})
 	}
 
 	for _, clipId := range []int{fx.song.Id, fx.solo.Id} {
@@ -82,6 +98,37 @@ func TestCoverClipMustBeInAnIncludedSet(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRecapLinkCopiesHighlightsOnlyFromTheIncludedPerformances(t *testing.T) {
+	fx := setupHighlightsFixture(t)
+	duet := fx.createEntry(t, fx.season.Id, CreateEntryRequest{Name: "Duet", Format: "duo", PersonIds: []int{fx.carol.Id}})
+	duetShow := fx.createAppearance(t, fx.event.Id, duet.Id, "")
+	duetVideo := fx.addReadyVideo(t, "duet.mov", 60_000)
+	fx.attachPhotos(t, duetShow.Id, duetVideo.Id)
+	carolsBit := fx.createClip(t, CreateVideoClipRequest{VideoId: duetVideo.Id, StartMs: 1_000, EndMs: 9_000, PosterMs: 2_000, Title: "Carol's bit", PersonIds: []int{fx.carol.Id}})
+
+	fx.setHighlights(t, fx.event.Id, 0, 0, carolsBit.Id, fx.song.Id)
+	fx.setHighlights(t, fx.event.Id, fx.alice.Id, 0, fx.solo.Id, carolsBit.Id)
+	fx.setHighlights(t, fx.event.Id, fx.carol.Id, 0, carolsBit.Id)
+
+	input := fx.recapOfHighlights(t, true, fx.alice.Id, fx.carol.Id)
+	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input})
+	read, err := fx.readRecap(recapTokenFromURL(t, resp.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := highlightTitles(read.Recap.Highlights); !reflect.DeepEqual(got, []string{"The song"}) {
+		t.Errorf("show's highlights = %v, want only the included performance's [The song]", got)
+	}
+	if got := personHighlightTitles(read.Recap); !reflect.DeepEqual(got, map[string][]string{"Alice": {"Solo"}}) {
+		t.Errorf("people's highlights = %v, want Alice's [Solo] and no Carol, who isn't in the included routines", got)
+	}
+	vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+		if link := GetRecapLinkById(tx, resp.Link.Id); len(link.Clips) != 2 {
+			t.Errorf("link stored %d clips, want 2 from the included performance", len(link.Clips))
+		}
+	})
 }
 
 func TestRecuratingLeavesASentLinkAsItWas(t *testing.T) {

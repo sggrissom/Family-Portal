@@ -279,9 +279,9 @@ func newRecapLink(tx *vbolt.Tx, event Event, in RecapInput) (RecapLink, error) {
 		return RecapLink{}, err
 	}
 	names := familyNames(tx, event.FamilyId)
-	clips, sets := copyRecapHighlights(tx, event, in, names)
+	clips, sets := copyRecapHighlights(tx, event, in, cast, names)
 	nameRecapClipCast(clips, cast, names)
-	previewId, previewClipId, err := recapPreview(tx, in, picks, clips)
+	previewId, previewClipId, err := recapPreview(tx, event, in, picks, clips)
 	if err != nil {
 		return RecapLink{}, err
 	}
