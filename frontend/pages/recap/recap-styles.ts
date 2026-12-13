@@ -802,3 +802,48 @@ block(`
   overflow-wrap: anywhere;
 }
 `);
+
+block(`
+.recap-highlight-stage {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+`);
+
+block(`
+.recap-play-all {
+  justify-self: start;
+  padding: 10px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--recap-mint);
+  color: var(--recap-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+`);
+
+block(`
+.recap-play-all:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+`);
+
+block(`
+.recap-highlight-player {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  background: #000;
+}
+`);
+
+block(`
+.recap-highlight-player[hidden] {
+  display: none;
+}
+`);
