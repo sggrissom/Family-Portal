@@ -15,7 +15,8 @@ import (
 
 // A clip render is a clip's frozen stretch cut into its own playback file, for
 // sharing outside the family (ADR 0005). Renders are keyed by clip and bounds,
-// so every request for the same stretch shares one file.
+// so every request for the same stretch shares one file. A zero-length render
+// is a still: the frame at that time, kept as a frozen poster.
 
 const maxClipRenderAttempts = 3
 
@@ -42,6 +43,12 @@ type ClipRender struct {
 	Key       string
 	CreatedAt time.Time
 }
+
+func clipStill(clipId, ms int) ClipBounds {
+	return ClipBounds{ClipId: clipId, StartMs: ms, EndMs: ms}
+}
+
+func (b ClipBounds) still() bool { return b.StartMs == b.EndMs }
 
 func (r ClipRender) Ready() bool  { return r.Status == ClipRenderReady }
 func (r ClipRender) Failed() bool { return r.Status == ClipRenderFailed }
@@ -211,8 +218,13 @@ func (w *clipRenderWorker) process(renderId int) error {
 	if render.Id == 0 || render.Status != ClipRenderPending || !video.IsVideo() || video.Status != PhotoReady || video.PlaybackKey == "" {
 		return nil
 	}
+	still := render.bounds().still()
 	endMs := min(render.EndMs, video.DurationMs)
-	if endMs-render.StartMs < minClipMs {
+	if still && render.StartMs >= video.DurationMs {
+		w.fail(renderId, "the still is past the end of the video")
+		return nil
+	}
+	if !still && endMs-render.StartMs < minClipMs {
 		w.fail(renderId, "nothing playable is left of the clip")
 		return nil
 	}
@@ -230,8 +242,13 @@ func (w *clipRenderWorker) process(renderId int) error {
 	}
 	defer os.RemoveAll(workDir)
 
-	out := filepath.Join(workDir, "render.mp4")
-	err = w.tools.cutClip(w.ctx, source, out, render.StartMs, endMs)
+	out, ext, contentType := filepath.Join(workDir, "render.mp4"), ".mp4", playbackContentType
+	if still {
+		out, ext, contentType = filepath.Join(workDir, "still.jpg"), ".jpg", "image/jpeg"
+		err = w.tools.extractStill(w.ctx, source, out, render.StartMs)
+	} else {
+		err = w.tools.cutClip(w.ctx, source, out, render.StartMs, endMs)
+	}
 	if w.ctx.Err() != nil {
 		return nil
 	}
@@ -249,8 +266,8 @@ func (w *clipRenderWorker) process(renderId int) error {
 	if err != nil {
 		return errRetryLater
 	}
-	key := "renders/" + strconv.Itoa(render.ClipId) + "/" + id + ".mp4"
-	if err := putFile(w.ctx, store, key, out, playbackContentType); err != nil {
+	key := "renders/" + strconv.Itoa(render.ClipId) + "/" + id + ext
+	if err := putFile(w.ctx, store, key, out, contentType); err != nil {
 		return errRetryLater
 	}
 	if w.beforeSave != nil {
@@ -285,6 +302,18 @@ func (w *clipRenderWorker) fail(renderId int, reason string) {
 		vbolt.TxCommit(tx)
 	})
 	LogWarn(LogCategoryWorker, "Clip render failed", map[string]interface{}{"renderId": renderId, "reason": reason})
+}
+
+func (t mediaTools) extractStill(ctx context.Context, src, dst string, ms int) error {
+	_, err := t.run(ctx, clipThumbTimeout, t.ffmpeg, "-nostdin", "-v", "error", "-y",
+		"-ss", fmt.Sprintf("%.3f", float64(ms)/1000), "-i", src, "-frames:v", "1",
+		"-vf", fmt.Sprintf("scale='min(%d,iw)':-2", XLargeSize.MaxWidth), "-q:v", "3", dst)
+	if err == nil {
+		if info, statErr := os.Stat(dst); statErr != nil || info.Size() == 0 {
+			err = fmt.Errorf("no frame at %dms", ms)
+		}
+	}
+	return err
 }
 
 func (t mediaTools) cutClip(ctx context.Context, src, dst string, startMs, endMs int) error {

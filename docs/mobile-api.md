@@ -1158,11 +1158,20 @@ reach it.
   0. It must be one of the ticked items, and a video must be ready (it has no
   poster before then); anything else is refused with "Choose a preview picture
   from the photos and videos in the link". A preview whose item was skipped
-  becomes 0. The `/recap/<token>` page is served
-  with the event name and, unless it's 0, an `og:image` at
-  `/recap/<token>/preview`: a resized copy of the photo or the video's poster,
-  served only while the link is live and the item is ready. If that item
-  later drops out, the link shows no picture rather than another one.
+  becomes 0.
+- Instead of `previewMediaId`, the recap may send `previewClipId`: one of the
+  ticked `clipIds`, whose poster as frozen into the link becomes the preview.
+  Offer ticked clips of ready videos that have a poster, after the photos and
+  videos. Sending both, or a clip that isn't ticked or whose video isn't
+  ready, is refused with the same error; a clip that was skipped becomes no
+  image. Older apps that send neither keep working.
+- The `/recap/<token>` page is served
+  with the event name and, unless there is no preview, an `og:image` at
+  `/recap/<token>/preview`: a resized copy of the photo, the video's poster or
+  the clip's frozen poster, served only while the link is live and the item is
+  ready. If that item later drops out (for a clip: the clip or its video is
+  deleted, or its video is taken off the performance), the link shows no
+  picture rather than another one.
 - The response's `url` holds the only copy of the token. The server stores a
   hash, so neither `ListRecapLinks` nor anything else can return the URL again.
 - `GetRecap { token }` answers without signing in. It is what the `/recap/`
@@ -1183,7 +1192,9 @@ reach it.
   status}`: `title` is the clip's title when the link was made (may be
   empty), `status` is "ready" or "processing" (the clip's own file is still
   being made), and `url` is `/recap/<token>/media/highlights/<index>`, the
-  clip's poster (404 once the clip's poster has moved since). A highlight
+  clip's poster as it was when the link was made: a still rendered with the
+  clip's file, and until that is ready the clip's current poster if it hasn't
+  moved since (404 otherwise). A highlight
   drops out when its clip or video is deleted, its video is taken off the
   performance, or its file couldn't be made. Links made before clips have an
   empty list.

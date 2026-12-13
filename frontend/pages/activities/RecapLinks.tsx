@@ -274,7 +274,7 @@ export const RecapLinks = ({
           {recap.preview !== null && (
             <img
               className="recap-link-cover-preview"
-              src={`/api/photo/${recap.preview}/thumb`}
+              src={recap.preview.thumbUrl}
               alt={text.previewTitle}
             />
           )}
@@ -415,9 +415,10 @@ const RecapMediaPicker = ({
   );
   const clipCount = recapClipCount(recap);
   const labelOf = new Map(
-    groups.flatMap(group =>
-      group.media.map(item => [item.key, mediaLabel(group.media, item, group.where)] as const)
-    )
+    groups.flatMap(group => [
+      ...group.media.map(item => [item.key, mediaLabel(group.media, item, group.where)] as const),
+      ...group.clips.map(clip => [clip.key, clipLabel(clip)] as const),
+    ])
   );
   return (
     <div className="recap-link-media">
@@ -491,11 +492,11 @@ const RecapMediaPicker = ({
                 <input
                   type="radio"
                   name="recap-preview"
-                  checked={recap.previewKey === item.key}
+                  checked={recap.preview?.key === item.key}
                   aria-label={labelOf.get(item.key)}
                   onChange={vlens.cachePartial(onPreviewChange, state, item.key)}
                 />
-                <img src={`/api/photo/${item.id}/thumb`} alt="" loading="lazy" />
+                <img src={item.thumbUrl} alt="" loading="lazy" />
               </label>
             ))}
           </div>

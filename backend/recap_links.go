@@ -240,7 +240,7 @@ func CreateRecapLink(ctx *vbeam.Context, req CreateRecapLinkRequest) (resp Creat
 	if err != nil {
 		return
 	}
-	previewId, err := recapPreview(ctx.Tx, req.Recap, picks)
+	previewId, previewClipId, err := recapPreview(ctx.Tx, req.Recap, picks, clips)
 	if err != nil {
 		return
 	}
@@ -262,6 +262,7 @@ func CreateRecapLink(ctx *vbeam.Context, req CreateRecapLinkRequest) (resp Creat
 		Clips:     clips,
 
 		PreviewImageId: previewId,
+		PreviewClipId:  previewClipId,
 		SnapshotLabel:  req.Recap.legacySnapshotLabel,
 	}
 	if req.ExpiresInDays > 0 {
@@ -271,9 +272,9 @@ func CreateRecapLink(ctx *vbeam.Context, req CreateRecapLinkRequest) (resp Creat
 	vbeam.UseWriteTx(ctx)
 	link.Id = vbolt.NextIntId(ctx.Tx, RecapLinkBkt)
 	writeRecapLinkTx(ctx.Tx, &link)
-	renders := make([]int, 0, len(clips))
+	renders := make([]int, 0, 2*len(clips))
 	for _, clip := range clips {
-		renders = append(renders, requestClipRenderTx(ctx.Tx, clip.bounds()))
+		renders = append(renders, requestClipRenderTx(ctx.Tx, clip.bounds()), requestClipRenderTx(ctx.Tx, clip.poster()))
 	}
 	resp.Link = recapLinkView(ctx.Tx, user, link, now)
 	resp.URL = recapURL(token)
@@ -347,6 +348,7 @@ func GetRecap(ctx *vbeam.Context, req GetRecapRequest) (resp GetRecapResponse, e
 	}
 	addLiveRecapMedia(ctx.Tx, link, token, &resp.Recap)
 	addLiveRecapHighlights(ctx.Tx, link, token, &resp.Recap)
+	addRecapClipCover(ctx.Tx, link, token, &resp.Recap)
 	return
 }
 
