@@ -94,6 +94,8 @@ const curated: server.EventHighlightsResponse = {
   clips: [song, solo],
 };
 
+const act = { id: 1, name: "Act" } as server.Entry;
+
 /** The dialog's recap as the event page builds it from the panel's state. */
 function shareFor(state: State, showsNames = true): CompetitionShare {
   return buildCompetitionShare(
@@ -108,8 +110,16 @@ function shareFor(state: State, showsNames = true): CompetitionShare {
         noncompetitive: true,
       } as unknown as server.Event,
       seasonName: "",
-      entries: [],
-      appearances: [],
+      entries: [{ entry: act, personIds: [5, 6], roles: {} }],
+      appearances: [
+        {
+          appearance: { id: 10, eventId: 1, entryId: 1, occurredAt: "", revision: 1 },
+          entry: act,
+          results: [],
+          photoIds: [9],
+          media: [],
+        } as unknown as server.AppearanceDetail,
+      ],
       eventMedia: [],
       people: [],
       highlights: state.highlights,

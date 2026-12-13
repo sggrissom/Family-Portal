@@ -197,18 +197,35 @@ function recapMediaChoices(
     });
 }
 
+/** The highlights the link can carry: only clips on the included performances' videos, and only the included routines' cast. */
 function recapHighlightChoices(
-  highlights: server.EventHighlightsResponse | null | undefined,
-  options: CompetitionShareOptions
+  input: CompetitionShareInput,
+  options: CompetitionShareOptions,
+  routines: RecapRoutine[]
 ): { choices: RecapHighlightChoice[]; clips: server.VideoClip[] } {
+  const { highlights } = input;
+  const routineIds = new Set(routines.map(routine => routine.id));
+  const performanceIds = new Set(routines.flatMap(r => r.performances.map(p => p.id)));
+  const cast = new Set(
+    input.entries
+      .filter(view => routineIds.has(view.entry.id))
+      .flatMap(view => view.personIds ?? [])
+  );
+  const videos = new Set(
+    input.appearances
+      .filter(detail => performanceIds.has(detail.appearance.id))
+      .flatMap(detail => detail.photoIds ?? [])
+  );
+  const people = (highlights?.people ?? []).filter(set => cast.has(set.personId));
   const sets = highlights
-    ? [highlights.show, ...(options.showsNames ? (highlights.people ?? []) : [])]
+    ? [highlights.show, ...(options.showsNames ? people : [])]
     : [{ personId: 0, name: "", revision: 0, clips: [] }];
   const clips = new Map<number, server.VideoClip>();
   const choices = sets.map(set => {
-    const count = (set.clips ?? []).length;
+    const shown = (set.clips ?? []).filter(clip => videos.has(clip.sourceImageId));
+    const count = shown.length;
     const included = count > 0 && !options.excludedHighlights?.has(set.personId);
-    if (included) for (const clip of set.clips) clips.set(clip.id, clip);
+    if (included) for (const clip of shown) clips.set(clip.id, clip);
     return { personId: set.personId, name: set.name, count, included };
   });
   return { choices, clips: [...clips.values()] };
@@ -290,7 +307,7 @@ export function buildCompetitionShare(
   );
   const media = recapMediaChoices(input.eventMedia, options.unpicked, "event");
   const performances = routines.flatMap(routine => routine.performances);
-  const highlights = recapHighlightChoices(input.highlights, options);
+  const highlights = recapHighlightChoices(input, options, routines);
   const previewChoices: RecapPreviewOption[] = [
     ...[...media, ...performances.flatMap(p => p.media)]
       .filter(item => item.included && (item.kind === "photo" || readyVideos.has(item.id)))

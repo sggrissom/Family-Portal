@@ -441,6 +441,24 @@ describe("competition share", () => {
     expect(recapHighlightClipCount(shareOf({ excludedHighlights: new Set([5]) }))).toBe(2);
   });
 
+  it("lists and counts only the highlights of the included routines", () => {
+    expect(shareOf({ omitted: new Set([1]) }).highlightSets).toEqual([
+      { personId: 0, name: "", count: 2, included: true },
+      { personId: 5, name: "Clara", count: 2, included: true },
+    ]);
+    const groupOnly = shareOf({ omitted: new Set([2]) });
+    expect(groupOnly.highlightSets).toEqual([
+      { personId: 0, name: "", count: 0, included: false },
+      { personId: 6, name: "Ada", count: 0, included: false },
+      { personId: 5, name: "Clara", count: 0, included: false },
+    ]);
+    expect(recapHighlightClipCount(groupOnly)).toBe(0);
+    expect(recapLinkInput(groupOnly, withMedia())).toMatchObject({
+      includesShowHighlights: false,
+      highlightPersonIds: [],
+    });
+  });
+
   it("offers only the show's highlights when names are hidden", () => {
     expect(shareOf({ showsNames: false }).highlightSets).toEqual([
       { personId: 0, name: "", count: 2, included: true },
