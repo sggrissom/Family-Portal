@@ -14,6 +14,8 @@ import {
   toVideoMs,
   videoDeleteWarning,
   thumbPending,
+  clipPeopleText,
+  toggleClipPerson,
 } from "./clipTimes";
 
 describe("seedClip", () => {
@@ -231,5 +233,30 @@ describe("thumbPending", () => {
 
   it("doesn't wait on an unplayable clip", () => {
     expect(thumbPending({ ...clip, thumbUrl: "", unplayable: true })).toBe(false);
+  });
+});
+
+describe("clipPeopleText", () => {
+  it("names everyone in the clip in the order they were tagged", () => {
+    expect(
+      clipPeopleText({
+        people: [
+          { id: 2, name: "Ben" },
+          { id: 1, name: "Ava" },
+        ],
+      })
+    ).toBe("Ben, Ava");
+  });
+
+  it("is empty for an untagged clip", () => {
+    expect(clipPeopleText({ people: [] })).toBe("");
+    expect(clipPeopleText({ people: null })).toBe("");
+  });
+});
+
+describe("toggleClipPerson", () => {
+  it("adds a person who isn't tagged and removes one who is", () => {
+    expect(toggleClipPerson([3], 5)).toEqual([3, 5]);
+    expect(toggleClipPerson([3, 5], 3)).toEqual([5]);
   });
 });

@@ -265,3 +265,66 @@ func TestArchiveRetainsSavedBoundsAfterSourceShortens(t *testing.T) {
 		}
 	})
 }
+
+func restoredClipNames(t *testing.T, fx *archiveFixture, restorer User) []string {
+	t.Helper()
+	restored := familyVideos(t, fx.db, restorer.FamilyId)
+	if len(restored) != 1 {
+		t.Fatalf("restored %d videos", len(restored))
+	}
+	clips := fx.clipsOf(t, restorer, restored[0].Id)
+	if len(clips) != 1 {
+		t.Fatalf("restored video lists %d clips", len(clips))
+	}
+	names := []string{}
+	for _, p := range clips[0].People {
+		names = append(names, p.Name)
+	}
+	return names
+}
+
+func TestRestoredClipsNameTheRestoredPeople(t *testing.T) {
+	fx := setupArchiveFixture(t)
+	restorer := fx.newUser(t, "restorer")
+	resp := fx.importArchive(t, restorer, fx.downloadArchive(t, fx.owner, "everything"), importEverything)
+
+	if names := restoredClipNames(t, fx, restorer); strings.Join(names, ",") != "Ben,Ada" {
+		t.Errorf("restored clip names %v, want Ben,Ada", names)
+	}
+	if got := resp.section("clips"); got.PeopleDropped != 0 {
+		t.Errorf("clips section %+v dropped people", got)
+	}
+}
+
+func TestClipPeopleMissingFromTheArchiveAreDroppedAndCounted(t *testing.T) {
+	fx := setupArchiveFixture(t)
+	bundle := withRecords(t, fx.downloadArchive(t, fx.owner, "everything"), func(records map[string]any) {
+		clip := records["clips"].([]any)[0].(map[string]any)
+		clip["personIds"] = append(clip["personIds"].([]any), 987_654)
+	})
+
+	restorer := fx.newUser(t, "restorer")
+	resp := fx.importArchive(t, restorer, bundle, importEverything)
+	if got := resp.section("clips"); got.Imported != 1 || got.PeopleDropped != 1 {
+		t.Errorf("clips section %+v, want 1 imported with 1 person dropped", got)
+	}
+	if names := restoredClipNames(t, fx, restorer); strings.Join(names, ",") != "Ben,Ada" {
+		t.Errorf("restored clip names %v, want Ben,Ada", names)
+	}
+}
+
+func TestClipsFromBeforePeopleImportWithNone(t *testing.T) {
+	fx := setupArchiveFixture(t)
+	bundle := withRecords(t, fx.downloadArchive(t, fx.owner, "everything"), func(records map[string]any) {
+		delete(records["clips"].([]any)[0].(map[string]any), "personIds")
+	})
+
+	restorer := fx.newUser(t, "restorer")
+	resp := fx.importArchive(t, restorer, bundle, importEverything)
+	if got := resp.section("clips"); got.Imported != 1 || got.PeopleDropped != 0 {
+		t.Errorf("clips section %+v, want 1 imported", got)
+	}
+	if names := restoredClipNames(t, fx, restorer); len(names) != 0 {
+		t.Errorf("restored clip names %v from an archive without people", names)
+	}
+}

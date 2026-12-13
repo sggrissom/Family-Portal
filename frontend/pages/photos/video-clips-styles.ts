@@ -260,6 +260,66 @@ block(`
 `);
 
 block(`
+.video-clip-people {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--text);
+}
+`);
+
+block(`
+.clip-people {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+`);
+
+block(`
+.clip-people legend {
+  padding: 0;
+  margin-bottom: 0.25rem;
+}
+`);
+
+block(`
+.clip-people-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+`);
+
+block(`
+.clip-people-heading {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+`);
+
+block(`
+.clip-people-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+`);
+
+block(`
+.clip-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+`);
+
+block(`
 .clip-editor-error {
   color: var(--danger);
   margin: 0;
@@ -301,6 +361,7 @@ block(`
 .video-clip-meta {
   flex-basis: 100%;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;

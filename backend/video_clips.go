@@ -3,6 +3,7 @@ package backend
 import (
 	"errors"
 	"family/cfg"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -44,14 +45,21 @@ type VideoClip struct {
 	Revision      int       `json:"revision"`
 	ThumbKey      string    `json:"-"`
 	ThumbMs       int       `json:"-"`
+	PersonIds     []int     `json:"personIds"`
 
-	CreatedByName string `json:"createdByName"`
-	ThumbUrl      string `json:"thumbUrl"`
-	Unplayable    bool   `json:"unplayable"`
+	People        []ClipPerson `json:"people"`
+	CreatedByName string       `json:"createdByName"`
+	ThumbUrl      string       `json:"thumbUrl"`
+	Unplayable    bool         `json:"unplayable"`
+}
+
+type ClipPerson struct {
+	Id   int    `json:"id"`
+	Name string `json:"name"`
 }
 
 func PackVideoClip(self *VideoClip, buf *vpack.Buffer) {
-	version := vpack.Version(2, buf)
+	version := vpack.Version(3, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Int(&self.SourceImageId, buf)
@@ -67,16 +75,20 @@ func PackVideoClip(self *VideoClip, buf *vpack.Buffer) {
 		vpack.String(&self.ThumbKey, buf)
 		vpack.Int(&self.ThumbMs, buf)
 	}
+	if version >= 3 {
+		vpack.Slice(&self.PersonIds, vpack.Int, buf)
+	}
 }
 
 var VideoClipBkt = vbolt.Bucket(&cfg.Info, "video_clips", vpack.FInt, PackVideoClip)
 var VideoClipBySourceIndex = vbolt.Index(&cfg.Info, "video_clips_by_source", vpack.FInt, vpack.FInt)
+var VideoClipByPersonIndex = vbolt.Index(&cfg.Info, "video_clips_by_person", vpack.FInt, vpack.FInt)
 
 func GetVideoClips(tx *vbolt.Tx, videoId int) []VideoClip {
 	clips := storedVideoClips(tx, videoId)
 	durationMs := GetImageById(tx, videoId).DurationMs
 	for i := range clips {
-		clips[i] = fitClipToVideo(withThumbUrl(clips[i]), durationMs)
+		clips[i] = fitClipToVideo(withClipPeople(tx, withThumbUrl(clips[i])), durationMs)
 	}
 	sort.Slice(clips, func(i, j int) bool {
 		if clips[i].StartMs != clips[j].StartMs {
@@ -121,6 +133,34 @@ func countVideoClips(tx *vbolt.Tx, image Image) (count int) {
 func writeVideoClipTx(tx *vbolt.Tx, clip VideoClip) {
 	vbolt.Write(tx, VideoClipBkt, clip.Id, &clip)
 	vbolt.SetTargetSingleTerm(tx, VideoClipBySourceIndex, clip.Id, clip.SourceImageId)
+	vbolt.SetTargetTermsPlain(tx, VideoClipByPersonIndex, clip.Id, clip.PersonIds)
+}
+
+func withClipPeople(tx *vbolt.Tx, clip VideoClip) VideoClip {
+	if clip.PersonIds == nil {
+		clip.PersonIds = []int{}
+	}
+	clip.People = make([]ClipPerson, 0, len(clip.PersonIds))
+	for _, id := range clip.PersonIds {
+		clip.People = append(clip.People, ClipPerson{Id: id, Name: GetPersonById(tx, id).Name})
+	}
+	return clip
+}
+
+func clipPersonIds(tx *vbolt.Tx, familyId int, personIds []int) ([]int, error) {
+	seen := map[int]bool{}
+	ids := []int{}
+	for _, id := range personIds {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if _, found := FindPersonFamily(tx, id, familyId); !found || GetPersonById(tx, id).Id == 0 {
+			return nil, ErrPersonNotFound
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
 }
 
 func clipSourceFor(tx *vbolt.Tx, user User, videoId int, need AccessLevel) (Image, error) {
@@ -163,8 +203,49 @@ type ListVideoClipsRequest struct {
 	VideoId int `json:"videoId"`
 }
 
+type ClipPersonChoice struct {
+	Id     int    `json:"id"`
+	Name   string `json:"name"`
+	InCast bool   `json:"inCast"`
+}
+
 type ListVideoClipsResponse struct {
-	Clips []VideoClip `json:"clips"`
+	Clips  []VideoClip        `json:"clips"`
+	People []ClipPersonChoice `json:"people"`
+}
+
+func videoCastIds(tx *vbolt.Tx, videoId int) map[int]bool {
+	var joinIds []int
+	vbolt.ReadTermTargets(tx, AppearancePhotoByPhotoIndex, videoId, &joinIds, vbolt.Window{})
+	cast := map[int]bool{}
+	for _, joinId := range joinIds {
+		var join AppearancePhoto
+		var appearance Appearance
+		if vbolt.Read(tx, AppearancePhotoBkt, joinId, &join) && vbolt.Read(tx, AppearanceBkt, join.AppearanceId, &appearance) {
+			for _, id := range GetEntryPersonIds(tx, appearance.EntryId) {
+				cast[id] = true
+			}
+		}
+	}
+	return cast
+}
+
+func clipPersonChoices(tx *vbolt.Tx, video Image) []ClipPersonChoice {
+	cast := videoCastIds(tx, video.Id)
+	choices := []ClipPersonChoice{}
+	for _, person := range GetFamilyPeople(tx, video.FamilyId) {
+		choices = append(choices, ClipPersonChoice{Id: person.Id, Name: person.Name, InCast: cast[person.Id]})
+	}
+	sort.SliceStable(choices, func(i, j int) bool {
+		if choices[i].InCast != choices[j].InCast {
+			return choices[i].InCast
+		}
+		if choices[i].Name != choices[j].Name {
+			return choices[i].Name < choices[j].Name
+		}
+		return choices[i].Id < choices[j].Id
+	})
+	return choices
 }
 
 func ListVideoClips(ctx *vbeam.Context, req ListVideoClipsRequest) (resp ListVideoClipsResponse, err error) {
@@ -178,6 +259,7 @@ func ListVideoClips(ctx *vbeam.Context, req ListVideoClipsRequest) (resp ListVid
 		return
 	}
 	resp.Clips = GetVideoClips(ctx.Tx, video.Id)
+	resp.People = clipPersonChoices(ctx.Tx, video)
 	names := map[int]string{}
 	for i := range resp.Clips {
 		id := resp.Clips[i].CreatedBy
@@ -190,11 +272,12 @@ func ListVideoClips(ctx *vbeam.Context, req ListVideoClipsRequest) (resp ListVid
 }
 
 type CreateVideoClipRequest struct {
-	VideoId  int    `json:"videoId"`
-	StartMs  int    `json:"startMs"`
-	EndMs    int    `json:"endMs"`
-	PosterMs int    `json:"posterMs"`
-	Title    string `json:"title"`
+	VideoId   int    `json:"videoId"`
+	StartMs   int    `json:"startMs"`
+	EndMs     int    `json:"endMs"`
+	PosterMs  int    `json:"posterMs"`
+	Title     string `json:"title"`
+	PersonIds []int  `json:"personIds"`
 }
 
 type VideoClipResponse struct {
@@ -220,6 +303,10 @@ func CreateVideoClip(ctx *vbeam.Context, req CreateVideoClipRequest) (resp Video
 	if err = checkClipBounds(video, req.StartMs, req.EndMs, req.PosterMs); err != nil {
 		return
 	}
+	personIds, err := clipPersonIds(ctx.Tx, video.FamilyId, req.PersonIds)
+	if err != nil {
+		return
+	}
 	now := time.Now()
 	clip := VideoClip{
 		Id:            vbolt.NextIntId(ctx.Tx, VideoClipBkt),
@@ -229,6 +316,7 @@ func CreateVideoClip(ctx *vbeam.Context, req CreateVideoClipRequest) (resp Video
 		EndMs:         req.EndMs,
 		PosterMs:      req.PosterMs,
 		Title:         title,
+		PersonIds:     personIds,
 		CreatedBy:     user.Id,
 		CreatedAt:     now,
 		UpdatedAt:     now,
@@ -236,7 +324,7 @@ func CreateVideoClip(ctx *vbeam.Context, req CreateVideoClipRequest) (resp Video
 	}
 	writeVideoClipTx(ctx.Tx, clip)
 	clip.CreatedByName = GetUser(ctx.Tx, clip.CreatedBy).Name
-	resp.Clip = clip
+	resp.Clip = withClipPeople(ctx.Tx, clip)
 	vbolt.TxCommit(ctx.Tx)
 	queueClipThumb(clip.Id)
 	return
@@ -253,12 +341,13 @@ func clipFor(tx *vbolt.Tx, user User, clipId int, need AccessLevel) (clip VideoC
 }
 
 type UpdateVideoClipRequest struct {
-	Id       int    `json:"id"`
-	Revision int    `json:"revision"`
-	StartMs  int    `json:"startMs"`
-	EndMs    int    `json:"endMs"`
-	PosterMs int    `json:"posterMs"`
-	Title    string `json:"title"`
+	Id        int    `json:"id"`
+	Revision  int    `json:"revision"`
+	StartMs   int    `json:"startMs"`
+	EndMs     int    `json:"endMs"`
+	PosterMs  int    `json:"posterMs"`
+	Title     string `json:"title"`
+	PersonIds []int  `json:"personIds"`
 }
 
 func UpdateVideoClip(ctx *vbeam.Context, req UpdateVideoClipRequest) (resp VideoClipResponse, err error) {
@@ -284,16 +373,23 @@ func UpdateVideoClip(ctx *vbeam.Context, req UpdateVideoClipRequest) (resp Video
 	if err = checkClipBounds(video, req.StartMs, req.EndMs, req.PosterMs); err != nil {
 		return
 	}
+	personIds := clip.PersonIds
+	if req.PersonIds != nil {
+		if personIds, err = clipPersonIds(ctx.Tx, video.FamilyId, req.PersonIds); err != nil {
+			return
+		}
+	}
 	posterMoved := clip.PosterMs != req.PosterMs
 	clip.StartMs = req.StartMs
 	clip.EndMs = req.EndMs
 	clip.PosterMs = req.PosterMs
 	clip.Title = title
+	clip.PersonIds = personIds
 	clip.Revision++
 	clip.UpdatedAt = time.Now()
 	writeVideoClipTx(ctx.Tx, clip)
 	clip.CreatedByName = GetUser(ctx.Tx, clip.CreatedBy).Name
-	resp.Clip = withThumbUrl(clip)
+	resp.Clip = withClipPeople(ctx.Tx, withThumbUrl(clip))
 	vbolt.TxCommit(ctx.Tx)
 	if posterMoved {
 		queueClipThumb(clip.Id)
@@ -304,6 +400,7 @@ func UpdateVideoClip(ctx *vbeam.Context, req UpdateVideoClipRequest) (resp Video
 func deleteVideoClipTx(tx *vbolt.Tx, clipId int) {
 	vbolt.Delete(tx, VideoClipBkt, clipId)
 	vbolt.SetTargetSingleTerm(tx, VideoClipBySourceIndex, clipId, -1)
+	vbolt.SetTargetTermsPlain(tx, VideoClipByPersonIndex, clipId, nil)
 }
 
 func deleteVideoClipsTx(tx *vbolt.Tx, videoId int) {
@@ -340,4 +437,26 @@ func DeleteVideoClip(ctx *vbeam.Context, req DeleteVideoClipRequest) (resp Delet
 	vbolt.TxCommit(ctx.Tx)
 	kickMediaJanitor()
 	return
+}
+
+func repointClipPeopleTx(tx *vbolt.Tx, fromPersonId, toPersonId int) {
+	var ids []int
+	vbolt.ReadTermTargets(tx, VideoClipByPersonIndex, fromPersonId, &ids, vbolt.Window{})
+	var clips []VideoClip
+	vbolt.ReadSlice(tx, VideoClipBkt, ids, &clips)
+	for _, clip := range clips {
+		personIds := []int{}
+		for _, id := range clip.PersonIds {
+			if id == fromPersonId {
+				id = toPersonId
+			}
+			if id != 0 && !slices.Contains(personIds, id) {
+				personIds = append(personIds, id)
+			}
+		}
+		clip.PersonIds = personIds
+		clip.Revision++
+		clip.UpdatedAt = time.Now()
+		writeVideoClipTx(tx, clip)
+	}
 }

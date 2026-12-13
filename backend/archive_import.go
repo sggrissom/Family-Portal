@@ -428,6 +428,8 @@ type ImportSection struct {
 	Imported int    `json:"imported"`
 	Merged   int    `json:"merged"`
 	Skipped  int    `json:"skipped"`
+
+	PeopleDropped int `json:"peopleDropped,omitempty"`
 }
 
 func (r *ImportDataResponse) report(section string, counts ImportSection) {
