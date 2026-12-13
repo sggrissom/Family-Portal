@@ -408,6 +408,7 @@ func UpdateVideoClip(ctx *vbeam.Context, req UpdateVideoClipRequest) (resp Video
 }
 
 func deleteVideoClipTx(tx *vbolt.Tx, clipId int) {
+	removeClipFromHighlightsTx(tx, clipId)
 	vbolt.Delete(tx, VideoClipBkt, clipId)
 	vbolt.SetTargetSingleTerm(tx, VideoClipBySourceIndex, clipId, -1)
 	vbolt.SetTargetTermsPlain(tx, VideoClipByPersonIndex, clipId, nil)

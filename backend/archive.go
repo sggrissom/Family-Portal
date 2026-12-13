@@ -64,6 +64,7 @@ var archiveBuckets = map[string]archiveBucket{
 	"interview_question_lists": archived(),
 	"books":                    archived(),
 	"video_clips":              archived(),
+	"highlight_sets":           archived(),
 
 	"milestone_embeddings": derived("text embeddings, recomputed from moments"),
 	"photo_embeddings":     derived("image embeddings, recomputed from photos"),
@@ -136,19 +137,20 @@ var archiveDerivedFields = map[string]string{
 type archiveRecords struct {
 	FormatVersion int `json:"formatVersion"`
 
-	People     []ImportPerson    `json:"people"`
-	Relations  []ExportRelation  `json:"relations"`
-	Heights    []ImportHeight    `json:"heights"`
-	Weights    []ImportWeight    `json:"weights"`
-	Milestones []ExportMilestone `json:"milestones"`
-	Tags       []ExportTag       `json:"tags"`
-	Photos     []ExportPhoto     `json:"photos,omitempty"`
-	Places     []ExportPlace     `json:"places,omitempty"`
-	Videos     []ExportVideo     `json:"videos,omitempty"`
-	Clips      []ExportClip      `json:"clips,omitempty"`
-	Family     *ExportFamily     `json:"family,omitempty"`
-	Activities []ExportActivity  `json:"activities,omitempty"`
-	Books      []ExportBook      `json:"books,omitempty"`
+	People     []ImportPerson     `json:"people"`
+	Relations  []ExportRelation   `json:"relations"`
+	Heights    []ImportHeight     `json:"heights"`
+	Weights    []ImportWeight     `json:"weights"`
+	Milestones []ExportMilestone  `json:"milestones"`
+	Tags       []ExportTag        `json:"tags"`
+	Photos     []ExportPhoto      `json:"photos,omitempty"`
+	Places     []ExportPlace      `json:"places,omitempty"`
+	Videos     []ExportVideo      `json:"videos,omitempty"`
+	Clips      []ExportClip       `json:"clips,omitempty"`
+	Highlights []ExportHighlights `json:"highlights,omitempty"`
+	Family     *ExportFamily      `json:"family,omitempty"`
+	Activities []ExportActivity   `json:"activities,omitempty"`
+	Books      []ExportBook       `json:"books,omitempty"`
 
 	InterviewQuestions []ExportInterviewQuestion `json:"interviewQuestions,omitempty"`
 	Interviews         []ExportInterview         `json:"interviews,omitempty"`

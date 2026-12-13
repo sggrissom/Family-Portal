@@ -97,6 +97,9 @@ export const ErrArchiveImportUnavailable = "Archive imports are not available on
 export const ErrClipNotFound = "Clip not found or access denied";
 export const ErrClipVideoNotReady = "Clips can only be made once the video is ready to play";
 export const ErrClipChanged = "Someone else changed this clip after you opened it. Reload to see their changes.";
+export const ErrHighlightsChanged = "Someone else changed these highlights after you opened them. Reload to see their changes.";
+export const ErrHighlightClipNotHere = "Highlights can only hold clips from this event's performance videos";
+export const ErrHighlightPersonNotInCast = "Highlights are only for people who performed at this event";
 
 export interface CreateAccountRequest {
     name: string
@@ -1696,6 +1699,28 @@ export interface DeleteVideoClipRequest {
 export interface DeleteVideoClipResponse {
 }
 
+export interface EventHighlightsRequest {
+    eventId: number
+}
+
+export interface EventHighlightsResponse {
+    eventId: number
+    show: EventHighlightSet
+    people: EventHighlightSet[]
+    clips: VideoClip[]
+}
+
+export interface SetHighlightsRequest {
+    eventId: number
+    personId: number
+    revision: number
+    clipIds: number[]
+}
+
+export interface SetHighlightsResponse {
+    highlights: EventHighlightSet
+}
+
 export interface ImportDataRequest {
     jsonData: string
     filterFamilyIds: number[]
@@ -2987,12 +3012,20 @@ export interface Focus {
     y: number
 }
 
+export interface EventHighlightSet {
+    personId: number
+    name: string
+    revision: number
+    clips: VideoClip[]
+}
+
 export interface ImportSection {
     section: string
     imported: number
     merged: number
     skipped: number
     peopleDropped: number
+    clipsDropped: number
 }
 
 export interface ImportPerson {
@@ -4315,6 +4348,14 @@ export async function UpdateVideoClip(data: UpdateVideoClipRequest): Promise<rpc
 
 export async function DeleteVideoClip(data: DeleteVideoClipRequest): Promise<rpc.Response<DeleteVideoClipResponse>> {
     return await rpc.call<DeleteVideoClipResponse>('DeleteVideoClip', JSON.stringify(data));
+}
+
+export async function GetEventHighlights(data: EventHighlightsRequest): Promise<rpc.Response<EventHighlightsResponse>> {
+    return await rpc.call<EventHighlightsResponse>('GetEventHighlights', JSON.stringify(data));
+}
+
+export async function SetHighlights(data: SetHighlightsRequest): Promise<rpc.Response<SetHighlightsResponse>> {
+    return await rpc.call<SetHighlightsResponse>('SetHighlights', JSON.stringify(data));
 }
 
 export async function ImportData(data: ImportDataRequest): Promise<rpc.Response<ImportDataResponse>> {

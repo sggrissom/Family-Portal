@@ -720,6 +720,51 @@ empty: show a placeholder and pick it up on the next list. `thumbUrl`
 it can be cached. Fetching it needs view access to the video; anything else is
 404. Thumbnails do not count toward the upload allowance.
 
+### Highlights
+
+Highlights are the clips the family chose as the best of one person at one
+event, or of the event itself, in the order they play. They are separate from
+who a clip names: a clip can name three people and be in one person's
+highlights, or only in the event's. Call the event's own set "the show's
+highlights" (with the activity's word for the event) and a person's
+"<name>'s highlights". One clip is never "a highlight".
+
+A set is `{personId, name, revision, clips}`: `personId` 0 and an empty `name`
+for the event's own set. `clips` are full clips as `ListVideoClips` returns
+them (`createdByName` empty), in the set's order. A set with no clips is the
+same as no set: it reads with `revision` 0.
+
+**`GetEventHighlights`** `{eventId}` → `{eventId, show, people, clips}`
+
+- Needs view access to the event; otherwise `ErrEventNotFound`.
+- `show` is the event's own set. `people` has one set for each person on the
+  roster of a routine performed at the event, by name, empty sets included.
+- `clips` are the clips a set can hold: those on the family's videos attached
+  to the event's performances, in show order (performance time, then the
+  video's place on the performance, then start). Clips of videos attached to
+  the event itself, failed videos and `unplayable` clips are not offered.
+- A set only returns clips still in `clips`: a clip whose video was detached
+  from the performance drops out of the read, and comes back if it's
+  attached again.
+- When the show's set is empty, offer the cast's sets combined, in `clips`
+  order, as a starting point; saving it is an ordinary `SetHighlights`.
+
+**`SetHighlights`** `{eventId, personId, revision, clipIds}` → `{highlights}`
+
+- Replaces one set; `personId` 0 is the show's. `clipIds` is the whole set in
+  play order; duplicates are dropped. Send `[]` to clear it.
+- Needs edit access to the event; view-only members get `ErrEventNotFound`.
+- `revision` must be the set's as last read (0 for none), else
+  `ErrHighlightsChanged`: offer to reload. Each save advances it by one.
+- Every clip must be in `GetEventHighlights`' `clips`, else
+  `ErrHighlightClipNotHere`. A person must be in the event's cast, else
+  `ErrHighlightPersonNotInCast`.
+
+Deleting a clip, or its video, removes it from every set (advancing the set's
+`revision`, or removing a set it leaves empty). Deleting a person or an event
+deletes their sets. Merging people moves the source's sets to the person
+merged into, adding its clips to the end of any set they already have.
+
 ### Saving every original
 
 The Everything archive (`/api/archive?kind=everything`) carries every

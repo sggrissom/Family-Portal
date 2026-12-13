@@ -10,6 +10,7 @@ import (
 )
 
 type ExportClip struct {
+	Id              int       `json:"id,omitempty"`
 	SourceShortened bool      `json:"sourceShortened,omitempty"`
 	VideoId         int       `json:"videoId"`
 	StartMs         int       `json:"startMs"`
@@ -27,8 +28,8 @@ func buildClipExport(tx *vbolt.Tx, videos []ExportVideo) []ExportClip {
 	for _, video := range videos {
 		for _, clip := range storedVideoClips(tx, video.Id) {
 			result = append(result, ExportClip{
-				SourceShortened: clip.EndMs > video.DurationMs,
-				VideoId:         video.Id, StartMs: clip.StartMs, EndMs: clip.EndMs, PosterMs: clip.PosterMs,
+				Id: clip.Id, SourceShortened: clip.EndMs > video.DurationMs,
+				VideoId: video.Id, StartMs: clip.StartMs, EndMs: clip.EndMs, PosterMs: clip.PosterMs,
 				Title: clip.Title, PersonIds: clip.PersonIds, PosterFocus: clip.PosterFocus, CreatedAt: clip.CreatedAt, UpdatedAt: clip.UpdatedAt,
 			})
 		}
@@ -42,7 +43,7 @@ func buildClipExport(tx *vbolt.Tx, videos []ExportVideo) []ExportClip {
 // Matching consumes preexisting records so identical clips retain multiplicity. thumbIds are
 // the new clips on videos that are already ready, which nothing else queues.
 func importClips(tx *vbolt.Tx, userId int, clips []ExportClip, l *archiveLedger) (counts ImportSection, thumbIds []int, warnings []string) {
-	existing := map[int]map[clipArchiveIdentity]int{}
+	existing := map[int]map[clipArchiveIdentity][]int{}
 	for _, source := range clips {
 		videoId, ok := l.photos[source.VideoId]
 		video := GetImageById(tx, videoId)
@@ -55,14 +56,16 @@ func importClips(tx *vbolt.Tx, userId int, clips []ExportClip, l *archiveLedger)
 			continue
 		}
 		if existing[videoId] == nil {
-			existing[videoId] = map[clipArchiveIdentity]int{}
+			existing[videoId] = map[clipArchiveIdentity][]int{}
 			for _, saved := range storedVideoClips(tx, videoId) {
-				existing[videoId][clipIdentity(saved.StartMs, saved.EndMs, saved.PosterMs, saved.Title, saved.CreatedAt, saved.UpdatedAt)]++
+				identity := clipIdentity(saved.StartMs, saved.EndMs, saved.PosterMs, saved.Title, saved.CreatedAt, saved.UpdatedAt)
+				existing[videoId][identity] = append(existing[videoId][identity], saved.Id)
 			}
 		}
 		identity := clipIdentity(source.StartMs, source.EndMs, source.PosterMs, source.Title, source.CreatedAt, source.UpdatedAt)
-		if existing[videoId][identity] > 0 {
-			existing[videoId][identity]--
+		if matches := existing[videoId][identity]; len(matches) > 0 {
+			existing[videoId][identity] = matches[1:]
+			l.mapClip(source.Id, matches[0])
 			counts.Merged++
 			continue
 		}
@@ -89,6 +92,7 @@ func importClips(tx *vbolt.Tx, userId int, clips []ExportClip, l *archiveLedger)
 			clip.UpdatedAt = source.UpdatedAt
 		}
 		writeVideoClipTx(tx, clip)
+		l.mapClip(source.Id, clip.Id)
 		counts.Imported++
 		if video.Status == PhotoReady {
 			thumbIds = append(thumbIds, clip.Id)
