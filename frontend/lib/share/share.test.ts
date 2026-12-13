@@ -386,6 +386,8 @@ describe("competition share", () => {
     createdAt: "",
     updatedAt: "",
     revision: 1,
+    personIds: [],
+    people: [],
     createdByName: "",
     thumbUrl: `/api/photo/${videoId}/clip/${id}/2000`,
     unplayable: false,
