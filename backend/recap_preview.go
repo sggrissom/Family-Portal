@@ -59,9 +59,6 @@ func recapPreviewMedia(tx *vbolt.Tx, in RecapInput, picks []RecapMediaPick) (int
 func recapPreviewClip(tx *vbolt.Tx, in RecapInput, clips []RecapClipPick) (int, error) {
 	clipId := in.PreviewClipId
 	if !slices.ContainsFunc(clips, func(pick RecapClipPick) bool { return pick.ClipId == clipId }) {
-		if recapInputSent(in, func(performance RecapPerformanceInput) []int { return performance.ClipIds }, clipId) {
-			return 0, nil
-		}
 		return 0, ErrRecapPreviewNotHere
 	}
 	var clip VideoClip

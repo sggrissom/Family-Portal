@@ -8,7 +8,6 @@ import (
 
 	"go.hasen.dev/vbeam"
 	"go.hasen.dev/vbolt"
-	"go.hasen.dev/vpack"
 )
 
 func highlightTitles(highlights []RecapHighlight) (titles []string) {
@@ -26,20 +25,6 @@ func (fx resultsFixture) threeClips(t *testing.T, appearance Appearance) []Video
 		CreateVideoClipRequest{StartMs: 6000, EndMs: 8000, PosterMs: 7000, Title: "Finale"},
 	)
 	return clips
-}
-
-func TestHighlightsFollowTheSendersOrderWithTheRestInShowOrder(t *testing.T) {
-	fx, appearance := setupRecapFixture(t)
-	clips := fx.threeClips(t, appearance)
-	input := fx.recapWithClips(t, appearance, clips[0].Id, clips[1].Id, clips[2].Id)
-	input.ClipOrder = []int{clips[2].Id, clips[0].Id}
-
-	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}).URL)
-
-	got := strings.Join(highlightTitles(fx.highlights(t, token)), ",")
-	if want := "Finale,Overture,Duet"; got != want {
-		t.Errorf("highlight order = %s, want %s", got, want)
-	}
 }
 
 func TestHighlightsCarryLengthShapeFramingAndTheFeaturedClip(t *testing.T) {
@@ -274,66 +259,5 @@ func TestPreviewNeedsTheSameAccessAsCreating(t *testing.T) {
 	}
 	if rule, ok := ruleForPath("/rpc/PreviewRecapLink"); ok && strings.HasPrefix(rule.Name, "recap") {
 		t.Errorf("preview uses the public recap rule %q, want the signed-in default", rule.Name)
-	}
-}
-
-func packRecapLinkV6(self *RecapLink, buf *vpack.Buffer) {
-	vpack.Version(6, buf)
-	vpack.Int(&self.Id, buf)
-	vpack.Int(&self.FamilyId, buf)
-	vpack.Int(&self.EventId, buf)
-	vpack.Int(&self.CreatedBy, buf)
-	vpack.String(&self.TokenHash, buf)
-	vpack.Time(&self.CreatedAt, buf)
-	vpack.Time(&self.ExpiresAt, buf)
-	PackPublishedRecap(&self.Recap, buf)
-	vpack.Slice(&self.Media, PackRecapMediaPick, buf)
-	vpack.Int(&self.PreviewImageId, buf)
-	vpack.String(&self.SnapshotLabel, buf)
-	vpack.Slice(&self.Clips, PackRecapClipPick, buf)
-	vpack.Int(&self.PreviewClipId, buf)
-}
-
-func TestRecapLinksFromBeforeShowcaseReadInShowOrderWithNoFraming(t *testing.T) {
-	fx, appearance := setupRecapFixture(t)
-	clips := fx.threeClips(t, appearance)
-	input := fx.recapWithClips(t, appearance, clips[0].Id, clips[1].Id, clips[2].Id)
-	resp := fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input})
-	token := recapTokenFromURL(t, resp.URL)
-	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
-		link := GetRecapLinkById(tx, resp.Link.Id)
-		key := vpack.ToBytes(&link.Id, vpack.FInt)
-		vbolt.RawMustPut(vbolt.TxRawBucket(tx, RecapLinkBkt.Name), key, vpack.ToBytes(&link, packRecapLinkV6))
-		vbolt.TxCommit(tx)
-	})
-
-	read, err := fx.readRecap(token)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.Join(highlightTitles(read.Recap.Highlights), ","); got != "Overture,Duet,Finale" {
-		t.Errorf("old link highlights = %s, want show order", got)
-	}
-	if read.Recap.Cover != nil || len(read.Recap.People) != 0 {
-		t.Errorf("old link cover %+v, people %+v; want neither", read.Recap.Cover, read.Recap.People)
-	}
-}
-
-func TestHighlightsFromASecondVideoFollowTheFirstsInShowOrder(t *testing.T) {
-	fx, appearance := setupRecapFixture(t)
-	_, first := fx.clippedVideo(t, "act1.mov", appearance.Id,
-		CreateVideoClipRequest{StartMs: 1000, EndMs: 2000, PosterMs: 1500, Title: "Act one, early"},
-		CreateVideoClipRequest{StartMs: 8000, EndMs: 9000, PosterMs: 8500, Title: "Act one, late"},
-	)
-	_, second := fx.clippedVideo(t, "act2.mov", appearance.Id,
-		CreateVideoClipRequest{StartMs: 500, EndMs: 1500, PosterMs: 1000, Title: "Act two, early"},
-	)
-	input := fx.recapWithClips(t, appearance, second[0].Id, first[1].Id, first[0].Id)
-
-	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}).URL)
-
-	got := strings.Join(highlightTitles(fx.highlights(t, token)), ",")
-	if want := "Act one, early,Act one, late,Act two, early"; got != want {
-		t.Errorf("highlight order = %s, want %s", got, want)
 	}
 }

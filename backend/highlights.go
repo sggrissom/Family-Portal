@@ -94,13 +94,15 @@ func deleteHighlightSetTx(tx *vbolt.Tx, id int) {
 // family's videos attached to its performances, in show order, and the
 // people who performed.
 type eventStage struct {
-	clips []VideoClip
-	byId  map[int]VideoClip
-	cast  []int
+	clips        []VideoClip
+	byId         map[int]VideoClip
+	appearanceOf map[int]int
+	videos       map[int]Image
+	cast         []int
 }
 
 func readEventStage(tx *vbolt.Tx, event Event) eventStage {
-	stage := eventStage{byId: map[int]VideoClip{}}
+	stage := eventStage{byId: map[int]VideoClip{}, appearanceOf: map[int]int{}, videos: map[int]Image{}}
 	appearances := GetEventAppearances(tx, event.Id)
 	sort.SliceStable(appearances, func(i, j int) bool {
 		at, bt := appearances[i].OccurredAt, appearances[j].OccurredAt
@@ -131,6 +133,8 @@ func readEventStage(tx *vbolt.Tx, event Event) eventStage {
 					continue
 				}
 				stage.byId[clip.Id] = clip
+				stage.appearanceOf[clip.Id] = appearance.Id
+				stage.videos[video.Id] = video
 				stage.clips = append(stage.clips, clip)
 			}
 		}

@@ -43,7 +43,7 @@ func recapResultKindRank(kind string) int {
 	return len(recapResultKindOrder)
 }
 
-func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRecap, []RecapMediaPick, []RecapClipPick, error) {
+func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRecap, []RecapMediaPick, map[int]bool, error) {
 	if len(in.Routines) == 0 {
 		return PublishedRecap{}, nil, nil, ErrRecapEmpty
 	}
@@ -86,7 +86,6 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 		recap.SortByPlacement = false
 	}
 	names := familyNames(tx, event.FamilyId)
-	var clips []RecapClipPick
 	cast := make(map[int]bool)
 
 	seenEntries := make(map[int]bool)
@@ -142,17 +141,11 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 				return PublishedRecap{}, nil, nil, err
 			}
 			picks = append(picks, performancePicks...)
-			performanceClips, err := pickRecapClips(tx, appearance.FamilyId, GetAppearancePhotoIds(tx, appearance.Id), at, perfIn.ClipIds)
-			if err != nil {
-				return PublishedRecap{}, nil, nil, err
-			}
-			clips = append(clips, performanceClips...)
 			routine.Performances = append(routine.Performances, publishedPerformance(tx, appearance, names, in.ShowsNames))
 		}
 		recap.Routines = append(recap.Routines, routine)
 	}
-	nameRecapClipCast(clips, cast, names)
-	return recap, picks, clips, nil
+	return recap, picks, cast, nil
 }
 
 func familyNames(tx *vbolt.Tx, familyId int) map[int]string {
@@ -281,15 +274,17 @@ func CreateRecapLink(ctx *vbeam.Context, req CreateRecapLinkRequest) (resp Creat
 // newRecapLink builds everything a link stores from the sender's choices,
 // short of who made it, when, and its token.
 func newRecapLink(tx *vbolt.Tx, event Event, in RecapInput) (RecapLink, error) {
-	recap, picks, clips, err := buildPublishedRecap(tx, event, in)
+	recap, picks, cast, err := buildPublishedRecap(tx, event, in)
 	if err != nil {
 		return RecapLink{}, err
 	}
+	names := familyNames(tx, event.FamilyId)
+	clips, sets := copyRecapHighlights(tx, event, in, names)
+	nameRecapClipCast(clips, cast, names)
 	previewId, previewClipId, err := recapPreview(tx, in, picks, clips)
 	if err != nil {
 		return RecapLink{}, err
 	}
-	ordered := orderRecapClips(&recap, clips, in.ClipOrder)
 	link := RecapLink{
 		FamilyId: event.FamilyId,
 		EventId:  event.Id,
@@ -300,8 +295,8 @@ func newRecapLink(tx *vbolt.Tx, event Event, in RecapInput) (RecapLink, error) {
 		PreviewImageId: previewId,
 		PreviewClipId:  previewClipId,
 		SnapshotLabel:  in.legacySnapshotLabel,
-		ClipsOrdered:   ordered,
 		FeaturedClipId: featuredRecapClip(clips, in.FeaturedClipId),
+		HighlightSets:  sets,
 	}
 	if previewId != 0 || previewClipId != 0 {
 		link.CoverFocus = in.CoverFocus.clamped()
@@ -428,6 +423,7 @@ func withEmptyLists(recap PublishedRecap) PublishedRecap {
 	recap.Routines = routines
 	recap.Media = []RecapMedia{}
 	recap.Highlights = []RecapHighlight{}
+	recap.PeopleHighlights = []RecapPersonHighlights{}
 	recap.People = []RecapPerson{}
 	return recap
 }

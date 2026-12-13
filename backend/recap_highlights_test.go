@@ -37,7 +37,8 @@ func (fx resultsFixture) attachedTo(t *testing.T, appearanceId int) (ids []int) 
 func (fx resultsFixture) recapWithClips(t *testing.T, appearance Appearance, clipIds ...int) RecapInput {
 	t.Helper()
 	input := fx.recapInput(t, appearance)
-	input.Routines[0].Performances[0].ClipIds = clipIds
+	fx.setHighlights(t, fx.event.Id, 0, fx.eventHighlights(t, fx.event.Id).Show.Revision, clipIds...)
+	input.IncludesShowHighlights = true
 	return input
 }
 
@@ -89,53 +90,12 @@ func TestRecapLinkCarriesPickedClipsAsHighlights(t *testing.T) {
 	}
 }
 
-func TestHighlightsComeBackInPlayOrder(t *testing.T) {
-	fx := setupResultsFixture(t)
-	duet := fx.createEntry(t, fx.season.Id, CreateEntryRequest{Name: "Duet", PersonIds: []int{fx.alice.Id}})
-	finale := fx.createAppearance(t, fx.event.Id, fx.entry.Id, "2026-02-08")
-	opening := fx.createAppearance(t, fx.event.Id, fx.entry.Id, "2026-02-07")
-	duetFirst := fx.createAppearance(t, fx.event.Id, duet.Id, "2026-02-07")
-	undated := fx.createAppearance(t, fx.event.Id, duet.Id, "")
-	clip := func(title string, startMs int) CreateVideoClipRequest {
-		return CreateVideoClipRequest{StartMs: startMs, EndMs: startMs + 1000, PosterMs: startMs, Title: title}
-	}
-	_, finaleClips := fx.clippedVideo(t, "finale.mov", finale.Id, clip("finale", 1000))
-	_, openingClips := fx.clippedVideo(t, "opening.mov", opening.Id, clip("opening late", 5000), clip("opening early", 1000))
-	_, duetClips := fx.clippedVideo(t, "duet.mov", duetFirst.Id, clip("duet", 500))
-	_, undatedClips := fx.clippedVideo(t, "undated.mov", undated.Id, clip("undated", 0))
-
-	perf := func(a Appearance, clips []VideoClip) RecapPerformanceInput {
-		current := fx.currentAppearance(t, a.Id)
-		var ids []int
-		for _, c := range clips {
-			ids = append(ids, c.Id)
-		}
-		return RecapPerformanceInput{AppearanceId: current.Id, Revision: current.Revision, ClipIds: ids}
-	}
-	input := RecapInput{Routines: []RecapRoutineInput{
-		{EntryId: duet.Id, Performances: []RecapPerformanceInput{perf(undated, undatedClips), perf(duetFirst, duetClips)}},
-		{EntryId: fx.entry.Id, Performances: []RecapPerformanceInput{perf(finale, finaleClips), perf(opening, openingClips)}},
-	}}
-	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}).URL)
-
-	var titles []string
-	for _, h := range fx.highlights(t, token) {
-		titles = append(titles, h.Title)
-	}
-	want := []string{"duet", "opening early", "opening late", "finale", "undated"}
-	if strings.Join(titles, ",") != strings.Join(want, ",") {
-		t.Errorf("highlight order = %v, want %v", titles, want)
-	}
-}
-
-func TestCreateRecapLinkSkipsClipsNotPlayableOnTheirPerformance(t *testing.T) {
+func TestCreateRecapLinkSkipsClipsNoLongerPlayable(t *testing.T) {
 	fx, appearance := setupRecapFixture(t)
 	window := CreateVideoClipRequest{StartMs: 1000, EndMs: 4000, PosterMs: 2000}
 	_, own := fx.clippedVideo(t, "own.mov", appearance.Id, window, CreateVideoClipRequest{StartMs: 8000, EndMs: 9500, PosterMs: 9000})
-	sibling := fx.createAppearance(t, fx.event.Id, fx.entry.Id, "")
-	_, onSibling := fx.clippedVideo(t, "sibling.mov", sibling.Id, window)
-	_, unattached := fx.clippedVideo(t, "loose.mov", 0, window)
 	failed, onFailed := fx.clippedVideo(t, "failed.mov", appearance.Id, window)
+	input := fx.recapWithClips(t, appearance, onFailed[0].Id, own[0].Id, own[1].Id)
 	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
 		video := GetImageById(tx, failed.Id)
 		video.Status = PhotoFailed
@@ -146,28 +106,9 @@ func TestCreateRecapLinkSkipsClipsNotPlayableOnTheirPerformance(t *testing.T) {
 		vbolt.TxCommit(tx)
 	})
 
-	input := fx.recapWithClips(t, appearance, onSibling[0].Id, own[0].Id, unattached[0].Id, 999999, onFailed[0].Id, own[1].Id, own[0].Id)
 	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}).URL)
-	if got := fx.highlights(t, token); len(got) != 1 || got[0].Index != 0 {
-		t.Errorf("highlights = %+v, want only the playable clip on this performance", got)
-	}
-}
-
-func TestCreateRecapLinkRefusesAnotherFamilysClip(t *testing.T) {
-	fx, appearance := setupRecapFixture(t)
-	outsider := fx.outsiderUser(t)
-	foreignVideo := fx.addFamilyPhoto(t, outsider.FamilyId, func(image *Image) {
-		image.MediaKind, image.Status, image.DurationMs = MediaVideo, PhotoReady, 10000
-	})
-	var foreign VideoClip
-	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
-		foreign = VideoClip{Id: vbolt.NextIntId(tx, VideoClipBkt), FamilyId: outsider.FamilyId, SourceImageId: foreignVideo.Id, StartMs: 0, EndMs: 2000, PosterMs: 1000}
-		writeVideoClipTx(tx, foreign)
-		vbolt.TxCommit(tx)
-	})
-	_, err := callAs(t, fx, CreateRecapLink, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: fx.recapWithClips(t, appearance, foreign.Id)})
-	if err != ErrRecapMediaNotHere {
-		t.Errorf("CreateRecapLink() error = %v, want %v", err, ErrRecapMediaNotHere)
+	if got := fx.highlights(t, token); len(got) != 1 || got[0].Index != 0 || got[0].DurationMs != 3000 {
+		t.Errorf("highlights = %+v, want only the playable clip", got)
 	}
 }
 
@@ -605,8 +546,9 @@ func TestLaterTagChangesLeaveAPublishedLinksNamesAsTheyWere(t *testing.T) {
 
 func packRecapClipPickV1(self *RecapClipPick, buf *vpack.Buffer) {
 	vpack.Version(1, buf)
-	vpack.Int(&self.Routine, buf)
-	vpack.Int(&self.Performance, buf)
+	routine, performance := 1, 2
+	vpack.Int(&routine, buf)
+	vpack.Int(&performance, buf)
 	vpack.Int(&self.AppearanceId, buf)
 	vpack.Int(&self.ClipId, buf)
 	vpack.Int(&self.StartMs, buf)
@@ -620,7 +562,7 @@ func TestClipPicksFromBeforeNamesReadWithNone(t *testing.T) {
 	_, clips := fx.clippedVideo(t, "show.mov", appearance.Id,
 		CreateVideoClipRequest{StartMs: 1000, EndMs: 2000, PosterMs: 1500, Title: "Bow", PersonIds: []int{fx.alice.Id}},
 	)
-	pick := RecapClipPick{Routine: 1, Performance: 2, AppearanceId: appearance.Id, ClipId: clips[0].Id, StartMs: 1000, EndMs: 2000, PosterMs: 1500, Title: "Bow"}
+	pick := RecapClipPick{AppearanceId: appearance.Id, ClipId: clips[0].Id, StartMs: 1000, EndMs: 2000, PosterMs: 1500, Title: "Bow"}
 	decoded := vpack.FromBytes(vpack.ToBytes(&pick, packRecapClipPickV1), PackRecapClipPick)
 	if decoded == nil || decoded.Title != "Bow" || decoded.PosterMs != 1500 || len(decoded.Names) != 0 {
 		t.Errorf("old pick decoded as %+v, want its fields and no names", decoded)
