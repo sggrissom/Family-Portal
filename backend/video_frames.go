@@ -245,10 +245,10 @@ func (w *videoAnalysisWorker) embedFrames(image Image, sampled sampledFrames) ([
 		vector, model, err := w.client.embedImage(data)
 		if errors.Is(err, errVisionUnavailable) {
 			noteVisionReachable(false)
-			return nil, 0, errRetryLater
+			return nil, 0, retryBecause("frame embedding", err)
 		}
 		if errors.Is(err, errRetryLater) {
-			return nil, 0, errRetryLater
+			return nil, 0, err
 		}
 		if err != nil || model != clipModelId {
 			LogWarn(LogCategoryWorker, "Video frame not embedded", map[string]interface{}{"videoId": image.Id, "frame": i, "model": model, "error": fmt.Sprint(err)})
@@ -263,14 +263,14 @@ func (w *videoAnalysisWorker) embedFrames(image Image, sampled sampledFrames) ([
 	dir := videoFramesDir(image)
 	os.RemoveAll(dir)
 	if err := os.MkdirAll(dir, 0750); err != nil {
-		return nil, 0, errRetryLater
+		return nil, 0, retryBecause("frames directory", err)
 	}
 	var frames []VideoFrame
 	thumbs := 0
 	for _, k := range vision.DistinctFrames(vectors) {
 		n, err := writeFrameThumb(files[k], frameThumbPath(image, offsets[k]))
 		if err != nil {
-			return nil, 0, errRetryLater
+			return nil, 0, retryBecause("frame thumbnail", err)
 		}
 		thumbs += n
 		frames = append(frames, VideoFrame{OffsetMs: offsets[k], Vector: vectors[k]})

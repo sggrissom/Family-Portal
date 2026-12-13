@@ -103,6 +103,16 @@ func TestVideoTranscriptsAreSearchableEditableAndRemovable(t *testing.T) {
 	if ids := videosNeedingAnalysis(fx.db, false, false, true); len(ids) != 2 {
 		t.Fatalf("sweep = %v, want both videos", ids)
 	}
+	previousWorker := globalVideoAnalysisWorker
+	globalVideoAnalysisWorker = aw
+	t.Cleanup(func() { globalVideoAnalysisWorker = previousWorker })
+	aw.add(video.Id)
+	if queued, _ := callAs(t, fx.resultsFixture, GetVideoTranscript, GetVideoTranscriptRequest{Id: video.Id}); !queued.Pending {
+		t.Error("a queued video isn't pending")
+	}
+	if dropped, _ := callAs(t, fx.resultsFixture, GetVideoTranscript, GetVideoTranscriptRequest{Id: silent.Id}); dropped.Pending {
+		t.Error("a video the worker doesn't hold is pending")
+	}
 	for _, v := range []Image{video, silent} {
 		if err := aw.process(v.Id); err != nil {
 			t.Fatal(err)
