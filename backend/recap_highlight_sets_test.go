@@ -100,7 +100,7 @@ func TestCoverClipOutsideTheIncludedSetsIsNoCover(t *testing.T) {
 	}
 }
 
-func TestRecapLinkCopiesHighlightsOnlyFromTheIncludedPerformances(t *testing.T) {
+func TestRecapLinkCopiesWholePersonalSetsForTheIncludedCast(t *testing.T) {
 	fx := setupHighlightsFixture(t)
 	duet := fx.createEntry(t, fx.season.Id, CreateEntryRequest{Name: "Duet", Format: "duo", PersonIds: []int{fx.carol.Id}})
 	duetShow := fx.createAppearance(t, fx.event.Id, duet.Id, "")
@@ -121,12 +121,12 @@ func TestRecapLinkCopiesHighlightsOnlyFromTheIncludedPerformances(t *testing.T) 
 	if got := highlightTitles(read.Recap.Highlights); !reflect.DeepEqual(got, []string{"The song"}) {
 		t.Errorf("show's highlights = %v, want only the included performance's [The song]", got)
 	}
-	if got := personHighlightTitles(read.Recap); !reflect.DeepEqual(got, map[string][]string{"Alice": {"Solo"}}) {
-		t.Errorf("people's highlights = %v, want Alice's [Solo] and no Carol, who isn't in the included routines", got)
+	if got := personHighlightTitles(read.Recap); !reflect.DeepEqual(got, map[string][]string{"Alice": {"Solo", "Carol's bit"}}) {
+		t.Errorf("people's highlights = %v, want Alice's whole set and no separate set for Carol", got)
 	}
 	vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
-		if link := GetRecapLinkById(tx, resp.Link.Id); len(link.Clips) != 2 {
-			t.Errorf("link stored %d clips, want 2 from the included performance", len(link.Clips))
+		if link := GetRecapLinkById(tx, resp.Link.Id); len(link.Clips) != 3 {
+			t.Errorf("link stored %d clips, want 3 across both sets", len(link.Clips))
 		}
 	})
 }

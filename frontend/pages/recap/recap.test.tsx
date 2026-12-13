@@ -926,8 +926,11 @@ function fakeVideo() {
     paused: true,
     currentTime: 0,
     duration: 2,
+    seekable: { length: 1, start: () => 0, end: () => 2 },
     play: vi.fn(() => Promise.resolve()),
     pause: vi.fn(),
+    requestVideoFrameCallback: vi.fn((_callback: () => void) => 1),
+    cancelVideoFrameCallback: vi.fn(),
     getAttribute: (name: string) => attributes.get(name) ?? null,
     get src() {
       return attributes.get("src") ?? "";
@@ -1037,10 +1040,9 @@ describe("recap highlights", () => {
     ]);
     expect(texts(tiles(shown)[2])).toContain("Preparing");
     expect(
-      findAll(gallery(shown)[0], n => n.type === "img").map(img => [
-        img.props.src,
-        img.props.loading,
-      ])
+      tiles(shown)
+        .flatMap(tile => findAll(tile, n => n.type === "img"))
+        .map(img => [img.props.src, img.props.loading])
     ).toEqual([
       [`${poster(0)}?size=medium`, "lazy"],
       [`${poster(3)}?size=medium`, "lazy"],
@@ -1064,6 +1066,12 @@ describe("recap highlights", () => {
       ])
     );
     expect(chips(page(shown)).map(c => texts(c)[0])).toEqual(["The event", "Ava", "Theo"]);
+    const highlights = gallery(page(shown))[0];
+    const buttons = findAll(highlights, n => n.type === "button");
+    expect(buttons.indexOf(chips(highlights)[1])).toBeLessThan(buttons.indexOf(watch(highlights)));
+    expect(buttons.indexOf(watch(highlights))).toBeLessThan(
+      buttons.findIndex(n => /highlights-tile\b/.test(n.props.className))
+    );
     expect(chips(page(shown))[0].props["aria-pressed"]).toBe(true);
     expect(tiles(page(shown)).map(t => t.props["aria-label"])).toEqual([
       "Play clip 1, Song, 0:02",
@@ -1089,6 +1097,22 @@ describe("recap highlights", () => {
     chips(page(shown))[1].props.onClick();
     expect(tiles(page(shown))).toHaveLength(2);
     expect(watch(page(shown)).props["aria-label"]).toBe("Watch the highlights, 2 clips · 4 sec");
+  });
+
+  it("keeps a solo with a failed render in its person's highlights", () => {
+    const shown = withHighlights(
+      [highlight(0, { title: "Song" })],
+      cast([{ name: "Ava", highlights: [highlight(1, { title: "Solo", status: "unavailable" })] }])
+    );
+    chips(page(shown))[1].props.onClick();
+    const recap = page(shown);
+    const [solo] = tiles(recap);
+    expect(solo.props["aria-label"]).toBe("Clip 1, Solo, unavailable");
+    expect(solo.props.disabled).toBe(true);
+    expect(texts(solo)).toContain("Unavailable");
+    expect(watch(recap).props["aria-label"]).toBe(
+      "Watch Ava's highlights, These clips couldn’t be prepared"
+    );
   });
 
   it("offers no chips for people only named on clips", () => {
@@ -1137,6 +1161,30 @@ describe("recap highlights", () => {
       const open = playerOf(page(shown));
       expect(open.props.className).toContain("is-open");
       expect(texts(open)).toEqual(expect.arrayContaining(["1 of 4", "Overture"]));
+    });
+
+    it("keeps the poster until a frame arrives and retries a missing first frame only once", async () => {
+      const shown = showWithClips();
+      const video = attach(page(shown));
+      tap(watch(page(shown)));
+      await settle();
+      const open = () => playerOf(page(shown));
+      const cover = () => findAll(open(), n => n.props?.className === "highlights-video-poster");
+      const update = () =>
+        findAll(open(), n => n.type === "video")[0].props.onTimeUpdate({ currentTarget: video });
+
+      expect(cover()[0].props.src).toBe(poster(0));
+      video.paused = false;
+      video.currentTime = 0.6;
+      update();
+      expect(video.currentTime).toBeCloseTo(0.55);
+      video.currentTime = 0.7;
+      update();
+      expect(video.currentTime).toBe(0.7);
+      expect(cover()).toHaveLength(1);
+
+      video.requestVideoFrameCallback.mock.calls[0][0]();
+      expect(cover()).toEqual([]);
     });
 
     it("moves on by itself, stepping over a clip still being prepared, and ends with a way back", async () => {

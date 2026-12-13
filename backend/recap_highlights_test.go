@@ -329,17 +329,21 @@ func TestHighlightsDropOutWithTheirRecords(t *testing.T) {
 	fx.finishRender(t, failedRender[0], ClipRenderFailed, "")
 
 	highlights := fx.highlights(t, token)
-	if len(highlights) != 1 || highlights[0].Index != 0 {
-		t.Fatalf("after = %+v, want only the kept clip", highlights)
+	if len(highlights) != 2 || highlights[0].Index != 0 || highlights[1].Index != 4 ||
+		highlights[1].Status != RecapHighlightUnavailable {
+		t.Fatalf("after = %+v, want the kept clip and the unavailable clip", highlights)
 	}
 	unknown := getRecapMedia("/recap/0123456789abcdef0123456789abcdef/media/highlights/0")
-	for i := 1; i < len(all); i++ {
+	for i := 1; i < len(all)-1; i++ {
 		if rec := getRecapMedia(recapHighlightURL(token, i)); rec.Code != http.StatusNotFound || rec.Body.String() != unknown.Body.String() {
 			t.Errorf("poster %d = %d %q, want the unknown link's 404", i, rec.Code, rec.Body.String())
 		}
 		if _, err := readRecapHighlight(token, i); err != ErrRecapUnavailable {
 			t.Errorf("playback %d: error = %v, want %v", i, err, ErrRecapUnavailable)
 		}
+	}
+	if _, err := readRecapHighlight(token, 4); err != ErrRecapUnavailable {
+		t.Errorf("failed render playback: error = %v, want %v", err, ErrRecapUnavailable)
 	}
 	for name, index := range map[string]int{"past the end": len(all), "before the start": -1} {
 		if _, err := readRecapHighlight(token, index); err != ErrRecapUnavailable {

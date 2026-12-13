@@ -174,8 +174,9 @@ const (
 	RecapMediaPhoto = "photo"
 	RecapMediaVideo = "video"
 
-	RecapVideoReady      = "ready"
-	RecapVideoProcessing = "processing"
+	RecapVideoReady           = "ready"
+	RecapVideoProcessing      = "processing"
+	RecapHighlightUnavailable = "unavailable"
 )
 
 // RecapMedia is what a recipient sees of a picked photo or video: never its id.
