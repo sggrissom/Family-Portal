@@ -2574,6 +2574,7 @@ export interface RecapInput {
     routines: RecapRoutineInput[]
     mediaIds: number[]
     previewMediaId: number
+    previewClipId: number
     groupBy: string
     sortByPlacement: boolean
 }

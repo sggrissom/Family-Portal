@@ -30,6 +30,9 @@ type RecapLink struct {
 	// PreviewImageId is the picked photo or video shown in social preview
 	// cards, or 0 for none.
 	PreviewImageId int
+	// PreviewClipId is instead a picked clip whose frozen poster is the
+	// preview, or 0.
+	PreviewClipId int
 	// SnapshotLabel is the text an older iOS app sent with a snapshot and
 	// still shows in its list of links; empty for everything else.
 	SnapshotLabel string
@@ -63,6 +66,10 @@ type RecapClipPick struct {
 
 func (p RecapClipPick) bounds() ClipBounds {
 	return ClipBounds{ClipId: p.ClipId, StartMs: p.StartMs, EndMs: p.EndMs}
+}
+
+func (p RecapClipPick) poster() ClipBounds {
+	return clipStill(p.ClipId, p.PosterMs)
 }
 
 // PublishedRecap is the structure of the event as the server read it from
@@ -280,7 +287,7 @@ func PackRecapClipPick(self *RecapClipPick, buf *vpack.Buffer) {
 }
 
 func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
-	version := vpack.Version(5, buf)
+	version := vpack.Version(6, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Int(&self.EventId, buf)
@@ -302,6 +309,9 @@ func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
 	}
 	if version >= 5 {
 		vpack.Slice(&self.Clips, PackRecapClipPick, buf)
+	}
+	if version >= 6 {
+		vpack.Int(&self.PreviewClipId, buf)
 	}
 }
 
@@ -399,7 +409,10 @@ type RecapInput struct {
 	MediaIds     []int               `json:"mediaIds"`
 	// PreviewMediaId is one of the picked photos or ready videos, or 0 for no
 	// preview picture.
-	PreviewMediaId  int    `json:"previewMediaId"`
+	PreviewMediaId int `json:"previewMediaId"`
+	// PreviewClipId is instead one of the picked clips, whose poster becomes
+	// the preview picture; 0 when the preview is media or none.
+	PreviewClipId   int    `json:"previewClipId,omitempty"`
 	GroupBy         string `json:"groupBy,omitempty"`
 	SortByPlacement bool   `json:"sortByPlacement,omitempty"`
 
