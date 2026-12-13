@@ -452,84 +452,77 @@ test("clips picked for a recap link play as highlights from their own short file
   });
   const phone = await outsider.newPage();
 
-  await test.step("a recipient sees Highlights, and a clip plays its own two-second file", async () => {
-    const highlights = phone.locator(".recap-highlights");
+  await test.step("a recipient sees two compact tiles, and a tile plays its clip's own two-second file in the player", async () => {
+    const gallery = phone.locator("#recap-highlights");
     await phone.goto(recapPath);
-    await expect(highlights.getByRole("heading", { name: "Highlights" })).toBeVisible();
-    await expect(highlights.getByText("The joke")).toBeVisible();
+    await expect(gallery.getByRole("heading", { name: "Highlights" })).toBeVisible();
+    await expect(gallery.getByText("The joke")).toBeVisible();
     await expect(phone.locator(".recap-performance video")).toHaveCount(0);
     await expect(async () => {
       await phone.reload();
-      await expect(highlights.locator(".recap-highlight-list video")).toHaveCount(2, {
+      await expect(gallery.locator(".highlights-tile:not(.is-preparing)")).toHaveCount(2, {
         timeout: 2000,
       });
     }).toPass({ timeout: 60_000 });
+    expect(await gallery.locator(".highlights-tile img").first().getAttribute("src")).toBe(
+      `${recapPath}/media/highlights/0?size=medium`
+    );
+    await expect(
+      phone.getByRole("button", { name: /^Watch the highlights, 2 clips · 4 sec$/ })
+    ).toBeVisible();
+    await phone.waitForTimeout(700);
+    await phone.screenshot({ path: "build/showcase-screenshots/small-recap.png", fullPage: true });
 
-    const video = highlights.locator(".recap-highlight-list video").first();
-    expect(await video.getAttribute("poster")).toBe(`${recapPath}/media/highlights/0`);
-    await highlights.getByRole("button", { name: "Play clip 1" }).click();
-    await expect(video).toHaveAttribute("controls", "");
+    await gallery.getByRole("button", { name: /^Play clip 1, The joke/ }).click();
+    const player = phone.locator("#recap-player");
+    await expect(player).toHaveClass(/is-open/);
+    await expect(player.getByText("1 of 2")).toBeVisible();
+    const video = player.locator("video");
     await expect
       .poll(() => video.evaluate(v => (v as HTMLVideoElement).duration), { timeout: 15_000 })
       .toBeGreaterThan(1.5);
     expect(await video.evaluate(v => (v as HTMLVideoElement).duration)).toBeLessThan(2.5);
-    await video.evaluate(v => (v as HTMLVideoElement).pause());
   });
 
-  await test.step("switching between a single clip and Play all leaves only one video playing", async () => {
-    const highlights = phone.locator(".recap-highlights");
-    const first = highlights.locator(".recap-highlight-list video").first();
-    await first.evaluate(async v => {
-      const video = v as HTMLVideoElement;
-      video.currentTime = 0;
-      await video.play();
-    });
-    const player = highlights.locator("video.recap-highlight-player");
-    await highlights.getByRole("button", { name: "Play all" }).click();
-    await expect.poll(() => first.evaluate(v => (v as HTMLVideoElement).paused)).toBe(true);
-    await expect.poll(() => player.evaluate(v => (v as HTMLVideoElement).paused)).toBe(false);
-    await highlights.getByRole("button", { name: "Play clip 2" }).click();
-    const second = highlights.locator(".recap-highlight-list video").nth(1);
-    await expect.poll(() => second.evaluate(v => (v as HTMLVideoElement).paused)).toBe(false);
-    await expect.poll(() => player.evaluate(v => (v as HTMLVideoElement).paused)).toBe(true);
-    await expect(player).toBeHidden();
-    await second.evaluate(v => (v as HTMLVideoElement).pause());
+  await test.step("the player moves on by itself and ends on a way back to the recap", async () => {
+    const player = phone.locator("#recap-player");
+    await expect(player.getByText("2 of 2")).toBeVisible({ timeout: 15_000 });
+    await expect(player.getByText("That's all 2 clips.")).toBeVisible({ timeout: 15_000 });
+    await player.getByRole("button", { name: "Back to the recap" }).click();
+    await expect(player).not.toHaveClass(/is-open/);
+    await expect(phone.locator(".highlights-tile.is-watched")).toHaveCount(2);
   });
 
-  await test.step("choosing one dancer narrows the tiles, and Play all plays only their clip's short file", async () => {
-    const highlights = phone.locator(".recap-highlights");
-    const chips = highlights.getByRole("group", { name: "Whose clips to show" });
+  await test.step("choosing one dancer narrows the tiles, and the player plays only their clip's short file", async () => {
+    const gallery = phone.locator("#recap-highlights");
+    const chips = gallery.getByRole("group", { name: "Whose clips to show" });
     await expect(chips.getByRole("button")).toHaveText(["Everyone", "Ava Quill", "Bo Quill"]);
-    await expect(highlights.locator(".recap-highlight-title")).toHaveText(["The joke", "Bo Quill"]);
+    await expect(gallery.locator(".highlights-tile-title")).toHaveText(["The joke", "Bo Quill"]);
 
     await chips.getByRole("button", { name: "Bo Quill" }).click();
     await expect(chips.getByRole("button", { name: "Bo Quill" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
-    await expect(highlights.locator(".recap-highlight")).toHaveCount(1);
-    await expect(highlights.locator(".recap-highlight-title")).toHaveText(["Bo Quill"]);
+    await expect(gallery.locator(".highlights-tile")).toHaveCount(1);
+    await expect(gallery.locator(".highlights-tile-title")).toHaveText(["Bo Quill"]);
 
-    const player = highlights.locator("video.recap-highlight-player");
-    await expect(player).toBeHidden();
-    await highlights.getByRole("button", { name: "Play all" }).click();
-    await expect(player).toBeVisible();
+    await phone.getByRole("button", { name: /^Watch Bo Quill's highlights, 1 clip/ }).click();
+    const player = phone.locator("#recap-player");
+    await expect(player.getByText("1 of 1")).toBeVisible();
+    const video = player.locator("video");
     await expect
-      .poll(() => player.evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 15_000 })
+      .poll(() => video.evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 15_000 })
       .toBeGreaterThan(0);
-    const played = await player.evaluate(v => ({
-      src: (v as HTMLVideoElement).currentSrc,
-      duration: (v as HTMLVideoElement).duration,
-    }));
-    expect(played.duration).toBeGreaterThan(1.5);
-    expect(played.duration).toBeLessThan(2.5);
+    const played = await video.evaluate(v => (v as HTMLVideoElement).currentSrc);
     const token = recapPath.split("/").pop();
     const ownFile = await phone.request.post("/rpc/GetRecapHighlightPlayback", {
       data: { token, index: 1 },
     });
     expect(ownFile.ok()).toBe(true);
-    expect(played.src).toContain((await ownFile.json()).playbackUrl.split("?")[0]);
-    await expect(player).toBeHidden({ timeout: 15_000 });
+    expect(played).toContain((await ownFile.json()).playbackUrl.split("?")[0]);
+    await phone.keyboard.press("Escape");
+    await expect(player).not.toHaveClass(/is-open/);
 
     const whole = await phone.request.post("/rpc/GetRecapVideoPlayback", {
       data: { token, index: 0 },
