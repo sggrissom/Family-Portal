@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"net/http"
@@ -86,7 +87,15 @@ func liveRecapClip(tx *vbolt.Tx, link RecapLink, pick RecapClipPick) (VideoClip,
 }
 
 func addLiveRecapHighlights(tx *vbolt.Tx, link RecapLink, token string, recap *PublishedRecap) {
-	for i, pick := range link.Clips {
+	picks := make([]int, len(link.Clips))
+	for i := range picks {
+		picks[i] = i
+	}
+	slices.SortStableFunc(picks, func(a, b int) int {
+		return compareClipPlayOrder(recap, link.Clips[a], link.Clips[b])
+	})
+	for _, i := range picks {
+		pick := link.Clips[i]
 		_, render, ok := liveRecapClip(tx, link, pick)
 		if !ok {
 			continue
@@ -102,6 +111,43 @@ func addLiveRecapHighlights(tx *vbolt.Tx, link RecapLink, token string, recap *P
 			Status: status,
 		})
 	}
+}
+
+// compareClipPlayOrder orders picks by their performance's day (undated
+// last), then by the performance's place on the page, then by frozen start.
+func compareClipPlayOrder(recap *PublishedRecap, a, b RecapClipPick) int {
+	dayA, dayB := recapPerformanceDay(recap, a), recapPerformanceDay(recap, b)
+	if c := cmp.Compare(boolRank(dayA.IsZero()), boolRank(dayB.IsZero())); c != 0 {
+		return c
+	}
+	if c := dayA.Compare(dayB); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.Routine, b.Routine); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.Performance, b.Performance); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.StartMs, b.StartMs)
+}
+
+func recapPerformanceDay(recap *PublishedRecap, pick RecapClipPick) time.Time {
+	if pick.Routine < 0 || pick.Routine >= len(recap.Routines) {
+		return time.Time{}
+	}
+	performances := recap.Routines[pick.Routine].Performances
+	if pick.Performance < 0 || pick.Performance >= len(performances) {
+		return time.Time{}
+	}
+	return performances[pick.Performance].Day
+}
+
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func recapLinkClipAt(tx *vbolt.Tx, token string, index int) (RecapLink, RecapClipPick, VideoClip, ClipRender, bool) {

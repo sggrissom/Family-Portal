@@ -89,6 +89,45 @@ func TestRecapLinkCarriesPickedClipsAsHighlights(t *testing.T) {
 	}
 }
 
+func TestHighlightsComeBackInPlayOrder(t *testing.T) {
+	fx := setupResultsFixture(t)
+	duet := fx.createEntry(t, fx.season.Id, CreateEntryRequest{Name: "Duet", PersonIds: []int{fx.alice.Id}})
+	finale := fx.createAppearance(t, fx.event.Id, fx.entry.Id, "2026-02-08")
+	opening := fx.createAppearance(t, fx.event.Id, fx.entry.Id, "2026-02-07")
+	duetFirst := fx.createAppearance(t, fx.event.Id, duet.Id, "2026-02-07")
+	undated := fx.createAppearance(t, fx.event.Id, duet.Id, "")
+	clip := func(title string, startMs int) CreateVideoClipRequest {
+		return CreateVideoClipRequest{StartMs: startMs, EndMs: startMs + 1000, PosterMs: startMs, Title: title}
+	}
+	_, finaleClips := fx.clippedVideo(t, "finale.mov", finale.Id, clip("finale", 1000))
+	_, openingClips := fx.clippedVideo(t, "opening.mov", opening.Id, clip("opening late", 5000), clip("opening early", 1000))
+	_, duetClips := fx.clippedVideo(t, "duet.mov", duetFirst.Id, clip("duet", 500))
+	_, undatedClips := fx.clippedVideo(t, "undated.mov", undated.Id, clip("undated", 0))
+
+	perf := func(a Appearance, clips []VideoClip) RecapPerformanceInput {
+		current := fx.currentAppearance(t, a.Id)
+		var ids []int
+		for _, c := range clips {
+			ids = append(ids, c.Id)
+		}
+		return RecapPerformanceInput{AppearanceId: current.Id, Revision: current.Revision, ClipIds: ids}
+	}
+	input := RecapInput{Routines: []RecapRoutineInput{
+		{EntryId: duet.Id, Performances: []RecapPerformanceInput{perf(undated, undatedClips), perf(duetFirst, duetClips)}},
+		{EntryId: fx.entry.Id, Performances: []RecapPerformanceInput{perf(finale, finaleClips), perf(opening, openingClips)}},
+	}}
+	token := recapTokenFromURL(t, fx.publishRecap(t, CreateRecapLinkRequest{EventId: fx.event.Id, Recap: input}).URL)
+
+	var titles []string
+	for _, h := range fx.highlights(t, token) {
+		titles = append(titles, h.Title)
+	}
+	want := []string{"duet", "opening early", "opening late", "finale", "undated"}
+	if strings.Join(titles, ",") != strings.Join(want, ",") {
+		t.Errorf("highlight order = %v, want %v", titles, want)
+	}
+}
+
 func TestCreateRecapLinkSkipsClipsNotPlayableOnTheirPerformance(t *testing.T) {
 	fx, appearance := setupRecapFixture(t)
 	window := CreateVideoClipRequest{StartMs: 1000, EndMs: 4000, PosterMs: 2000}

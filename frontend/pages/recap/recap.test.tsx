@@ -889,7 +889,7 @@ describe("recap highlights", () => {
       page(withHighlights([highlight(0, { title: "Ava's solo" }), highlight(3)]))
     );
     expect(shown).toHaveLength(1);
-    expect(texts(shown[0])).toEqual(["Highlights", "Ava's solo"]);
+    expect(texts(shown[0])).toEqual(["Highlights", "Play all", "Ava's solo"]);
     expect(findAll(shown[0], n => n.type === "li")).toHaveLength(2);
   });
 
@@ -898,7 +898,7 @@ describe("recap highlights", () => {
     await settle();
     const videos = findAll(
       section(page(withHighlights([highlight(3)])))[0],
-      n => n.type === "video"
+      n => n.type === "video" && n.props?.className !== "recap-highlight-player"
     );
     expect(highlightPlayback).toHaveBeenCalledWith({ token, index: 3 });
     expect(playback).not.toHaveBeenCalled();
@@ -912,6 +912,84 @@ describe("recap highlights", () => {
     expect(findAll(shown, n => n.type === "img").map(img => img.props.src)).toEqual([poster(1)]);
     expect(texts(shown)).toContain("Clip coming soon");
     expect(highlightPlayback).not.toHaveBeenCalled();
+  });
+
+  describe("Play all", () => {
+    const render = (i: number) => `https://media.example/render-${i}.mp4?sig=1`;
+    const shown = [highlight(4), highlight(1, { status: "processing" }), highlight(2)];
+    const player = (node: any) =>
+      findAll(node, n => n.type === "video" && n.props?.className === "recap-highlight-player");
+    const playAll = (node: any) =>
+      findAll(node, n => n.type === "button" && texts(n)[0] === "Play all")[0];
+    /** The single video element Play all drives. */
+    const element = () => ({ src: "", hidden: true, play: vi.fn(() => Promise.resolve()) });
+    const tapPlayAll = (node: any, video: ReturnType<typeof element>) =>
+      playAll(node).props.onClick({
+        currentTarget: { parentElement: { querySelector: () => video } },
+      });
+
+    beforeEach(() => {
+      highlightPlayback.mockImplementation(({ index }: { index: number }) =>
+        Promise.resolve([
+          {
+            status: "ready",
+            playbackUrl: render(index),
+            mimeType: "video/mp4",
+            expiresAt: "2099-01-01T00:00:00Z",
+          },
+          "",
+        ])
+      );
+    });
+
+    it("plays the ready clips one after another on one player, skipping ones still processing", async () => {
+      page(withHighlights(shown));
+      await settle();
+      const video = element();
+      tapPlayAll(section(page(withHighlights(shown)))[0], video);
+      expect(video.src).toBe(render(4));
+      expect(video.play).toHaveBeenCalledTimes(1);
+
+      const first = player(page(withHighlights(shown)));
+      expect(first.map(v => [v.props.poster, v.props.playsInline, v.props.hidden])).toEqual([
+        [poster(4), true, false],
+      ]);
+
+      first[0].props.onEnded({ currentTarget: video });
+      expect(video.src).toBe(render(2));
+      expect(video.play).toHaveBeenCalledTimes(2);
+      expect(player(page(withHighlights(shown))).map(v => v.props.poster)).toEqual([poster(2)]);
+
+      player(page(withHighlights(shown)))[0].props.onEnded({ currentTarget: video });
+      expect(video.play).toHaveBeenCalledTimes(2);
+      expect(player(page(withHighlights(shown)))[0].props.hidden).toBe(true);
+    });
+
+    it("stops when a single clip is tapped, leaving only that clip playing", async () => {
+      page(withHighlights(shown));
+      await settle();
+      const video = { ...element(), pause: vi.fn() };
+      tapPlayAll(section(page(withHighlights(shown)))[0], video);
+
+      const tile = findAll(
+        page(withHighlights(shown)),
+        n => n.props?.["aria-label"] === "Play clip 3"
+      )[0];
+      const tileVideo = { play: vi.fn(() => Promise.resolve()) };
+      tile.props.onClick({ currentTarget: { parentElement: { querySelector: () => tileVideo } } });
+      const tiles = findAll(
+        page(withHighlights(shown)),
+        n => n.type === "video" && n.props?.className !== "recap-highlight-player"
+      );
+      tiles[1].props.onPlay({ currentTarget: { paused: false } });
+
+      expect(tileVideo.play).toHaveBeenCalledTimes(1);
+      expect(video.pause).toHaveBeenCalled();
+      const after = player(page(withHighlights(shown)));
+      expect(after[0].props.hidden).toBe(true);
+      after[0].props.onEnded({ currentTarget: video });
+      expect(video.play).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

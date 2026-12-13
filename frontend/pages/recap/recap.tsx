@@ -652,9 +652,12 @@ function onLoadedMetadata(state: VideoState, event: Event) {
   state.resumePlaying = false;
 }
 
-function onPlayState(state: VideoState, event: Event) {
+function onPlayState(state: VideoState, onStart: (() => void) | undefined, event: Event) {
   state.playing = !(event.currentTarget as HTMLVideoElement).paused;
-  if (state.playing) state.started = true;
+  if (state.playing) {
+    state.started = true;
+    onStart?.();
+  }
 }
 
 function onPosterError(state: VideoState) {
@@ -680,11 +683,13 @@ const RecapVideo = ({
   token,
   number,
   highlight = false,
+  onStart,
 }: {
   video: Playable;
   token: string;
   number: number;
   highlight?: boolean;
+  onStart?: () => void;
 }) => {
   const text = copy.share.recapPage;
   const label = highlight ? text.clip(number) : text.video(number);
@@ -749,8 +754,8 @@ const RecapVideo = ({
         preload="none"
         onError={vlens.cachePartial(onVideoError, state, load, token, video.index)}
         onLoadedMetadata={vlens.cachePartial(onLoadedMetadata, state)}
-        onPlay={vlens.cachePartial(onPlayState, state)}
-        onPause={vlens.cachePartial(onPlayState, state)}
+        onPlay={vlens.cachePartial(onPlayState, state, onStart)}
+        onPause={vlens.cachePartial(onPlayState, state, undefined)}
       />
       {!state.started && (
         <button
@@ -764,6 +769,79 @@ const RecapVideo = ({
   );
 };
 
+type PlayAllState = { playing: Playable | null; video: HTMLVideoElement | null };
+
+const usePlayAllState = vlens.declareHook(
+  (token: string): PlayAllState => ({ playing: null, video: null })
+);
+
+function isPlayable(item: Playable): boolean {
+  const state = useVideoState(item.url);
+  return item.status === "ready" && !state.failed && !!state.playback?.playbackUrl;
+}
+
+function nextPlayable(queue: Playable[], after: Playable | null): Playable | undefined {
+  const start = after ? queue.findIndex(item => item.url === after.url) + 1 : 0;
+  return queue.slice(start).find(isPlayable);
+}
+
+function playOn(state: PlayAllState, video: HTMLVideoElement, item: Playable | undefined) {
+  state.playing = item ?? null;
+  state.video = video;
+  if (item) {
+    video.hidden = false;
+    video.src = uploadUrl(useVideoState(item.url).playback!.playbackUrl);
+    video.play().catch(() => {});
+  }
+  vlens.scheduleRedraw();
+}
+
+/** Starts inside the tap, which iOS Safari requires; the same element then plays the rest. */
+function onPlayAllTap(state: PlayAllState, queue: Playable[], event: Event) {
+  const video = (event.currentTarget as HTMLElement).parentElement?.querySelector("video");
+  if (video) playOn(state, video, nextPlayable(queue, null));
+}
+
+function onPlayAllEnded(state: PlayAllState, queue: Playable[], event: Event) {
+  if (!state.playing) return;
+  playOn(state, event.currentTarget as HTMLVideoElement, nextPlayable(queue, state.playing));
+}
+
+function stopPlayAll(state: PlayAllState) {
+  if (!state.playing) return;
+  state.video?.pause();
+  state.playing = null;
+  vlens.scheduleRedraw();
+}
+
+const PlayAll = ({ queue, token }: { queue: Playable[]; token: string }) => {
+  const state = usePlayAllState(token);
+  const first = nextPlayable(queue, null);
+  const playing = state.playing;
+  return (
+    <div className="recap-highlight-stage">
+      <button
+        type="button"
+        className="recap-play-all"
+        disabled={!first}
+        onClick={vlens.cachePartial(onPlayAllTap, state, queue)}
+      >
+        {copy.share.recapPage.playAll}
+      </button>
+      <video
+        className="recap-highlight-player"
+        poster={playing?.url}
+        hidden={!playing}
+        controls
+        playsInline
+        preload="none"
+        onEnded={vlens.cachePartial(onPlayAllEnded, state, queue)}
+        onError={vlens.cachePartial(onPlayAllEnded, state, queue)}
+      />
+    </div>
+  );
+};
+
 const Highlights = ({
   highlights,
   token,
@@ -771,16 +849,24 @@ const Highlights = ({
   highlights: server.RecapHighlight[];
   token: string;
 }) => {
+  const playAll = usePlayAllState(token);
   if (highlights.length === 0) return null;
   return (
     <section className="recap-highlights" aria-labelledby="recap-highlights-title">
       <h2 id="recap-highlights-title" className="recap-highlights-title">
         {copy.share.recapPage.highlights}
       </h2>
+      <PlayAll queue={highlights} token={token} />
       <ul className="recap-highlight-list">
         {highlights.map((highlight, n) => (
           <li key={highlight.url} className="recap-highlight">
-            <RecapVideo video={highlight} token={token} number={n + 1} highlight />
+            <RecapVideo
+              video={highlight}
+              token={token}
+              number={n + 1}
+              highlight
+              onStart={vlens.cachePartial(stopPlayAll, playAll)}
+            />
             {highlight.title ? <p className="recap-highlight-title">{highlight.title}</p> : null}
           </li>
         ))}
