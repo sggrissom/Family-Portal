@@ -1189,15 +1189,18 @@ reach it.
   above the routines; they drop out the same way when deleted or taken off the
   event.
   The recap's `highlights` holds its picked clips as `{index, url, title,
-  status}`: `title` is the clip's title when the link was made (may be
-  empty), `status` is "ready" or "processing" (the clip's own file is still
+  status, names}`: `title` is the clip's title when the link was made (may be
+  empty), `names` the people tagged on the clip then, limited to the cast of
+  the routines the recap includes (always a list; empty when the sender hid
+  names, and for links made before names were kept), `status` is "ready" or "processing" (the clip's own file is still
   being made), and `url` is `/recap/<token>/media/highlights/<index>`, the
   clip's poster as it was when the link was made: a still rendered with the
   clip's file, and until that is ready the clip's current poster if it hasn't
   moved since (404 otherwise). A highlight
   drops out when its clip or video is deleted, its video is taken off the
   performance, or its file couldn't be made. Links made before clips have an
-  empty list.
+  empty list. The web page offers a chip per name (plus Everyone) that narrows
+  the tiles and Play all, and labels an untitled clip with its names.
 - `GetRecapVideoPlayback { token, index }` answers without signing in, for the
   video at `/recap/<token>/media/<index>`. It returns `{status, playbackUrl,
   mimeType, expiresAt}`: a signed address to the playback copy only (no

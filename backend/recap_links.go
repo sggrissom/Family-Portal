@@ -83,6 +83,7 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 	}
 	names := familyNames(tx, event.FamilyId)
 	var clips []RecapClipPick
+	cast := make(map[int]bool)
 
 	seenEntries := make(map[int]bool)
 	seenAppearances := make(map[int]bool)
@@ -108,6 +109,9 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 		}
 		if in.ShowsNames {
 			members := GetEntryMembers(tx, entry.Id)
+			for _, member := range members {
+				cast[member.PersonId] = true
+			}
 			showCast := theater || slices.ContainsFunc(members, func(member EntryMember) bool { return member.Role != "" })
 			for _, member := range members {
 				if name, ok := names[member.PersonId]; ok {
@@ -143,6 +147,7 @@ func buildPublishedRecap(tx *vbolt.Tx, event Event, in RecapInput) (PublishedRec
 		}
 		recap.Routines = append(recap.Routines, routine)
 	}
+	nameRecapClipCast(clips, cast, names)
 	return recap, picks, clips, nil
 }
 

@@ -57,9 +57,20 @@ func pickRecapClips(tx *vbolt.Tx, familyId int, attached []int, at RecapMediaPic
 			EndMs:        clip.EndMs,
 			PosterMs:     clip.PosterMs,
 			Title:        clip.Title,
+			personIds:    clip.PersonIds,
 		})
 	}
 	return picks, nil
+}
+
+func nameRecapClipCast(clips []RecapClipPick, cast map[int]bool, names map[int]string) {
+	for i := range clips {
+		for _, id := range clips[i].personIds {
+			if name, ok := names[id]; ok && cast[id] {
+				clips[i].Names = append(clips[i].Names, name)
+			}
+		}
+	}
 }
 
 // liveRecapClip answers whether a clip pick can still be shown: the clip and
@@ -109,6 +120,7 @@ func addLiveRecapHighlights(tx *vbolt.Tx, link RecapLink, token string, recap *P
 			URL:    recapHighlightURL(token, i),
 			Title:  pick.Title,
 			Status: status,
+			Names:  append([]string{}, pick.Names...),
 		})
 	}
 }

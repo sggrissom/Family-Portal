@@ -52,7 +52,7 @@ type RecapMediaPick struct {
 // A RecapClipPick is one clip the sender chose, kept server-side only, with
 // its bounds, poster and title frozen as they were when the link was made
 // (ADR 0005). Like a media pick, its position in RecapLink.Clips is its public
-// address.
+// address. Names are the cast tagged on the clip, empty when names were hidden.
 type RecapClipPick struct {
 	Routine      int
 	Performance  int
@@ -62,6 +62,9 @@ type RecapClipPick struct {
 	EndMs        int
 	PosterMs     int
 	Title        string
+	Names        []string
+
+	personIds []int
 }
 
 func (p RecapClipPick) bounds() ClipBounds {
@@ -154,10 +157,11 @@ type RecapMedia struct {
 // its video's. URL is its poster; Index is what GetRecapHighlightPlayback
 // takes.
 type RecapHighlight struct {
-	Index  int    `json:"index"`
-	URL    string `json:"url"`
-	Title  string `json:"title"`
-	Status string `json:"status"`
+	Index  int      `json:"index"`
+	URL    string   `json:"url"`
+	Title  string   `json:"title"`
+	Status string   `json:"status"`
+	Names  []string `json:"names"`
 }
 
 // A PublishedResult with Individual set belonged to one dancer; DancerName
@@ -275,7 +279,7 @@ func PackRecapMediaPick(self *RecapMediaPick, buf *vpack.Buffer) {
 }
 
 func PackRecapClipPick(self *RecapClipPick, buf *vpack.Buffer) {
-	vpack.Version(1, buf)
+	version := vpack.Version(2, buf)
 	vpack.Int(&self.Routine, buf)
 	vpack.Int(&self.Performance, buf)
 	vpack.Int(&self.AppearanceId, buf)
@@ -284,6 +288,9 @@ func PackRecapClipPick(self *RecapClipPick, buf *vpack.Buffer) {
 	vpack.Int(&self.EndMs, buf)
 	vpack.Int(&self.PosterMs, buf)
 	vpack.String(&self.Title, buf)
+	if version >= 2 {
+		vpack.Slice(&self.Names, vpack.String, buf)
+	}
 }
 
 func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
