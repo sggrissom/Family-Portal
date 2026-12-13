@@ -82,6 +82,7 @@ export interface RecapMediaChoice {
 export interface RecapClipChoice {
   key: string;
   id: number;
+  videoId: number;
   thumbUrl: string;
   title: string;
   startMs: number;
@@ -119,12 +120,17 @@ export interface CompetitionShare {
   routines: RecapRoutine[];
   /** The event's own photos, shown above the routines. */
   media: RecapMediaChoice[];
-  /** Included photos and ready videos, which can be the preview picture, in link order. */
-  previewChoices: RecapMediaChoice[];
-  /** The media id shown when the link is posted, or null for no image. */
-  preview: number | null;
-  /** The key of the preview choice that is chosen, or null for no image. */
-  previewKey: string | null;
+  /** Included photos, ready videos and clip posters, which can be the preview picture, in link order. */
+  previewChoices: RecapPreviewOption[];
+  /** The picture shown when the link is posted, or null for no image. */
+  preview: RecapPreviewOption | null;
+}
+
+export interface RecapPreviewOption {
+  key: string;
+  id: number;
+  kind: RecapMediaKind | "clip";
+  thumbUrl: string;
 }
 
 /** The sender's preview picture: the default, no image, or a choice's key. */
@@ -207,6 +213,7 @@ function recapClipChoices(
       return {
         key,
         id: clip.id,
+        videoId: clip.sourceImageId,
         thumbUrl: clip.thumbUrl,
         title: clip.title,
         startMs: clip.startMs,
@@ -226,9 +233,9 @@ export function recapClipCount(share: CompetitionShare): number {
 
 /** A chosen picture that is no longer a choice goes back to the default: the first photo, else the first video. */
 function resolvePreview(
-  choices: RecapMediaChoice[],
+  choices: RecapPreviewOption[],
   choice: RecapPreviewChoice
-): RecapMediaChoice | null {
+): RecapPreviewOption | null {
   if (choice === "none") return null;
   const chosen = choices.find(item => item.key === choice);
   return chosen ?? choices.find(item => item.kind === "photo") ?? choices[0] ?? null;
@@ -302,10 +309,26 @@ export function buildCompetitionShare(
       .map(item => item.id)
   );
   const media = recapMediaChoices(input.eventMedia, options.unpicked, "event");
-  const previewChoices = [
-    ...media,
-    ...routines.flatMap(routine => routine.performances.flatMap(p => p.media)),
-  ].filter(item => item.included && (item.kind === "photo" || readyVideos.has(item.id)));
+  const performances = routines.flatMap(routine => routine.performances);
+  const previewChoices: RecapPreviewOption[] = [
+    ...[...media, ...performances.flatMap(p => p.media)]
+      .filter(item => item.included && (item.kind === "photo" || readyVideos.has(item.id)))
+      .map(item => ({
+        key: item.key,
+        id: item.id,
+        kind: item.kind,
+        thumbUrl: `/api/photo/${item.id}/thumb`,
+      })),
+    ...performances
+      .flatMap(p => p.clips)
+      .filter(clip => clip.included && clip.thumbUrl && readyVideos.has(clip.videoId))
+      .map(clip => ({
+        key: clip.key,
+        id: clip.id,
+        kind: "clip" as const,
+        thumbUrl: clip.thumbUrl,
+      })),
+  ];
 
   const preview = resolvePreview(previewChoices, options.preview ?? "default");
 
@@ -320,8 +343,7 @@ export function buildCompetitionShare(
     routines,
     media,
     previewChoices,
-    preview: preview?.id ?? null,
-    previewKey: preview?.key ?? null,
+    preview,
   };
 }
 
@@ -373,7 +395,8 @@ export function recapLinkInput(
       })),
     })),
     mediaIds: includedIds(share.media),
-    previewMediaId: share.preview ?? 0,
+    previewMediaId: share.preview && share.preview.kind !== "clip" ? share.preview.id : 0,
+    previewClipId: share.preview?.kind === "clip" ? share.preview.id : 0,
     ...layout,
     introduction: layout.introduction ?? "",
   };

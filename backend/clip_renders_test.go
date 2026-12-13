@@ -3,6 +3,7 @@ package backend
 import (
 	"context"
 	"errors"
+	"image/jpeg"
 	"io"
 	"os"
 	"path/filepath"
@@ -363,4 +364,44 @@ func (fx clipRenderFixture) playbackPath(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func TestClipStillIsTheFrameAtItsTime(t *testing.T) {
+	fx := setupClipRenders(t)
+	clip := fx.createClip(t, CreateVideoClipRequest{VideoId: fx.video.Id, StartMs: 500, EndMs: 3500, PosterMs: 1000})
+	still := clipStill(clip.Id, 1500)
+	ids := fx.request(t, still, still)
+	if ids[0] != ids[1] {
+		t.Fatalf("repeat requests for one still got renders %v, want one", ids)
+	}
+	if stretch := fx.request(t, ClipBounds{ClipId: clip.Id, StartMs: 500, EndMs: 3500})[0]; stretch == ids[0] {
+		t.Fatal("a still shared a render with a stretch")
+	}
+	if err := fx.renders.process(ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	render := fx.render(t, still)
+	if !render.Ready() || render.Key == "" {
+		t.Fatalf("still after the worker ran = %+v, want ready", render)
+	}
+	body, err := fx.store.Open(context.Background(), render.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer body.Close()
+	img, err := jpeg.Decode(body)
+	if err != nil {
+		t.Fatalf("still is not a JPEG: %v", err)
+	}
+	if size := img.Bounds().Size(); size.X != 320 || size.Y != 240 {
+		t.Fatalf("still is %v, want the video's 320x240 frame", size)
+	}
+
+	pastTheEnd := clipStill(clip.Id, 5000)
+	if err := fx.renders.process(fx.request(t, pastTheEnd)[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got := fx.render(t, pastTheEnd); !got.Failed() {
+		t.Fatalf("still past the video's end = %+v, want failed", got)
+	}
 }

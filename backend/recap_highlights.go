@@ -167,7 +167,7 @@ func liveRecapClipBounds(tx *vbolt.Tx) (bounds []ClipBounds) {
 	vbolt.IterateAll(tx, RecapLinkBkt, func(_ int, link RecapLink) bool {
 		if link.liveAt(now) {
 			for _, pick := range link.Clips {
-				bounds = append(bounds, pick.bounds())
+				bounds = append(bounds, pick.bounds(), pick.poster())
 			}
 		}
 		return true
@@ -209,26 +209,20 @@ func GetRecapHighlightPlayback(ctx *vbeam.Context, req GetRecapHighlightPlayback
 	return
 }
 
-// serveRecapHighlightPoster serves the clip's poster while it is still the
-// frame frozen into the link. Every unavailable case gets the same 404.
-func serveRecapHighlightPoster(w http.ResponseWriter, r *http.Request) {
-	setRecapHeaders(w)
-	indexText := r.PathValue("index")
-	index, err := strconv.Atoi(indexText)
-	store := activeMediaStore()
-	var clip VideoClip
-	var pick RecapClipPick
-	ok := false
-	if _, sized := recapMediaSizes[r.URL.Query().Get("size")]; sized && err == nil && strconv.Itoa(index) == indexText && store != nil {
-		vbolt.WithReadTx(appDb, func(tx *vbolt.Tx) {
-			_, pick, clip, _, ok = recapLinkClipAt(tx, r.PathValue("token"), index)
-		})
+// recapClipPosterKey is the frozen poster's file: its still once made, until
+// then the clip's own poster while that is still the frozen frame.
+func recapClipPosterKey(tx *vbolt.Tx, pick RecapClipPick, clip VideoClip) string {
+	if still, ok := getClipRender(tx, pick.poster()); ok && still.Ready() && still.Key != "" {
+		return still.Key
 	}
-	if !ok || clip.ThumbKey == "" || clip.ThumbMs != pick.PosterMs {
-		http.NotFound(w, r)
-		return
+	if clip.ThumbKey != "" && clip.ThumbMs == pick.PosterMs {
+		return clip.ThumbKey
 	}
-	body, err := store.Open(r.Context(), clip.ThumbKey)
+	return ""
+}
+
+func serveRecapClipPoster(w http.ResponseWriter, r *http.Request, store MediaStore, key string) {
+	body, err := store.Open(r.Context(), key)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -236,4 +230,26 @@ func serveRecapHighlightPoster(w http.ResponseWriter, r *http.Request) {
 	defer body.Close()
 	w.Header().Set("Content-Type", "image/jpeg")
 	io.Copy(w, body)
+}
+
+// serveRecapHighlightPoster serves the poster frozen into the link. Every
+// unavailable case gets the same 404.
+func serveRecapHighlightPoster(w http.ResponseWriter, r *http.Request) {
+	setRecapHeaders(w)
+	indexText := r.PathValue("index")
+	index, err := strconv.Atoi(indexText)
+	store := activeMediaStore()
+	key := ""
+	if _, sized := recapMediaSizes[r.URL.Query().Get("size")]; sized && err == nil && strconv.Itoa(index) == indexText && store != nil {
+		vbolt.WithReadTx(appDb, func(tx *vbolt.Tx) {
+			if _, pick, clip, _, ok := recapLinkClipAt(tx, r.PathValue("token"), index); ok {
+				key = recapClipPosterKey(tx, pick, clip)
+			}
+		})
+	}
+	if key == "" {
+		http.NotFound(w, r)
+		return
+	}
+	serveRecapClipPoster(w, r, store, key)
 }
