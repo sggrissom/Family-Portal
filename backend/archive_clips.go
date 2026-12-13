@@ -2,6 +2,7 @@ package backend
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ type ExportClip struct {
 	EndMs           int       `json:"endMs"`
 	PosterMs        int       `json:"posterMs"`
 	Title           string    `json:"title"`
+	PersonIds       []int     `json:"personIds,omitempty"`
 	CreatedAt       time.Time `json:"createdAt,omitzero"`
 	UpdatedAt       time.Time `json:"updatedAt,omitzero"`
 }
@@ -26,7 +28,7 @@ func buildClipExport(tx *vbolt.Tx, videos []ExportVideo) []ExportClip {
 			result = append(result, ExportClip{
 				SourceShortened: clip.EndMs > video.DurationMs,
 				VideoId:         video.Id, StartMs: clip.StartMs, EndMs: clip.EndMs, PosterMs: clip.PosterMs,
-				Title: clip.Title, CreatedAt: clip.CreatedAt, UpdatedAt: clip.UpdatedAt,
+				Title: clip.Title, PersonIds: clip.PersonIds, CreatedAt: clip.CreatedAt, UpdatedAt: clip.UpdatedAt,
 			})
 		}
 	}
@@ -67,9 +69,18 @@ func importClips(tx *vbolt.Tx, userId int, clips []ExportClip, l *archiveLedger)
 		if err != nil {
 			title = string([]rune(strings.TrimSpace(source.Title))[:maxClipTitle])
 		}
+		personIds := []int{}
+		for _, oldId := range source.PersonIds {
+			id, ok := l.people[oldId]
+			if !ok {
+				counts.PeopleDropped++
+			} else if !slices.Contains(personIds, id) {
+				personIds = append(personIds, id)
+			}
+		}
 		clip := VideoClip{
 			Id: vbolt.NextIntId(tx, VideoClipBkt), FamilyId: video.FamilyId, SourceImageId: videoId,
-			StartMs: source.StartMs, EndMs: source.EndMs, PosterMs: source.PosterMs, Title: title,
+			StartMs: source.StartMs, EndMs: source.EndMs, PosterMs: source.PosterMs, Title: title, PersonIds: personIds,
 			CreatedBy: userId, CreatedAt: orNow(source.CreatedAt), Revision: 1,
 		}
 		clip.UpdatedAt = clip.CreatedAt
@@ -84,6 +95,9 @@ func importClips(tx *vbolt.Tx, userId int, clips []ExportClip, l *archiveLedger)
 	}
 	if counts.Skipped > 0 {
 		warnings = append(warnings, fmt.Sprintf("%d clip(s) were not imported because their video isn't in this file or no longer fits them.", counts.Skipped))
+	}
+	if counts.PeopleDropped > 0 {
+		warnings = append(warnings, fmt.Sprintf("%d person tag(s) on clips were left off because the person isn't in this file.", counts.PeopleDropped))
 	}
 	return
 }

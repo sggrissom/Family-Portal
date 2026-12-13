@@ -119,7 +119,7 @@ test("two overlapping clips are saved from a video, and one plays only its stret
     }
   });
 
-  await test.step("edit the joke to run 0:03 to 0:06 and rename it", async () => {
+  await test.step("edit the joke to run 0:03 to 0:06, rename it and tag who's in it", async () => {
     const joke = clips.getByRole("listitem").filter({ hasText: "The joke" });
     await joke.getByRole("button", { name: "Edit clip" }).click();
     const editor = page.getByRole("region", { name: "Edit clip" });
@@ -127,12 +127,18 @@ test("two overlapping clips are saved from a video, and one plays only its stret
     await expect(editor.getByLabel("Title")).toHaveValue("The joke");
     await editor.getByLabel("Clip start").fill("3");
     await editor.getByLabel("Title").fill("The setup");
+    const people = editor.getByRole("group", { name: "People in this clip" });
+    await people.getByRole("checkbox", { name: "Clip Parent" }).check();
     await editor.getByRole("button", { name: "Save clip" }).click();
     await expect(editor).toHaveCount(0);
     await expect(clips.locator(".video-clip-item")).toHaveText([
       /The setup\s*0:03/,
       /0:05–0:08\s*0:03/,
     ]);
+    await expect(clips.getByRole("listitem").first().locator(".video-clip-people")).toHaveText(
+      "Clip Parent"
+    );
+    await expect(clips.getByRole("listitem").nth(1).locator(".video-clip-people")).toHaveCount(0);
   });
 
   await test.step("delete the other clip; the video is one gallery item with a 1 clip badge", async () => {
@@ -324,6 +330,11 @@ test("a clip can be made and saved from the keyboard alone", async ({ page, requ
   await page.keyboard.press("Tab");
   await expect(editor.getByRole("button", { name: "Set poster at playhead" })).toBeFocused();
   await page.keyboard.press("Tab");
+  const person = editor.getByRole("checkbox", { name: "Keyboard Parent" });
+  await expect(person).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(person).toBeChecked();
+  await page.keyboard.press("Tab");
   await expect(editor.getByLabel("Title")).toBeFocused();
   await page.keyboard.type("From the keys");
   await page.keyboard.press("Tab");
@@ -336,4 +347,5 @@ test("a clip can be made and saved from the keyboard alone", async ({ page, requ
     .getByRole("button", { name: /^From the keys/ });
   await expect(saved).toBeFocused();
   await expect(saved).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".video-clip-people")).toHaveText("Keyboard Parent");
 });

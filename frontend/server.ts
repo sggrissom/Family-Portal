@@ -1651,6 +1651,7 @@ export interface ListVideoClipsRequest {
 
 export interface ListVideoClipsResponse {
     clips: VideoClip[]
+    people: ClipPersonChoice[]
 }
 
 export interface CreateVideoClipRequest {
@@ -1659,6 +1660,7 @@ export interface CreateVideoClipRequest {
     endMs: number
     posterMs: number
     title: string
+    personIds: number[]
 }
 
 export interface VideoClipResponse {
@@ -1672,6 +1674,7 @@ export interface UpdateVideoClipRequest {
     endMs: number
     posterMs: number
     title: string
+    personIds: number[]
 }
 
 export interface DeleteVideoClipRequest {
@@ -2947,9 +2950,17 @@ export interface VideoClip {
     createdAt: string
     updatedAt: string
     revision: number
+    personIds: number[]
+    people: ClipPerson[]
     createdByName: string
     thumbUrl: string
     unplayable: boolean
+}
+
+export interface ClipPersonChoice {
+    id: number
+    name: string
+    inCast: boolean
 }
 
 export interface ImportSection {
@@ -2957,6 +2968,7 @@ export interface ImportSection {
     imported: number
     merged: number
     skipped: number
+    peopleDropped: number
 }
 
 export interface ImportPerson {
@@ -3453,6 +3465,11 @@ export interface BookItem {
     photoId: number
     caption: string
     pinned: boolean
+}
+
+export interface ClipPerson {
+    id: number
+    name: string
 }
 
 export interface PerformanceStats {
