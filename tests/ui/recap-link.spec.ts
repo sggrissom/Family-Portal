@@ -223,15 +223,6 @@ test("a recap link opens signed out with its preview card, event and performance
     await expect(video).toHaveAttribute("controls", "");
     await expect.poll(() => video.evaluate(v => (v as HTMLVideoElement).paused)).toBe(false);
     await video.evaluate(v => (v as HTMLVideoElement).pause());
-
-    const player = highlights.locator("video.recap-highlight-player");
-    await expect(player).toBeHidden();
-    await highlights.getByRole("button", { name: "Play all" }).click();
-    await expect(player).toBeVisible();
-    await expect
-      .poll(() => player.evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 15_000 })
-      .toBeGreaterThan(0);
-    await expect(player).toBeHidden({ timeout: 15_000 });
   });
 
   await test.step("they can open the picked photo full-screen", async () => {
@@ -440,6 +431,15 @@ test("a clip picked for a recap link plays as a highlight from its own short fil
       .toBeGreaterThan(1.5);
     expect(await video.evaluate(v => (v as HTMLVideoElement).duration)).toBeLessThan(2.5);
     await video.evaluate(v => (v as HTMLVideoElement).pause());
+
+    const player = highlights.locator("video.recap-highlight-player");
+    await expect(player).toBeHidden();
+    await highlights.getByRole("button", { name: "Play all" }).click();
+    await expect(player).toBeVisible();
+    await expect
+      .poll(() => player.evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 15_000 })
+      .toBeGreaterThan(0);
+    await expect(player).toBeHidden({ timeout: 15_000 });
 
     const token = recapPath.split("/").pop();
     const whole = await phone.request.post("/rpc/GetRecapVideoPlayback", {
