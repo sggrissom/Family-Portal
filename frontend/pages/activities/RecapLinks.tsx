@@ -1,7 +1,9 @@
 import * as preact from "preact";
 import * as vlens from "vlens";
-import { Copy, Link } from "lucide-preact";
+import { ArrowDown, ArrowUp, Copy, Eye, Link } from "lucide-preact";
 import { Icon } from "../../components/Icon";
+import { FocusPicker } from "../../components/FocusPicker";
+import { coverFrame, defaultFocus } from "../../lib/recapHighlights";
 import * as server from "../../server";
 import { copy } from "../../lib/copy";
 import {
@@ -9,6 +11,7 @@ import {
   RecapClipChoice,
   RecapMediaChoice,
   RecapPreviewChoice,
+  RecapPresentation,
   recapClipCount,
   recapLinkInput,
 } from "../../lib/share/competitionShare";
@@ -44,6 +47,16 @@ export type RecapLinksState = {
   clipsError: string;
   clipVideoIds: number[];
   clipsRequest: number;
+  coverFocus: server.Focus | null;
+  coverSize: { src: string; width: number; height: number } | null;
+  featuredClipId: number;
+  /** Clip ids in the sender's order; empty keeps show order. */
+  clipOrder: number[];
+  showsPortraits: boolean;
+  previewLoading: boolean;
+  previewError: string;
+  previewRecap: server.PublishedRecap | null;
+  recapPage: typeof import("../recap/recap") | null;
 };
 
 export function newRecapLinks(): RecapLinksState {
@@ -68,6 +81,24 @@ export function newRecapLinks(): RecapLinksState {
     clipsError: "",
     clipVideoIds: [],
     clipsRequest: 0,
+    coverFocus: null,
+    coverSize: null,
+    featuredClipId: 0,
+    clipOrder: [],
+    showsPortraits: false,
+    previewLoading: false,
+    previewError: "",
+    previewRecap: null,
+    recapPage: null,
+  };
+}
+
+function presentation(state: RecapLinksState): RecapPresentation {
+  return {
+    coverFocus: state.coverFocus,
+    featuredClipId: state.featuredClipId,
+    clipOrder: state.clipOrder,
+    showsPortraits: state.showsPortraits,
   };
 }
 
@@ -90,6 +121,13 @@ export async function openRecapLinks(
   state.sortByPlacement = false;
   state.introduction = "";
   state.clips = {};
+  state.coverFocus = null;
+  state.coverSize = null;
+  state.featuredClipId = 0;
+  state.clipOrder = [];
+  state.showsPortraits = false;
+  state.previewRecap = null;
+  state.previewError = "";
   void loadRecapClips(state, eventId, videoIds);
   const [resp, err] = await server.ListRecapLinks({ eventId });
   if (state.eventId !== eventId) return;
@@ -165,11 +203,7 @@ async function onPublish(
   const [resp, err] = await server.CreateRecapLink({
     eventId,
     expiresInDays: state.expiresInDays,
-    recap: recapLinkInput(recap, appearances, {
-      groupBy: recapGrouping(state, recap.showsNames),
-      sortByPlacement: state.sortByPlacement,
-      introduction: state.introduction,
-    }),
+    recap: linkInput(state, recap, appearances),
   });
   state.publishing = false;
   if (state.eventId !== eventId) return;
@@ -182,6 +216,120 @@ async function onPublish(
     state.links = [resp.link, ...state.links];
   }
   vlens.scheduleRedraw();
+}
+
+function linkInput(
+  state: RecapLinksState,
+  recap: CompetitionShare,
+  appearances: server.AppearanceDetail[]
+): server.RecapInput {
+  return recapLinkInput(
+    recap,
+    appearances,
+    {
+      groupBy: recapGrouping(state, recap.showsNames),
+      sortByPlacement: state.sortByPlacement,
+      introduction: state.introduction,
+    },
+    presentation(state)
+  );
+}
+
+async function onPreviewPage(
+  state: RecapLinksState,
+  recap: CompetitionShare,
+  appearances: server.AppearanceDetail[]
+) {
+  if (state.previewLoading) return;
+  state.previewLoading = true;
+  state.previewError = "";
+  vlens.scheduleRedraw();
+  const eventId = state.eventId;
+  const [[resp, err], page] = await Promise.all([
+    server.PreviewRecapLink({ eventId, recap: linkInput(state, recap, appearances) }),
+    state.recapPage ?? import("../recap/recap"),
+  ]);
+  state.previewLoading = false;
+  if (state.eventId !== eventId) return;
+  state.recapPage = page;
+  if (resp) state.previewRecap = resp.recap;
+  else state.previewError = err || text.previewFailed;
+  vlens.scheduleRedraw();
+}
+
+function closePreview(state: RecapLinksState) {
+  state.previewRecap = null;
+  vlens.scheduleRedraw();
+}
+
+function onPreviewKey(state: RecapLinksState, event: KeyboardEvent) {
+  if (event.key === "Escape") {
+    event.stopPropagation();
+    event.preventDefault();
+    closePreview(state);
+  }
+}
+
+function setCoverFocus(state: RecapLinksState, focus: server.Focus | null) {
+  state.coverFocus = focus;
+  vlens.scheduleRedraw();
+}
+
+function onCoverLoad(state: RecapLinksState, event: Event) {
+  const img = event.currentTarget as HTMLImageElement;
+  if (!img.naturalWidth) return;
+  state.coverSize = {
+    src: img.getAttribute("src") ?? "",
+    width: img.naturalWidth,
+    height: img.naturalHeight,
+  };
+  vlens.scheduleRedraw();
+}
+
+function setFeatured(state: RecapLinksState, clipId: number) {
+  state.featuredClipId = clipId;
+  vlens.scheduleRedraw();
+}
+
+function moveClip(state: RecapLinksState, ordered: number[], at: number, direction: 1 | -1) {
+  const to = at + direction;
+  if (to < 0 || to >= ordered.length) return;
+  const order = [...ordered];
+  [order[at], order[to]] = [order[to], order[at]];
+  state.clipOrder = order;
+  vlens.scheduleRedraw();
+}
+
+function useShowOrder(state: RecapLinksState) {
+  state.clipOrder = [];
+  vlens.scheduleRedraw();
+}
+
+function onPortraitsChange(state: RecapLinksState, event: Event) {
+  state.showsPortraits = (event.target as HTMLInputElement).checked;
+  vlens.scheduleRedraw();
+}
+
+/** Included clips in the order they'll play: the sender's, then the rest in show order. */
+export function orderedClips(recap: CompetitionShare, clipOrder: number[]): RecapClipChoice[] {
+  const shown = recap.routines.flatMap(routine =>
+    routine.performances.flatMap(performance => {
+      const place = (clip: RecapClipChoice) =>
+        performance.media.findIndex(item => item.id === clip.videoId);
+      return performance.clips
+        .filter(clip => clip.included)
+        .sort((a, b) => place(a) - place(b) || a.startMs - b.startMs);
+    })
+  );
+  const rank = new Map(clipOrder.map((id, i) => [id, i]));
+  const placed = shown
+    .filter(clip => rank.has(clip.id))
+    .sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
+  return [...placed, ...shown.filter(clip => !rank.has(clip.id))];
+}
+
+function previewSource(option: { kind: string; id: number; thumbUrl: string }): string {
+  return option.kind === "clip" ? option.thumbUrl : `/api/photo/${option.id}/large`;
 }
 
 async function onCopy(state: RecapLinksState) {
@@ -218,6 +366,7 @@ function onToggleMedia(state: RecapLinksState, key: string) {
 
 function onPreviewChange(state: RecapLinksState, preview: RecapPreviewChoice) {
   state.preview = preview;
+  state.coverFocus = null;
   vlens.scheduleRedraw();
 }
 
@@ -379,11 +528,53 @@ export const RecapLinks = ({
           <button
             type="button"
             className="btn btn-secondary"
+            disabled={
+              count === 0 || state.clipsLoading || !!state.clipsError || state.previewLoading
+            }
+            onClick={vlens.cachePartial(onPreviewPage, state, recap, appearances)}
+          >
+            <Icon symbol={Eye} /> {state.previewLoading ? text.previewing : text.previewPage}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
             disabled={count === 0 || state.clipsLoading || !!state.clipsError}
             onClick={vlens.cachePartial(setConfirming, state, true)}
           >
             <Icon symbol={Link} /> {text.create}
           </button>
+        </div>
+      )}
+      {state.previewError && (
+        <p className="error-message" role="alert">
+          {state.previewError}
+        </p>
+      )}
+      {state.previewRecap && state.recapPage && (
+        <div
+          className="recap-link-page-preview"
+          role="dialog"
+          aria-modal="true"
+          aria-label={text.previewPage}
+          onKeyDown={vlens.cachePartial(onPreviewKey, state)}
+        >
+          <div className="recap-link-page-preview-bar">
+            <span>{text.previewBanner}</span>
+            <button
+              type="button"
+              className="btn btn-primary btn-small"
+              autoFocus
+              onClick={vlens.cachePartial(closePreview, state)}
+            >
+              {text.closePreview}
+            </button>
+          </div>
+          <state.recapPage.RecapPage
+            recap={state.previewRecap}
+            createdAt={new Date().toISOString()}
+            token="preview"
+            preview
+          />
         </div>
       )}
 
@@ -547,7 +738,121 @@ const RecapMediaPicker = ({
           </div>
         </fieldset>
       )}
+      <CoverFraming state={state} recap={recap} />
+      <HighlightsOrder state={state} recap={recap} />
+      {recap.showsNames && (
+        <label className="recap-link-expiry recap-link-portraits">
+          <input
+            type="checkbox"
+            checked={state.showsPortraits}
+            onChange={vlens.cachePartial(onPortraitsChange, state)}
+          />
+          <span>
+            {text.showsPortraits}
+            <small className="share-dialog-note">{text.showsPortraitsNote}</small>
+          </span>
+        </label>
+      )}
     </div>
+  );
+};
+
+const CoverFraming = ({ state, recap }: { state: RecapLinksState; recap: CompetitionShare }) => {
+  const option = recap.preview;
+  if (!option) return null;
+  const src = previewSource(option);
+  const size = state.coverSize?.src === src ? state.coverSize : null;
+  const framed = { width: size?.width ?? 4, height: size?.height ?? 3, focus: state.coverFocus };
+  return (
+    <fieldset className="recap-link-media-group recap-link-framing">
+      <legend>{text.coverFraming}</legend>
+      <p className="share-dialog-note">{text.coverFramingNote}</p>
+      <FocusPicker
+        width={framed.width}
+        height={framed.height}
+        frame={coverFrame(framed)}
+        focus={defaultFocus(framed)}
+        label={text.coverFraming}
+        onChange={vlens.cachePartial(setCoverFocus, state)}
+      >
+        <img src={src} alt="" onLoad={vlens.cachePartial(onCoverLoad, state)} />
+      </FocusPicker>
+      {state.coverFocus && (
+        <button
+          type="button"
+          className="btn btn-secondary btn-small"
+          onClick={() => setCoverFocus(state, null)}
+        >
+          {text.resetFraming}
+        </button>
+      )}
+    </fieldset>
+  );
+};
+
+const HighlightsOrder = ({ state, recap }: { state: RecapLinksState; recap: CompetitionShare }) => {
+  const clips = orderedClips(recap, state.clipOrder);
+  if (clips.length === 0) return null;
+  const ids = clips.map(clip => clip.id);
+  const featured = ids.includes(state.featuredClipId) ? state.featuredClipId : ids[0];
+  return (
+    <fieldset className="recap-link-media-group recap-link-order">
+      <legend>{text.highlightsTitle}</legend>
+      <p className="share-dialog-note">{text.highlightsNote}</p>
+      <ol className="recap-link-order-list">
+        {clips.map((clip, i) => {
+          const label = clipLabel(clip);
+          return (
+            <li key={clip.key}>
+              <label className="recap-link-order-feature">
+                <input
+                  type="radio"
+                  name="recap-featured"
+                  checked={clip.id === featured}
+                  aria-label={text.featured(label)}
+                  onChange={vlens.cachePartial(setFeatured, state, clip.id)}
+                />
+                {clip.thumbUrl ? (
+                  <img src={clip.thumbUrl} alt="" loading="lazy" />
+                ) : (
+                  <span className="recap-link-clip-poster" />
+                )}
+                <span className="recap-link-clip-label">{label}</span>
+              </label>
+              <span className="recap-link-order-moves">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small"
+                  aria-label={text.moveUp(label)}
+                  disabled={i === 0}
+                  onClick={vlens.cachePartial(moveClip, state, ids, i, -1)}
+                >
+                  <Icon symbol={ArrowUp} size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small"
+                  aria-label={text.moveDown(label)}
+                  disabled={i === clips.length - 1}
+                  onClick={vlens.cachePartial(moveClip, state, ids, i, 1)}
+                >
+                  <Icon symbol={ArrowDown} size={14} />
+                </button>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {state.clipOrder.length > 0 && (
+        <button
+          type="button"
+          className="btn btn-secondary btn-small"
+          onClick={vlens.cachePartial(useShowOrder, state)}
+        >
+          {text.showOrder}
+        </button>
+      )}
+    </fieldset>
   );
 };
 
