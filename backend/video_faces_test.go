@@ -287,3 +287,31 @@ func TestVideoAnalysisFindsFacesInFrames(t *testing.T) {
 func hasFaceBoxForTest(b FaceBox) bool {
 	return 0 < b.Left && b.Left < b.Right && b.Right <= 1 && 0 < b.Top && b.Top < b.Bottom && b.Bottom <= 1
 }
+
+func TestVideoTranscriptDoesNotWaitForTheFaceDaemon(t *testing.T) {
+	fx := setupVideoWorker(t)
+	e := fakeSpeech(t, whisperJSON)
+	clip := makeClip(t, fx.worker.tools, "talk.mp4",
+		"-f", "lavfi", "-i", "testsrc=size=320x240:rate=30", "-f", "lavfi", "-i", "sine=frequency=440",
+		"-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac")
+	video := fx.upload(t, "talk.mp4", "video/mp4", clip)
+	if err := fx.worker.process(video.Id); err != nil {
+		t.Fatal(err)
+	}
+
+	aw := newVideoAnalysisWorker(fx.db, fx.worker.tools, startColorVision(t), e, t.TempDir())
+	aw.faces = newFaceClient(filepath.Join(t.TempDir(), "absent.sock"))
+	t.Cleanup(aw.cancel)
+	if err := aw.process(video.Id); err != nil {
+		t.Fatalf("process = %v, want faces skipped rather than retried", err)
+	}
+
+	vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+		if tr, found := GetVideoTranscriptRecord(tx, video.Id); !found || tr.Status != TranscriptDone {
+			t.Errorf("transcript = %+v, %v", tr, found)
+		}
+		if !videoNeedsFaces(tx, imageForTest(t, fx.db, video.Id)) {
+			t.Error("skipped faces would not be tried again")
+		}
+	})
+}
