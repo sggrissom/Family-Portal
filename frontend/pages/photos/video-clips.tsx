@@ -34,10 +34,12 @@ import {
   type ClipEdge,
 } from "../../lib/clipTimes";
 import { clipRoute } from "../../lib/photoSequence";
+import { ClipPosterChooser } from "./clip-poster";
 import "./video-clips-styles";
 
 type ClipDraft = ClipBounds & {
   posterMs: number;
+  posterFocus: server.Focus | null;
   title: string;
   personIds: number[];
   id?: number;
@@ -170,7 +172,13 @@ function openEditor(state: ClipsState, draft: ClipDraft) {
 
 function startDraft(state: ClipsState, seed: ClipBounds | null) {
   if (seed)
-    openEditor(state, { ...seed, posterMs: defaultPosterMs(seed), title: "", personIds: [] });
+    openEditor(state, {
+      ...seed,
+      posterMs: defaultPosterMs(seed),
+      posterFocus: null,
+      title: "",
+      personIds: [],
+    });
 }
 
 function startEdit(state: ClipsState, clip: server.VideoClip, durationMs: number) {
@@ -181,6 +189,7 @@ function startEdit(state: ClipsState, clip: server.VideoClip, durationMs: number
     startMs: bounds.startMs,
     endMs: bounds.endMs,
     posterMs: keepPosterInside(bounds, clip.posterMs),
+    posterFocus: clip.posterFocus ?? null,
     title: clip.title,
     personIds: (clip.people ?? []).map(p => p.id).filter(id => state.people.some(p => p.id === id)),
   });
@@ -198,6 +207,12 @@ function movePoster(state: ClipsState, videoMs: number) {
   const draft = state.draft;
   if (!draft) return;
   state.draft = { ...draft, posterMs: choosePoster(draft, videoMs) };
+  vlens.scheduleRedraw();
+}
+
+function movePosterFocus(state: ClipsState, focus: server.Focus) {
+  if (!state.draft) return;
+  state.draft = { ...state.draft, posterFocus: focus };
   vlens.scheduleRedraw();
 }
 
@@ -280,9 +295,9 @@ async function saveDraft(state: ClipsState, photo: server.Image) {
     startMs: draft.startMs,
     endMs: draft.endMs,
     posterMs: draft.posterMs,
+    posterFocus: draft.posterFocus,
     title: draft.title,
     personIds: draft.personIds,
-    posterFocus: null,
   };
   const [resp, err] = draft.id
     ? await server.UpdateVideoClip({ id: draft.id, revision: draft.revision ?? 0, ...fields })
@@ -401,10 +416,12 @@ const ClipEditor = ({
   state,
   photo,
   draft,
+  playback,
 }: {
   state: ClipsState;
   photo: server.Image;
   draft: ClipDraft;
+  playback: server.GetVideoPlaybackResponse | null;
 }) => {
   const durationMs = photo.durationMs;
   const heading = draft.id ? "Edit clip" : "New clip";
@@ -522,6 +539,16 @@ const ClipEditor = ({
           Set poster at playhead
         </button>
       </div>
+      <ClipPosterChooser
+        video={photo}
+        playback={playback}
+        startMs={draft.startMs}
+        endMs={draft.endMs}
+        posterMs={draft.posterMs}
+        focus={draft.posterFocus}
+        onPoster={ms => movePoster(state, ms)}
+        onFocus={focus => movePosterFocus(state, focus)}
+      />
       <ClipPeopleChooser state={state} draft={draft} />
       <label className="clip-title-field">
         Title
@@ -583,7 +610,8 @@ export const VideoClips = ({
   photo: server.Image;
   playback: server.GetVideoPlaybackResponse | null;
 }) => {
-  if (state.draft) return <ClipEditor state={state} photo={photo} draft={state.draft} />;
+  if (state.draft)
+    return <ClipEditor state={state} photo={photo} draft={state.draft} playback={playback} />;
   const creatable = canClip(photo, playback);
   const selected = selectedClip(state);
   const lastSeconds = clipLastSeconds(Math.min(state.playheadMs, photo.durationMs));

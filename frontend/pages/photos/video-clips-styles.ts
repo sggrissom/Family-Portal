@@ -378,3 +378,53 @@ block(`
   margin-left: auto;
 }
 `);
+
+block(`
+.clip-poster-chooser {
+  display: grid;
+  gap: 0.75rem;
+}
+`);
+
+block(`
+.clip-filmstrip {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+}
+`);
+
+block(`
+.clip-filmstrip-frame {
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #111;
+  aspect-ratio: 9 / 16;
+  cursor: pointer;
+}
+`);
+
+block(`
+.clip-filmstrip-frame canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+`);
+
+block(`
+.clip-filmstrip-frame[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+`);
+
+block(`
+.clip-poster-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+`);

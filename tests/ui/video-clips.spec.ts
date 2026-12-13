@@ -330,6 +330,10 @@ test("a clip can be made and saved from the keyboard alone", async ({ page, requ
   await page.keyboard.press("Tab");
   await expect(editor.getByRole("button", { name: "Set poster at playhead" })).toBeFocused();
   await page.keyboard.press("Tab");
+  const focus = editor.getByRole("slider", { name: /^Poster focus/ });
+  await expect(focus).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Tab");
   const person = editor.getByRole("checkbox", { name: "Keyboard Parent" });
   await expect(person).toBeFocused();
   await page.keyboard.press("Space");
