@@ -266,8 +266,29 @@ func TestHighlightPosterIsTheFrozenFrame(t *testing.T) {
 	fx.giveClipPoster(t, store, clips[0], "moved")
 	unknown := getRecapMedia("/recap/0123456789abcdef0123456789abcdef/media/highlights/0")
 	if rec := getRecapMedia(url); rec.Code != http.StatusNotFound || rec.Body.String() != unknown.Body.String() {
-		t.Errorf("poster after it moved = %d %q, want the same 404 as an unknown link", rec.Code, rec.Body.String())
+		t.Errorf("poster after it moved, before its still = %d %q, want the same 404 as an unknown link", rec.Code, rec.Body.String())
 	}
+
+	putMediaObject(t, store, "renders/still.jpg", "frozen still")
+	fx.finishStill(t, clips[0].Id, 2000, ClipRenderReady, "renders/still.jpg")
+	for _, path := range []string{url, url + "?size=medium"} {
+		if rec := getRecapMedia(path); rec.Code != http.StatusOK || rec.Body.String() != "frozen still" || rec.Header().Get("Content-Type") != "image/jpeg" {
+			t.Errorf("%s after its still = %d %q, want the frozen still", path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func (fx resultsFixture) finishStill(t *testing.T, clipId, posterMs int, status ClipRenderStatus, key string) {
+	t.Helper()
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		render, ok := getClipRender(tx, clipStill(clipId, posterMs))
+		if !ok {
+			t.Fatalf("no still requested for clip %d at %dms", clipId, posterMs)
+		}
+		render.Status, render.Key = status, key
+		writeClipRenderTx(tx, &render)
+		vbolt.TxCommit(tx)
+	})
 }
 
 func (fx resultsFixture) currentClip(t *testing.T, id int) VideoClip {
@@ -408,15 +429,15 @@ func TestLiveLinksKeepTheirRendersThroughCleanup(t *testing.T) {
 		writeRecapLinkTx(tx, &link)
 		vbolt.TxCommit(tx)
 	})
-	if result := sweepMedia(fx.db, store, time.Now()); result.RendersReleased != 1 {
-		t.Errorf("cleanup released %d renders once a link expired, want its one", result.RendersReleased)
+	if result := sweepMedia(fx.db, store, time.Now()); result.RendersReleased != 2 {
+		t.Errorf("cleanup released %d renders once a link expired, want its stretch and still", result.RendersReleased)
 	}
 
 	if _, err := callAs(t, fx, RevokeRecapLink, RevokeRecapLinkRequest{Id: resp.Link.Id}); err != nil {
 		t.Fatal(err)
 	}
-	if result := sweepMedia(fx.db, store, time.Now()); result.RendersReleased != 1 {
-		t.Errorf("cleanup released %d renders once the link was revoked, want 1", result.RendersReleased)
+	if result := sweepMedia(fx.db, store, time.Now()); result.RendersReleased != 2 {
+		t.Errorf("cleanup released %d renders once the link was revoked, want its stretch and still", result.RendersReleased)
 	}
 }
 
