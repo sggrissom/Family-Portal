@@ -3,8 +3,8 @@ package backend
 import "time"
 
 const (
-	maxVideoBytes    = 1 << 30
-	maxVideoDuration = 10 * time.Minute
+	maxVideoBytes    = 4 << 30
+	maxVideoDuration = 30 * time.Minute
 )
 
 type MediaKind int

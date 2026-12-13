@@ -24,7 +24,7 @@ const (
 	videoFramesVersion = 1
 	videoFacesVersion  = 1
 	frameThumbWidth    = 320
-	framesTimeout      = 10 * time.Minute
+	framesTimeout      = 30 * time.Minute
 )
 
 type VideoFrame struct {

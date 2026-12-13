@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"errors"
 	"family/cfg"
 	"path/filepath"
 	"sort"
@@ -26,6 +27,7 @@ func requireAdminAccess(ctx *vbeam.Context) error {
 
 func RegisterAdminMethods(app *vbeam.Application) {
 	vbeam.RegisterProc(app, ListAllUsers)
+	vbeam.RegisterProc(app, SetFamilyStorageQuota)
 	RegisterPhotoMaintenanceMethods(app)
 	vbeam.RegisterProc(app, GetLogFiles)
 	vbeam.RegisterProc(app, GetLogContent)
@@ -49,6 +51,10 @@ type AdminUserInfo struct {
 	IsAdmin    bool      `json:"isAdmin"`
 
 	FamilyVideoEnabled bool `json:"familyVideoEnabled"`
+	// FamilyStorageQuotaBytes is the quota in force, 0 for unlimited.
+	FamilyStorageQuotaGB    int   `json:"familyStorageQuotaGB"`
+	FamilyStorageQuotaBytes int64 `json:"familyStorageQuotaBytes"`
+	FamilyStorageUsedBytes  int64 `json:"familyStorageUsedBytes"`
 }
 
 type ListAllUsersResponse struct {
@@ -70,14 +76,15 @@ func ListAllUsers(ctx *vbeam.Context, req Empty) (resp ListAllUsersResponse, err
 		return true
 	})
 
+	usage := map[int]int64{}
 	resp.Users = make([]AdminUserInfo, 0, len(users))
 	for _, u := range users {
-		familyName := ""
-		videoEnabled := false
+		var family Family
 		if u.FamilyId != 0 {
-			family := GetFamily(ctx.Tx, u.FamilyId)
-			familyName = family.Name
-			videoEnabled = family.VideoEnabled
+			family = GetFamily(ctx.Tx, u.FamilyId)
+			if _, ok := usage[u.FamilyId]; !ok {
+				usage[u.FamilyId] = FamilyStorageUsage(ctx.Tx, u.FamilyId)
+			}
 		}
 
 		adminUser := AdminUserInfo{
@@ -87,14 +94,46 @@ func ListAllUsers(ctx *vbeam.Context, req Empty) (resp ListAllUsersResponse, err
 			Creation:   u.Creation,
 			LastLogin:  u.LastLogin,
 			FamilyId:   u.FamilyId,
-			FamilyName: familyName,
+			FamilyName: family.Name,
 			IsAdmin:    u.Id == 1,
 
-			FamilyVideoEnabled: videoEnabled,
+			FamilyVideoEnabled:      family.VideoEnabled,
+			FamilyStorageQuotaGB:    family.StorageQuotaGB,
+			FamilyStorageQuotaBytes: storageQuotaBytes(family.StorageQuotaGB),
+			FamilyStorageUsedBytes:  usage[u.FamilyId],
 		}
 		resp.Users = append(resp.Users, adminUser)
 	}
 
+	return
+}
+
+type SetFamilyStorageQuotaRequest struct {
+	FamilyId int `json:"familyId"`
+	// QuotaGB is 0 for the site default or UnlimitedStorage for no limit.
+	QuotaGB int `json:"quotaGB"`
+}
+
+func SetFamilyStorageQuota(ctx *vbeam.Context, req SetFamilyStorageQuotaRequest) (resp Empty, err error) {
+	if err = requireAdminAccess(ctx); err != nil {
+		return
+	}
+	if req.QuotaGB < UnlimitedStorage {
+		err = errors.New("Enter a number of GB, 0 for the default, or -1 for unlimited.")
+		return
+	}
+	vbeam.UseWriteTx(ctx)
+	family := GetFamily(ctx.Tx, req.FamilyId)
+	if family.Id == 0 {
+		err = errors.New("Family not found")
+		return
+	}
+	family.StorageQuotaGB = req.QuotaGB
+	vbolt.Write(ctx.Tx, FamiliesBkt, family.Id, &family)
+	vbolt.TxCommit(ctx.Tx)
+	LogInfo(LogCategoryAdmin, "Changed storage quota for a family", map[string]interface{}{
+		"familyId": family.Id, "quotaGB": req.QuotaGB,
+	})
 	return
 }
 

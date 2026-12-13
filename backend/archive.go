@@ -109,7 +109,8 @@ var archiveBuckets = map[string]archiveBucket{
 // archiveExcludedFields are fields of archived buckets that the archive
 // leaves out, keyed bucket.Field, with the reason.
 var archiveExcludedFields = map[string]string{
-	"families.VideoEnabled": reasonAccount + ": only an admin turns video on",
+	"families.VideoEnabled":   reasonAccount + ": only an admin turns video on",
+	"families.StorageQuotaGB": reasonAccount + ": only an admin sets the storage quota",
 }
 
 // archiveDerivedFields are fields of archived buckets that the site

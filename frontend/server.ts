@@ -1745,6 +1745,11 @@ export interface ListAllUsersResponse {
     users: AdminUserInfo[]
 }
 
+export interface SetFamilyStorageQuotaRequest {
+    familyId: number
+    quotaGB: number
+}
+
 export interface GetPhotoStatsRequest {
 }
 
@@ -2981,6 +2986,9 @@ export interface AdminUserInfo {
     familyName: string
     isAdmin: boolean
     familyVideoEnabled: boolean
+    familyStorageQuotaGB: number
+    familyStorageQuotaBytes: number
+    familyStorageUsedBytes: number
 }
 
 export interface PhotoAttempt {
@@ -4251,6 +4259,10 @@ export async function GetArchiveExportSizes(data: GetArchiveExportSizesRequest):
 
 export async function ListAllUsers(data: Empty): Promise<rpc.Response<ListAllUsersResponse>> {
     return await rpc.call<ListAllUsersResponse>('ListAllUsers', JSON.stringify(data));
+}
+
+export async function SetFamilyStorageQuota(data: SetFamilyStorageQuotaRequest): Promise<rpc.Response<Empty>> {
+    return await rpc.call<Empty>('SetFamilyStorageQuota', JSON.stringify(data));
 }
 
 export async function GetPhotoStats(data: GetPhotoStatsRequest): Promise<rpc.Response<GetPhotoStatsResponse>> {

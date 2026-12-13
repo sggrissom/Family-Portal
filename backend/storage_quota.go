@@ -50,8 +50,26 @@ func formatBytes(b int64) string {
 	}
 }
 
+const UnlimitedStorage = -1
+
+// FamilyStorageQuota is the family's quota in bytes, or 0 for no limit.
+func FamilyStorageQuota(tx *vbolt.Tx, familyId int) int64 {
+	return storageQuotaBytes(GetFamily(tx, familyId).StorageQuotaGB)
+}
+
+func storageQuotaBytes(overrideGB int) int64 {
+	switch {
+	case overrideGB == UnlimitedStorage:
+		return 0
+	case overrideGB > 0:
+		return int64(overrideGB) << 30
+	default:
+		return cfg.FamilyStorageQuotaBytes
+	}
+}
+
 // The limit is a parameter so tests can hit the boundary without writing
-// gigabytes; callers pass cfg.FamilyStorageQuotaBytes.
+// gigabytes; callers pass FamilyStorageQuota.
 func CheckFamilyStorageQuota(tx *vbolt.Tx, familyId int, incoming int64, quota int64) *AppError {
 	if quota <= 0 {
 		return nil
@@ -167,7 +185,7 @@ func (d *diskReservations) reserve(dir string, n int64, floor int64) (release fu
 
 // Family quota first: that is the answer the uploader can act on.
 func CheckStorageAccepts(tx *vbolt.Tx, familyId int, incoming int64) *AppError {
-	if err := CheckFamilyStorageQuota(tx, familyId, incoming, cfg.FamilyStorageQuotaBytes); err != nil {
+	if err := CheckFamilyStorageQuota(tx, familyId, incoming, FamilyStorageQuota(tx, familyId)); err != nil {
 		return err
 	}
 	return CheckDiskHeadroom(cfg.StaticDir, incoming, cfg.MinFreeDiskBytes)

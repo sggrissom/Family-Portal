@@ -588,7 +588,7 @@ it literally:
    its own authorization, and a bucket will reject unexpected credentials. A
    `url` that starts with `/` is relative to the API origin; anything else is
    absolute. Any 2xx means the bytes arrived. The URL works until `expiresAt`
-   (two hours) and may be retried from the start until then.
+   (six hours) and may be retried from the start until then.
 4. **`CompleteVideoUpload`** `{uploadId}` → `{image}`. Returns the new row with
    `status: 1` (processing). Completion is idempotent: calling it again returns
    the same image rather than another row, so retry it freely after a timeout.

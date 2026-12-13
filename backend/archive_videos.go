@@ -122,6 +122,7 @@ func importVideos(
 	store := activeMediaStore()
 	_, localStore := store.(*localMediaStore)
 	used := FamilyStorageUsage(tx, familyId)
+	quota := FamilyStorageQuota(tx, familyId)
 	existing := familyMediaByHash(tx, familyId)
 	var unavailable, overQuota int
 	var pendingDisk int64
@@ -156,7 +157,7 @@ func importVideos(
 		}
 		size := file.size
 		reservation := int64(videoReservationBytes(int(size)))
-		if cfg.FamilyStorageQuotaBytes > 0 && used+reservation > cfg.FamilyStorageQuotaBytes {
+		if quota > 0 && used+reservation > quota {
 			overQuota++
 			counts.Skipped++
 			continue
