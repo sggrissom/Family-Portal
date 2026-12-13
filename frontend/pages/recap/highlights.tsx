@@ -7,7 +7,8 @@ import { uploadUrl } from "../../lib/videoUpload";
 import { formatDuration } from "../../lib/videoFiles";
 import {
   MAX_SEGMENTS,
-  featuredHighlight,
+  type HighlightSets,
+  firstPlayable,
   focusPosition,
   highlightPeople,
   isReady,
@@ -16,9 +17,9 @@ import {
   saveWatched,
   stepPlayable,
   swipeOf,
+  selectedHighlights,
   tileShape,
   totalMs,
-  withPerson,
 } from "../../lib/recapHighlights";
 import "./highlights-styles";
 
@@ -418,21 +419,14 @@ function hideBroken(event: Event) {
   (event.currentTarget as HTMLElement).style.visibility = "hidden";
 }
 
-/** The one big way in: the featured poster, how many clips and how long they run. */
-export const WatchHighlights = ({
-  player,
-  highlights,
-}: {
-  player: Player;
-  highlights: server.RecapHighlight[];
-}) => {
-  if (highlights.length === 0) return null;
-  const shown = withPerson(highlights, player.person);
+/** The one big way in: the selected highlights' first poster, how many clips and how long they run. */
+export const WatchHighlights = ({ player, sets }: { player: Player; sets: HighlightSets }) => {
+  const { person, highlights: shown } = selectedHighlights(sets, player.person);
   const ready = shown.filter(isReady);
-  const featured = featuredHighlight(shown);
+  const featured = firstPlayable(shown);
   if (!featured) return null;
   if (!player.preview && isReady(featured)) void preparePlayback(player, featured);
-  const label = player.person ? text.watchPerson(player.person) : text.watchHighlights;
+  const label = person ? text.watchPerson(person) : text.watchHighlights;
   const meta = ready.length
     ? [text.clipCount(ready.length), runningTime(totalMs(ready))].join(" · ")
     : text.highlightsPreparing;
@@ -491,15 +485,18 @@ export type PortraitOf = (name: string) => server.RecapPerson | undefined;
 
 export const PersonFilter = ({
   player,
-  highlights,
+  sets,
+  showLabel,
   portraitOf,
 }: {
   player: Player;
-  highlights: server.RecapHighlight[];
+  sets: HighlightSets;
+  showLabel: string;
   portraitOf: PortraitOf;
 }) => {
-  const people = highlightPeople(highlights);
+  const people = highlightPeople(sets);
   if (people.length === 0) return null;
+  const selected = selectedHighlights(sets, player.person).person;
   const chip = (label: string, value: string) => {
     const person = value ? portraitOf(value) : undefined;
     return (
@@ -507,7 +504,7 @@ export const PersonFilter = ({
         key={value}
         type="button"
         className="highlights-chip"
-        aria-pressed={player.person === value}
+        aria-pressed={selected === value}
         onClick={vlens.cachePartial(setPerson, player, value)}
       >
         {person && <Portrait person={person} size="small" />}
@@ -517,7 +514,7 @@ export const PersonFilter = ({
   };
   return (
     <div className="highlights-chips" role="group" aria-label={text.highlightPeople}>
-      {chip(text.everyone, "")}
+      {(sets.highlights ?? []).length > 0 && chip(showLabel, "")}
       {people.map(name => chip(name, name))}
     </div>
   );
@@ -544,20 +541,22 @@ export const Portrait = ({
   </span>
 );
 
-/** Every clip at a glance: compact tiles in the clips' own orientation, filtered by person. */
+/** The selected highlights at a glance: compact tiles in the clips' own orientation. */
 export const ClipGallery = ({
   player,
-  highlights,
+  sets,
+  showLabel,
   portraitOf,
 }: {
   player: Player;
-  highlights: server.RecapHighlight[];
+  sets: HighlightSets;
+  showLabel: string;
   portraitOf: PortraitOf;
 }) => {
-  if (highlights.length === 0) return null;
-  const shown = withPerson(highlights, player.person);
+  const shown = selectedHighlights(sets, player.person).highlights;
+  if (shown.length === 0) return null;
   const seen = watched(player);
-  const shape = tileShape(highlights);
+  const shape = tileShape(shown);
   return (
     <section
       id="recap-highlights"
@@ -570,7 +569,7 @@ export const ClipGallery = ({
         </h2>
         <span className="highlights-gallery-count">{text.clipCount(shown.length)}</span>
       </div>
-      <PersonFilter player={player} highlights={highlights} portraitOf={portraitOf} />
+      <PersonFilter player={player} sets={sets} showLabel={showLabel} portraitOf={portraitOf} />
       <ul className={`highlights-grid is-${shape}`}>
         {shown.map((highlight, n) => {
           const ready = isReady(highlight);

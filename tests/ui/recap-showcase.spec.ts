@@ -31,13 +31,25 @@ async function shoot(page: Page, name: string) {
   await page.screenshot({ path: `${shotDir}/${name}.png` });
 }
 
-test("a grandparent can watch 28 theater clips with one tap, or find one child's clips", async ({
+test("a grandparent can watch 28 theater clips with one tap, or find one child's highlights", async ({
   page,
   browser,
   request,
 }) => {
   test.setTimeout(420_000);
-  await recordProduction(page, request);
+  const { eventId } = await recordProduction(page, request);
+  await expect
+    .poll(
+      async () => {
+        const resp = await page.request.post("/rpc/GetEventHighlights", { data: { eventId } });
+        const clips: { thumbUrl: string }[] = (await resp.json()).clips ?? [];
+        return clips.filter(clip => clip.thumbUrl).length;
+      },
+      { timeout: 120_000 }
+    )
+    .toBe(28);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Highlights" })).toBeVisible();
 
   let path = "";
   await test.step("publish with portraits after previewing the page", async () => {
@@ -45,9 +57,10 @@ test("a grandparent can watch 28 theater clips with one tap, or find one child's
     const dialog = page.getByRole("dialog").first();
     await expect(dialog.getByRole("heading", { name: "Recap link" })).toBeVisible();
     await dialog.getByRole("checkbox", { name: "Show names", exact: true }).setChecked(true);
-    await expect(dialog.getByRole("radio", { name: /^Feature / })).toHaveCount(28);
-    await dialog.getByRole("radio", { name: `Feature ${clipTitles[3]}` }).check();
-    await dialog.getByRole("button", { name: `Move ${clipTitles[1]} earlier` }).click();
+    await expect(
+      dialog.getByRole("checkbox", { name: "The performance's highlights" })
+    ).toBeChecked();
+    await dialog.getByRole("radio", { name: `Clip, ${clipTitles[3]}` }).check();
     await dialog.getByRole("checkbox", { name: /Show cast profile photos/ }).check();
 
     await dialog.getByRole("button", { name: "Preview page" }).click();
@@ -90,7 +103,7 @@ test("a grandparent can watch 28 theater clips with one tap, or find one child's
       .locator(".highlights-tile")
       .evaluateAll(els => els.slice(0, 2).map(el => el.getBoundingClientRect().width));
     expect(tiles[0]).toBeLessThan(200);
-    expect(await guest.locator(".highlights-tile-title").first().textContent()).toBe(clipTitles[1]);
+    expect(await guest.locator(".highlights-tile-title").first().textContent()).toBe(clipTitles[0]);
     await shoot(guest, "theater-top");
     await guest.locator("#recap-highlights").scrollIntoViewIfNeeded();
     await shoot(guest, "theater-gallery");
@@ -104,7 +117,7 @@ test("a grandparent can watch 28 theater clips with one tap, or find one child's
     const before = await guest.evaluate(() => -parseInt(document.body.style.top || "0", 10));
     expect(before).toBeGreaterThan(0);
     await expect(player.getByText("1 of 28")).toBeVisible();
-    await expect(player.locator(".highlights-caption-title")).toHaveText(clipTitles[1]);
+    await expect(player.locator(".highlights-caption-title")).toHaveText(clipTitles[0]);
     await expect
       .poll(() => player.locator("video").evaluate(v => (v as HTMLVideoElement).currentTime), {
         timeout: 20_000,
@@ -126,7 +139,7 @@ test("a grandparent can watch 28 theater clips with one tap, or find one child's
     await expect(guest.locator(".highlights-tile.is-watched").first()).toBeVisible();
   });
 
-  await test.step("tapping a cast member narrows the gallery and the player to their clips", async () => {
+  await test.step("tapping a cast member switches the gallery and the player to their highlights", async () => {
     const mila = cast[1].name;
     const count = clipTitles.filter((_, i) => i > 0 && sceneCast(i).includes(1)).length;
     await guest.getByRole("button", { name: `Show ${mila}'s ${count} clips` }).tap();
@@ -144,7 +157,7 @@ test("a grandparent can watch 28 theater clips with one tap, or find one child's
     const player = guest.getByRole("dialog", { name: "Highlights player" });
     await expect(player.getByText(`2 of ${count}`)).toBeVisible();
     await player.getByRole("button", { name: "Close player" }).click();
-    await guest.getByRole("button", { name: "Everyone" }).tap();
+    await guest.getByRole("button", { name: "The performance", exact: true }).tap();
     await expect(guest.locator(".highlights-tile")).toHaveCount(28);
   });
 

@@ -302,6 +302,7 @@ func MakeApplication() *vbeam.Application {
 	backend.RegisterSameAgeMethods(app)
 	backend.RegisterBookMethods(app)
 	backend.RegisterVideoClipMethods(app)
+	backend.RegisterHighlightMethods(app)
 	backend.RegisterImportMethods(app)
 	backend.RegisterExportMethods(app)
 	backend.RegisterAdminMethods(app)

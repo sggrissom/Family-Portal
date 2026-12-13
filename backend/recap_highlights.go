@@ -24,47 +24,76 @@ func init() {
 	clipRenderUsers = append(clipRenderUsers, liveRecapClipBounds)
 }
 
-// pickRecapClips keeps the sender's clips for one performance, frozen as they
-// are now. Clips whose video isn't attached there, is failed or gone, and
-// clips with nothing playable left are skipped; another family's is refused.
-func pickRecapClips(tx *vbolt.Tx, familyId int, attached []int, at RecapMediaPick, clipIds []int) ([]RecapClipPick, error) {
-	var picks []RecapClipPick
-	seen := make(map[int]bool)
-	for _, id := range clipIds {
-		var clip VideoClip
-		vbolt.Read(tx, VideoClipBkt, id, &clip)
-		if clip.Id != 0 && clip.FamilyId != familyId {
-			return nil, ErrRecapMediaNotHere
+// copyRecapHighlights freezes the included highlights into the link: the
+// show's set, then each named person's by name. Only clips of the included
+// performances are copied, and only the sets of the included routines' cast.
+// A clip in more than one set is one pick. Clips no longer allowed in the
+// event's highlights are skipped, and a set left empty isn't carried.
+func copyRecapHighlights(tx *vbolt.Tx, event Event, in RecapInput, cast map[int]bool, names map[int]string) ([]RecapClipPick, []RecapHighlightSetPick) {
+	stage := readEventStage(tx, event)
+	performanceOf := map[int]int{}
+	for _, routine := range in.Routines {
+		for _, performance := range routine.Performances {
+			for _, videoId := range GetAppearancePhotoIds(tx, performance.AppearanceId) {
+				if _, seen := performanceOf[videoId]; !seen {
+					performanceOf[videoId] = performance.AppearanceId
+				}
+			}
 		}
-		if seen[id] || clip.Id == 0 || !slices.Contains(attached, clip.SourceImageId) {
-			continue
+	}
+	var people []RecapHighlightSetPick
+	if in.ShowsNames {
+		for _, personId := range in.HighlightPersonIds {
+			name, ok := names[personId]
+			if ok && cast[personId] && !slices.ContainsFunc(people, func(set RecapHighlightSetPick) bool { return set.PersonId == personId }) {
+				people = append(people, RecapHighlightSetPick{PersonId: personId, Name: name})
+			}
 		}
-		video := GetImageById(tx, clip.SourceImageId)
-		if video.Id == 0 || video.FamilyId != familyId || !video.IsVideo() || video.Status == PhotoFailed {
-			continue
-		}
-		clip = fitClipToVideo(clip, video.DurationMs)
-		if clip.Unplayable {
-			continue
-		}
-		seen[id] = true
-		picks = append(picks, RecapClipPick{
-			Routine:      at.Routine,
-			Performance:  at.Performance,
-			AppearanceId: at.AppearanceId,
-			ClipId:       clip.Id,
-			StartMs:      clip.StartMs,
-			EndMs:        clip.EndMs,
-			PosterMs:     clip.PosterMs,
-			Title:        clip.Title,
-			PosterFocus:  clip.PosterFocus,
-			Width:        video.Width,
-			Height:       video.Height,
-			VideoOrder:   slices.Index(attached, clip.SourceImageId),
-			personIds:    clip.PersonIds,
+		slices.SortStableFunc(people, func(a, b RecapHighlightSetPick) int {
+			return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.PersonId, b.PersonId))
 		})
 	}
-	return picks, nil
+	var sets []RecapHighlightSetPick
+	if in.IncludesShowHighlights {
+		sets = append(sets, RecapHighlightSetPick{})
+	}
+	sets = append(sets, people...)
+
+	var picks []RecapClipPick
+	pickAt := map[int]int{}
+	var carried []RecapHighlightSetPick
+	for _, set := range sets {
+		for _, clipId := range getHighlightSet(tx, event.Id, set.PersonId).ClipIds {
+			clip, ok := stage.byId[clipId]
+			appearanceId, included := performanceOf[clip.SourceImageId]
+			if !ok || !included {
+				continue
+			}
+			at, picked := pickAt[clipId]
+			if !picked {
+				video := stage.videos[clip.SourceImageId]
+				at = len(picks)
+				pickAt[clipId] = at
+				picks = append(picks, RecapClipPick{
+					AppearanceId: appearanceId,
+					ClipId:       clip.Id,
+					StartMs:      clip.StartMs,
+					EndMs:        clip.EndMs,
+					PosterMs:     clip.PosterMs,
+					Title:        clip.Title,
+					PosterFocus:  clip.PosterFocus,
+					Width:        video.Width,
+					Height:       video.Height,
+					personIds:    clip.PersonIds,
+				})
+			}
+			set.Clips = append(set.Clips, at)
+		}
+		if len(set.Clips) > 0 {
+			carried = append(carried, set)
+		}
+	}
+	return picks, carried
 }
 
 func nameRecapClipCast(clips []RecapClipPick, cast map[int]bool, names map[int]string) {
@@ -102,108 +131,36 @@ func liveRecapClip(tx *vbolt.Tx, link RecapLink, pick RecapClipPick) (VideoClip,
 }
 
 func addLiveRecapHighlights(tx *vbolt.Tx, link RecapLink, at recapAddress, recap *PublishedRecap) {
-	picks := make([]int, len(link.Clips))
-	for i := range picks {
-		picks[i] = i
-	}
-	if !link.ClipsOrdered {
-		slices.SortStableFunc(picks, func(a, b int) int {
-			return compareClipPlayOrder(recap, link.Clips[a], link.Clips[b])
-		})
-	}
-	for _, i := range picks {
-		pick := link.Clips[i]
-		status, url, ok := at.highlight(tx, link, i)
-		if !ok {
-			continue
+	for _, set := range link.HighlightSets {
+		highlights := []RecapHighlight{}
+		for _, i := range set.Clips {
+			if i < 0 || i >= len(link.Clips) {
+				continue
+			}
+			pick := link.Clips[i]
+			status, url, ok := at.highlight(tx, link, i)
+			if !ok {
+				continue
+			}
+			highlights = append(highlights, RecapHighlight{
+				Index:      i,
+				URL:        url,
+				Title:      pick.Title,
+				Status:     status,
+				Names:      append([]string{}, pick.Names...),
+				DurationMs: pick.EndMs - pick.StartMs,
+				Width:      pick.Width,
+				Height:     pick.Height,
+				Focus:      pick.PosterFocus,
+			})
 		}
-		recap.Highlights = append(recap.Highlights, RecapHighlight{
-			Index:      i,
-			URL:        url,
-			Title:      pick.Title,
-			Status:     status,
-			Names:      append([]string{}, pick.Names...),
-			DurationMs: pick.EndMs - pick.StartMs,
-			Width:      pick.Width,
-			Height:     pick.Height,
-			Focus:      pick.PosterFocus,
-			Featured:   link.FeaturedClipId != 0 && pick.ClipId == link.FeaturedClipId,
-		})
-	}
-}
-
-// orderRecapClips puts picks in the sender's order, the rest after them in
-// show order, and reports whether the sender gave one.
-func orderRecapClips(recap *PublishedRecap, clips []RecapClipPick, order []int) bool {
-	if len(order) == 0 {
-		return false
-	}
-	rank := make(map[int]int, len(order))
-	for i, id := range order {
-		if _, seen := rank[id]; !seen {
-			rank[id] = i
-		}
-	}
-	slices.SortStableFunc(clips, func(a, b RecapClipPick) int {
-		ra, okA := rank[a.ClipId]
-		rb, okB := rank[b.ClipId]
 		switch {
-		case okA && okB:
-			return cmp.Compare(ra, rb)
-		case okA != okB:
-			return cmp.Compare(boolRank(!okA), boolRank(!okB))
+		case set.PersonId == 0:
+			recap.Highlights = highlights
+		case len(highlights) > 0:
+			recap.PeopleHighlights = append(recap.PeopleHighlights, RecapPersonHighlights{Name: set.Name, Highlights: highlights})
 		}
-		return compareClipPlayOrder(recap, a, b)
-	})
-	return true
-}
-
-func featuredRecapClip(clips []RecapClipPick, id int) int {
-	if slices.ContainsFunc(clips, func(pick RecapClipPick) bool { return pick.ClipId == id }) {
-		return id
 	}
-	return 0
-}
-
-// compareClipPlayOrder orders picks by their performance's day (undated
-// last), then by the performance's place on the page, then by their video's
-// place on the performance, then by frozen start.
-func compareClipPlayOrder(recap *PublishedRecap, a, b RecapClipPick) int {
-	dayA, dayB := recapPerformanceDay(recap, a), recapPerformanceDay(recap, b)
-	if c := cmp.Compare(boolRank(dayA.IsZero()), boolRank(dayB.IsZero())); c != 0 {
-		return c
-	}
-	if c := dayA.Compare(dayB); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(a.Routine, b.Routine); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(a.Performance, b.Performance); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(a.VideoOrder, b.VideoOrder); c != 0 {
-		return c
-	}
-	return cmp.Compare(a.StartMs, b.StartMs)
-}
-
-func recapPerformanceDay(recap *PublishedRecap, pick RecapClipPick) time.Time {
-	if pick.Routine < 0 || pick.Routine >= len(recap.Routines) {
-		return time.Time{}
-	}
-	performances := recap.Routines[pick.Routine].Performances
-	if pick.Performance < 0 || pick.Performance >= len(performances) {
-		return time.Time{}
-	}
-	return performances[pick.Performance].Day
-}
-
-func boolRank(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 func recapLinkClipAt(tx *vbolt.Tx, token string, index int) (RecapLink, RecapClipPick, VideoClip, ClipRender, bool) {

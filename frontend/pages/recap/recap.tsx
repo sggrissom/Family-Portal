@@ -14,7 +14,13 @@ import {
   ResultKindAdjudication,
   ResultKindPlacement,
 } from "../../lib/activityResults";
-import { focusPosition, highlightPeople, isPortrait, withPerson } from "../../lib/recapHighlights";
+import {
+  type HighlightSets,
+  focusPosition,
+  isPortrait,
+  selectedHighlights,
+} from "../../lib/recapHighlights";
+import { eventWord } from "../activities/labels";
 import {
   ClipGallery,
   Portrait,
@@ -326,12 +332,14 @@ const Recap = ({
       token={token}
       viewer={viewer}
       player={player}
-      highlights={highlights}
+      sets={recap}
       portraitOf={portraitOf}
     />
   );
   const groups = routineGroups(recap);
-  const highlights = recap.highlights ?? [];
+  const showLabel = copy.share.recapPage.showHighlights(
+    eventWord(recap.kind, recap.noncompetitive)
+  );
   const portraits = new Map((recap.people ?? []).map(person => [person.name, person]));
   const portraitOf: PortraitOf = name => portraits.get(name);
   const showingHasVideo = mainRoutine?.performances.some(showing =>
@@ -348,12 +356,12 @@ const Recap = ({
     <article className="recap-page">
       <Cover recap={recap} createdAt={createdAt} viewer={viewer} media={cover} />
       {recap.introduction && <p className="recap-introduction">{recap.introduction}</p>}
-      <WatchHighlights player={player} highlights={highlights} />
+      <WatchHighlights player={player} sets={recap} />
       {mainRoutine && (
         <Cast
           members={mainRoutine.cast}
           player={player}
-          highlights={highlights}
+          sets={recap}
           portraitOf={portraitOf}
           lead
         />
@@ -365,7 +373,7 @@ const Recap = ({
           byDancer={recap.groupBy === "dancer"}
         />
       )}
-      <ClipGallery player={player} highlights={highlights} portraitOf={portraitOf} />
+      <ClipGallery player={player} sets={recap} showLabel={showLabel} portraitOf={portraitOf} />
       {!showingHasVideo && eventMedia}
       {groups.map(group => (
         <preact.Fragment key={group.label}>
@@ -474,7 +482,7 @@ const Routine = ({
   token,
   viewer,
   player,
-  highlights,
+  sets,
   portraitOf,
 }: {
   id: string;
@@ -487,7 +495,7 @@ const Routine = ({
   token: string;
   viewer: Viewer;
   player: Player;
-  highlights: server.RecapHighlight[];
+  sets: HighlightSets;
   portraitOf: PortraitOf;
 }) => {
   const dancers = routine.cast?.length ? "" : joined(routine.dancers ?? [], ", ");
@@ -511,12 +519,7 @@ const Routine = ({
         </h2>
       )}
       {!castInHeader && (
-        <Cast
-          members={routine.cast}
-          player={player}
-          highlights={highlights}
-          portraitOf={portraitOf}
-        />
+        <Cast members={routine.cast} player={player} sets={sets} portraitOf={portraitOf} />
       )}
       {(dancers || style) && (
         <p className="recap-byline">
@@ -540,23 +543,23 @@ const Routine = ({
   );
 };
 
-/** A playbill list: each name with its role, and a way straight to that person's clips. */
+/** A playbill list: each name with its role, and a way straight to that person's highlights. */
 const Cast = ({
   members,
   player,
-  highlights,
+  sets,
   portraitOf,
   lead = false,
 }: {
   members: server.PublishedCastMember[] | null | undefined;
   player: Player;
-  highlights: server.RecapHighlight[];
+  sets: HighlightSets;
   portraitOf: PortraitOf;
   lead?: boolean;
 }) => {
   if (!members?.length) return null;
   const text = copy.share.recapPage;
-  const inClips = highlightPeople(highlights);
+  const selected = selectedHighlights(sets, player.person).person;
   const Heading = lead ? "h2" : "h3";
   return (
     <div className={`recap-cast${lead ? " is-lead" : ""}`}>
@@ -566,19 +569,19 @@ const Cast = ({
       <ul>
         {members.map((member, i) => {
           const portrait = portraitOf(member.name);
-          const clips = inClips.includes(member.name)
-            ? withPerson(highlights, member.name).filter(h => h.status === "ready")
-            : [];
-          const selected = player.person === member.name;
+          const own = selectedHighlights(sets, member.name);
+          const clips =
+            own.person === member.name ? own.highlights.filter(h => h.status === "ready") : [];
+          const chosen = selected === member.name;
           return (
-            <li key={i} className={selected ? "is-selected" : undefined}>
+            <li key={i} className={chosen ? "is-selected" : undefined}>
               {portrait && <Portrait person={portrait} size="large" />}
               <span className="recap-cast-name">
                 {clips.length > 0 ? (
                   <button
                     type="button"
                     className="recap-cast-link"
-                    aria-pressed={selected}
+                    aria-pressed={chosen}
                     aria-label={text.showPersonClips(member.name, clips.length)}
                     onClick={vlens.cachePartial(
                       choosePerson,

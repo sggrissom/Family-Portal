@@ -143,6 +143,7 @@ describe("clip bounds", () => {
     id?: number;
     playOnChange?: boolean;
     playRequest?: number;
+    autoPlay?: boolean;
     onTime?: (seconds: number) => void;
   };
 
@@ -358,6 +359,19 @@ describe("clip bounds", () => {
     fire(vnode, video, "onPlay");
     renderClip({ ...clip, playOnChange: true });
     expect(video.play).toHaveBeenCalledOnce();
+  });
+
+  it("starts playing the next video at its clip when told to play on", () => {
+    mount(clip);
+    const { video } = mount({ id: 2, startAt: 5, endAt: 8, autoPlay: true });
+    expect(video.currentTime).toBe(5);
+    expect(video.paused).toBe(false);
+  });
+
+  it("waits for a press on a new video unless told to play on", () => {
+    mount(clip);
+    const { video } = mount({ id: 2, startAt: 5, endAt: 8 });
+    expect(video.paused).toBe(true);
   });
 
   it("leaves play state alone on new bounds unless asked to", () => {

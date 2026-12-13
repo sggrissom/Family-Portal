@@ -322,13 +322,15 @@ test("a recap link opens signed out with its preview card, event and performance
   await outsider.close();
 });
 
-test("clips picked for a recap link play as highlights from their own short files, narrowed by person", async ({
+test("highlights shared in a recap link play from their clips' own short files, one person's on their chip", async ({
   page,
   browser,
   request,
 }) => {
   test.setTimeout(180_000);
   let videoId = 0;
+  let eventId = 0;
+  const clipIds: number[] = [];
   const people = new Map<string, number>();
 
   await test.step("sign up and attach a twelve-second video to a performance", async () => {
@@ -385,6 +387,8 @@ test("clips picked for a recap link play as highlights from their own short file
     await page.getByRole("button", { name: "Add routine" }).click();
     await page.locator(".schedule").getByRole("link", { name: "Clip Classic" }).click();
     await expect(page.getByRole("heading", { name: "Clip Classic", level: 1 })).toBeVisible();
+    eventId = Number(new URL(page.url()).pathname.split("/").pop());
+    expect(eventId).toBeGreaterThan(0);
 
     await page.getByRole("button", { name: "Record results" }).click();
     await page.getByRole("button", { name: "+ Head-to-head" }).click();
@@ -399,7 +403,7 @@ test("clips picked for a recap link play as highlights from their own short file
     expect(videoId).toBeGreaterThan(0);
   });
 
-  await test.step("save two two-second clips, one of each dancer, once the video is ready", async () => {
+  await test.step("save two two-second clips, one of each dancer, and make each its dancer's highlights", async () => {
     await expect(async () => {
       const made = await page.request.post("/rpc/CreateVideoClip", {
         data: {
@@ -412,6 +416,7 @@ test("clips picked for a recap link play as highlights from their own short file
         },
       });
       expect(made.ok()).toBe(true);
+      clipIds.push((await made.json()).clip.id);
     }).toPass({ timeout: 60_000 });
     const second = await page.request.post("/rpc/CreateVideoClip", {
       data: {
@@ -424,21 +429,38 @@ test("clips picked for a recap link play as highlights from their own short file
       },
     });
     expect(second.ok(), await second.text()).toBe(true);
+    clipIds.push((await second.json()).clip.id);
+    const sets: [number, number[]][] = [
+      [0, clipIds],
+      [people.get("Ava Quill")!, [clipIds[0]]],
+      [people.get("Bo Quill")!, [clipIds[1]]],
+    ];
+    for (const [personId, ids] of sets) {
+      const set = await page.request.post("/rpc/SetHighlights", {
+        data: { eventId, personId, revision: 0, clipIds: ids },
+      });
+      expect(set.ok(), await set.text()).toBe(true);
+    }
   });
 
   let recapPath = "";
-  await test.step("the share dialog lists the clips ticked, apart from their whole video", async () => {
+  await test.step("with names shown, the share dialog ticks every set of highlights", async () => {
     await page.reload();
     await page.getByRole("button", { name: "Share" }).click();
     const dialog = page.getByRole("dialog");
-    const clips = dialog.getByRole("list", { name: /^Clips, Video 1, Crew Battle/ });
-    await expect(clips.getByRole("listitem")).toHaveCount(2);
-    await expect(clips.getByRole("listitem").first()).toHaveText(/The joke\s*Ava Quill\s*0:02/);
-    await expect(clips.getByRole("checkbox").first()).toBeChecked();
-    await expect(clips.getByRole("checkbox").last()).toBeChecked();
-    await dialog.getByRole("checkbox", { name: /^Video 1, Crew Battle/ }).uncheck();
-    await expect(dialog.getByText("2 clips go out with the link, under Highlights.")).toBeVisible();
+    const sets = dialog.getByRole("group", { name: "Highlights" });
+    await expect(sets.getByRole("checkbox")).toHaveCount(1);
     await dialog.getByRole("checkbox", { name: "Show names", exact: true }).setChecked(true);
+    await expect(sets.getByRole("checkbox")).toHaveCount(3);
+    for (const name of [
+      "The competition's highlights",
+      "Ava Quill's highlights",
+      "Bo Quill's highlights",
+    ]) {
+      await expect(sets.getByRole("checkbox", { name })).toBeChecked();
+    }
+    await expect(sets.getByRole("listitem").first()).toContainText("2 clips");
+    await dialog.getByRole("checkbox", { name: /^Video 1, Crew Battle/ }).uncheck();
     await dialog.getByRole("button", { name: "Create recap link" }).click();
     await expect(dialog.getByText(/^Publish 1 routine and 2 clips with names/)).toBeVisible();
     await dialog.getByRole("button", { name: "Publish link" }).click();
@@ -493,10 +515,14 @@ test("clips picked for a recap link play as highlights from their own short file
     await expect(phone.locator(".highlights-tile.is-watched")).toHaveCount(2);
   });
 
-  await test.step("choosing one dancer narrows the tiles, and the player plays only their clip's short file", async () => {
+  await test.step("choosing one dancer shows their highlights, and the player plays only their clip's short file", async () => {
     const gallery = phone.locator("#recap-highlights");
-    const chips = gallery.getByRole("group", { name: "Whose clips to show" });
-    await expect(chips.getByRole("button")).toHaveText(["Everyone", "Ava Quill", "Bo Quill"]);
+    const chips = gallery.getByRole("group", { name: "Whose highlights to show" });
+    await expect(chips.getByRole("button")).toHaveText([
+      "The competition",
+      "Ava Quill",
+      "Bo Quill",
+    ]);
     await expect(gallery.locator(".highlights-tile-title")).toHaveText(["The joke", "Bo Quill"]);
 
     await chips.getByRole("button", { name: "Bo Quill" }).click();

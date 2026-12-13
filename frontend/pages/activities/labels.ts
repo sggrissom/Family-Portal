@@ -90,6 +90,9 @@ export function labelsFor(
   return noncompetitive ? { ...labels, event: "Performance", eventPlural: "Performances" } : labels;
 }
 
+export const eventWord = (kind: string, noncompetitive = false) =>
+  labelsFor({ kind } as server.Activity, noncompetitive).event;
+
 export function activityKindName(kind: string): string {
   const option = activityKindOptions.find(o => o.value === kind);
   return option ? option.label : "Other";

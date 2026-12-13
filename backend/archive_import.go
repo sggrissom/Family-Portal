@@ -46,6 +46,13 @@ type archiveLedger struct {
 	seasons    map[int]int
 	entries    map[int]int
 	events     map[int]int
+	clips      map[int]int
+}
+
+func (l *archiveLedger) mapClip(archiveId, id int) {
+	if archiveId != 0 {
+		l.clips[archiveId] = id
+	}
 }
 
 func newArchiveLedger() *archiveLedger {
@@ -53,6 +60,7 @@ func newArchiveLedger() *archiveLedger {
 		people: map[int]int{}, tags: map[int]int{}, tagByName: map[string]int{},
 		moments: map[int]int{}, photos: map[int]int{}, interviews: map[int]int{},
 		activities: map[int]int{}, seasons: map[int]int{}, entries: map[int]int{}, events: map[int]int{},
+		clips: map[int]int{},
 	}
 }
 
@@ -299,6 +307,11 @@ func importFamilyArchive(tx *vbolt.Tx, user User, familyId int, archive familyAr
 		resp.Warnings = append(resp.Warnings, warnings...)
 		resp.Sections = append(resp.Sections, counts.sections()...)
 	}
+	if archive.media != nil {
+		counts, warnings := importHighlights(tx, archive.Highlights, familyId, l)
+		resp.Warnings = append(resp.Warnings, warnings...)
+		resp.report("highlights", counts)
+	}
 
 	books, warnings := importBooks(tx, archive.Books, bookImport{
 		familyId: familyId, userId: user.Id, ledger: l,
@@ -430,6 +443,7 @@ type ImportSection struct {
 	Skipped  int    `json:"skipped"`
 
 	PeopleDropped int `json:"peopleDropped,omitempty"`
+	ClipsDropped  int `json:"clipsDropped,omitempty"`
 }
 
 func (r *ImportDataResponse) report(section string, counts ImportSection) {

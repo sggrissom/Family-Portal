@@ -109,6 +109,9 @@ var archiveReaders = map[string]func(tx *vbolt.Tx, familyId int) []any{
 		return familyRows(tx, InterviewQuestionBkt, InterviewQuestionByFamilyIndex, f)
 	},
 	"books": func(tx *vbolt.Tx, f int) []any { return familyRows(tx, BookBkt, BookByFamilyIndex, f) },
+	"highlight_sets": func(tx *vbolt.Tx, f int) []any {
+		return familyRows(tx, HighlightSetBkt, HighlightSetByFamilyIndex, f)
+	},
 }
 
 // archiveRefs names the bucket an id field points into. An id field that is
@@ -127,6 +130,7 @@ var archiveRefs = map[string]string{
 	"EventId":      "activity_events",
 	"EntryId":      "activity_entries",
 	"AppearanceId": "appearances",
+	"ClipIds":      "video_clips",
 }
 
 // archiveIgnored are fields the comparison skips besides the archive's own
@@ -200,6 +204,10 @@ func (v *contentView) indexKeys(t *testing.T) {
 	key("interviews", func(r any) (int, string) {
 		in := r.(Interview)
 		return in.Id, v.keys["people"][in.PersonId] + "/" + day(in.Date) + "/" + in.Title
+	})
+	key("video_clips", func(r any) (int, string) {
+		c := r.(VideoClip)
+		return c.Id, fmt.Sprintf("%s/%d-%d/%s", v.keys["images"][c.SourceImageId], c.StartMs, c.EndMs, c.Title)
 	})
 	key("activities", func(r any) (int, string) { a := r.(Activity); return a.Id, a.Name })
 	key("seasons", func(r any) (int, string) {
