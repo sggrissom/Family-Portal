@@ -35,6 +35,8 @@ func (a publicRecapAddress) highlight(tx *vbolt.Tx, link RecapLink, index int) (
 	status := RecapVideoProcessing
 	if render.Ready() {
 		status = RecapVideoReady
+	} else if render.Failed() {
+		status = RecapHighlightUnavailable
 	}
 	return status, recapHighlightURL(a.token, index), true
 }

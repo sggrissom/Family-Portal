@@ -430,7 +430,7 @@ const CompetitionShareDialog = ({
       showsNames: share.showsNames,
       isSnapshot: share.isSnapshot,
       unpicked: share.links.unpicked,
-      excludedHighlights: share.links.excludedHighlights,
+      highlightSelections: share.links.highlightSelections,
       preview: share.links.preview,
     },
     formatDate(`${localDateString(new Date())}T00:00:00Z`)

@@ -713,7 +713,8 @@ export const copy = {
       resetFraming: "Reset",
       highlightsTitle: "Highlights",
       highlightsNote:
-        "Ticked highlights go out with the link, as they are now. To change their clips, edit the highlights on the event page.",
+        "The link keeps the highlights you select here. If you edit the clips on the event page later, create a new link to share those edits.",
+      highlightFromOmittedRoutines: "Includes clips from omitted routines",
       noHighlightClips: "No clips yet",
       highlightsLoading: "Loading highlights…",
       highlightsFailed: "Couldn't load the highlights. Try again before creating a link.",
@@ -758,12 +759,16 @@ export const copy = {
       watchPerson: (name: string) => `Watch ${name}'s highlights`,
       clipCount: (n: number) => (n === 1 ? "1 clip" : `${n} clips`),
       highlightsPreparing: "Clips are still being prepared",
+      highlightsUnavailable: "These clips couldn’t be prepared",
       previewPlayback: "Clips play once the link is created.",
       preparing: "Preparing",
+      clipUnavailable: "Unavailable",
       playClipNamed: (n: number, label: string, length: string) =>
         `Play clip ${n}${label ? `, ${label}` : ""}, ${length}`,
       clipPreparingNamed: (n: number, label: string) =>
         `Clip ${n}${label ? `, ${label}` : ""}, still being prepared`,
+      clipUnavailableNamed: (n: number, label: string) =>
+        `Clip ${n}${label ? `, ${label}` : ""}, unavailable`,
       player: "Highlights player",
       closePlayer: "Close player",
       position: (n: number, total: number) => `${n} of ${total}`,

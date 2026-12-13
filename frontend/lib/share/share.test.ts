@@ -435,27 +435,38 @@ describe("competition share", () => {
       { personId: 5, name: "Clara", count: 2, included: true },
     ]);
     expect(
-      shareOf({ excludedHighlights: new Set([0]) }).highlightSets.map(s => s.included)
+      shareOf({ highlightSelections: new Map([[0, false]]) }).highlightSets.map(s => s.included)
     ).toEqual([false, false, true]);
     expect(recapHighlightClipCount(shareOf())).toBe(3);
-    expect(recapHighlightClipCount(shareOf({ excludedHighlights: new Set([5]) }))).toBe(2);
+    expect(recapHighlightClipCount(shareOf({ highlightSelections: new Map([[5, false]]) }))).toBe(
+      2
+    );
   });
 
-  it("lists and counts only the highlights of the included routines", () => {
+  it("shares the whole personal set when opted in to clips from omitted routines", () => {
     expect(shareOf({ omitted: new Set([1]) }).highlightSets).toEqual([
       { personId: 0, name: "", count: 2, included: true },
       { personId: 5, name: "Clara", count: 2, included: true },
     ]);
-    const groupOnly = shareOf({ omitted: new Set([2]) });
+    const omitted = new Set([2]);
+    const groupOnly = shareOf({ omitted });
     expect(groupOnly.highlightSets).toEqual([
       { personId: 0, name: "", count: 0, included: false },
       { personId: 6, name: "Ada", count: 0, included: false },
-      { personId: 5, name: "Clara", count: 0, included: false },
+      {
+        personId: 5,
+        name: "Clara",
+        count: 2,
+        included: false,
+        hasClipsFromOmittedRoutines: true,
+      },
     ]);
     expect(recapHighlightClipCount(groupOnly)).toBe(0);
-    expect(recapLinkInput(groupOnly, withMedia())).toMatchObject({
+    const withClara = shareOf({ omitted, highlightSelections: new Map([[5, true]]) });
+    expect(recapHighlightClipCount(withClara)).toBe(2);
+    expect(recapLinkInput(withClara, withMedia())).toMatchObject({
       includesShowHighlights: false,
-      highlightPersonIds: [],
+      highlightPersonIds: [5],
     });
   });
 
@@ -472,7 +483,14 @@ describe("competition share", () => {
     const sent = (overrides: Partial<CompetitionShareOptions> = {}) =>
       recapLinkInput(shareOf(overrides), withMedia());
     expect(sent()).toMatchObject({ includesShowHighlights: true, highlightPersonIds: [5] });
-    expect(sent({ excludedHighlights: new Set([0, 5]) })).toMatchObject({
+    expect(
+      sent({
+        highlightSelections: new Map([
+          [0, false],
+          [5, false],
+        ]),
+      })
+    ).toMatchObject({
       includesShowHighlights: false,
       highlightPersonIds: [],
     });
@@ -632,9 +650,14 @@ describe("competition share", () => {
       ["11:33", "/api/photo/33/thumb"],
       ["clip:71", "/api/photo/32/clip/71/2000"],
     ]);
-    expect(choicesOf({ excludedHighlights: new Set([0, 5]) }).map(([key]) => key)).not.toContain(
-      "clip:71"
-    );
+    expect(
+      choicesOf({
+        highlightSelections: new Map([
+          [0, false],
+          [5, false],
+        ]),
+      }).map(([key]) => key)
+    ).not.toContain("clip:71");
   });
 
   it("offers a clip of a ready video from a cast member's highlights as a cover", () => {
@@ -660,7 +683,11 @@ describe("competition share", () => {
   it("sends a chosen clip poster as the cover instead of a photo or video", () => {
     const choose = (preview: string, unpicked: string[] = [], excluded: number[] = []) =>
       recapLinkInput(
-        shareOf({ preview, unpicked: new Set(unpicked), excludedHighlights: new Set(excluded) }),
+        shareOf({
+          preview,
+          unpicked: new Set(unpicked),
+          highlightSelections: new Map(excluded.map(id => [id, false])),
+        }),
         withMedia()
       );
     expect(choose("clip:71")).toMatchObject({ previewMediaId: 0, previewClipId: 71 });

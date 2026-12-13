@@ -25,9 +25,13 @@ async function curate(page: Page, set: string, clip: string) {
   const section = page.getByRole("region", { name: "Highlights" });
   await section.getByRole("button", { name: `Edit ${set}` }).click();
   await section.getByRole("button", { name: `Add ${clip}` }).click();
-  await expect(section.getByRole("list", { name: `Clips in ${set}, in play order` })).toHaveText(
-    new RegExp(clip)
-  );
+  const ordered = section.getByRole("list", { name: `Clips in ${set}, in play order` });
+  await expect(ordered).toHaveText(new RegExp(clip));
+  const title = await ordered.locator(".event-highlight-clip-label").boundingBox();
+  const remove = await ordered.getByRole("button", { name: `Remove ${clip}` }).boundingBox();
+  expect(title?.width).toBeGreaterThan(120);
+  expect(remove?.width).toBeGreaterThanOrEqual(44);
+  expect(remove?.height).toBeGreaterThanOrEqual(44);
   await section.getByRole("button", { name: "Save", exact: true }).click();
   await expect(section.getByRole("button", { name: `Edit ${set}` })).toBeEnabled();
 }
@@ -77,11 +81,14 @@ test("a solo inside a song never plays twice: the show plays the song, the daugh
   });
 
   await test.step("curate the solo for the daughter, and the song for a son and the show", async () => {
+    const originalViewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
     await expect(page.getByRole("region", { name: "Highlights" })).toBeVisible();
     await curate(page, `${daughter}'s highlights`, solo);
     await curate(page, `${son}'s highlights`, song);
     await curate(page, "the performance's highlights", song);
+    await page.setViewportSize(originalViewport);
   });
 
   await test.step("the event page plays the same sets inside the family", async () => {

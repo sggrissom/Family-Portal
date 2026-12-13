@@ -10,6 +10,7 @@ block(`
 block(`
 .event-highlight-set {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 12px;
   border: 1px solid var(--border);
@@ -23,6 +24,7 @@ block(`
 .event-highlights-player-head {
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: 8px;
 }
 `);
@@ -107,7 +109,8 @@ block(`
 
 block(`
 .event-highlight-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
 }
@@ -116,7 +119,6 @@ block(`
 block(`
 .event-highlight-clip-label {
   display: grid;
-  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -156,5 +158,38 @@ block(`
   display: grid;
   gap: 8px;
   margin-bottom: 16px;
+}
+`);
+
+block(`
+.event-highlight-row-actions {
+  display: flex;
+  gap: 6px;
+}
+`);
+
+block(`
+.event-highlight-row .btn {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+`);
+
+block(`
+@media (max-width: 480px) {
+  .event-highlight-order {
+    gap: 0;
+  }
+
+  .event-highlight-row {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .event-highlight-row-actions {
+    grid-column: 2 / -1;
+    justify-self: end;
+  }
 }
 `);

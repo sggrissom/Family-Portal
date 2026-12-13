@@ -429,7 +429,9 @@ export const WatchHighlights = ({ player, sets }: { player: Player; sets: Highli
   const label = person ? text.watchPerson(person) : text.watchHighlights;
   const meta = ready.length
     ? [text.clipCount(ready.length), runningTime(totalMs(ready))].join(" · ")
-    : text.highlightsPreparing;
+    : shown.some(clip => clip.status === "processing")
+      ? text.highlightsPreparing
+      : text.highlightsUnavailable;
   return (
     <section className="highlights-feature" aria-label={text.highlights}>
       <button
@@ -574,6 +576,7 @@ export const ClipGallery = ({
         {shown.map((highlight, n) => {
           const ready = isReady(highlight);
           const label = clipLabel(highlight);
+          const unavailable = highlight.status === "unavailable";
           const watchedNow = seen.has(highlight.index);
           return (
             <li key={highlight.index} className="highlights-tile-item">
@@ -584,7 +587,9 @@ export const ClipGallery = ({
                 aria-label={
                   ready
                     ? text.playClipNamed(n + 1, label, formatDuration(highlight.durationMs))
-                    : text.clipPreparingNamed(n + 1, label)
+                    : unavailable
+                      ? text.clipUnavailableNamed(n + 1, label)
+                      : text.clipPreparingNamed(n + 1, label)
                 }
                 onPointerDown={vlens.cachePartial(warmUp, player, highlight)}
                 onClick={vlens.cachePartial(openPlayer, player, shown, n)}
@@ -598,7 +603,7 @@ export const ClipGallery = ({
                   </span>
                 ) : (
                   <span className="highlights-tile-status" aria-hidden="true">
-                    {text.preparing}
+                    {unavailable ? text.clipUnavailable : text.preparing}
                   </span>
                 )}
                 {label && (

@@ -503,33 +503,35 @@ const HighlightSetEditor = ({
                   {label}
                   <ClipPeople clip={clip} />
                 </span>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-small"
-                  aria-label={text.moveEarlier(label)}
-                  disabled={i === 0 || state.saving}
-                  onClick={vlens.cachePartial(moveInDraft, state, i, -1)}
-                >
-                  <Icon symbol={ArrowUp} />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-small"
-                  aria-label={text.moveLater(label)}
-                  disabled={i === chosen.length - 1 || state.saving}
-                  onClick={vlens.cachePartial(moveInDraft, state, i, 1)}
-                >
-                  <Icon symbol={ArrowDown} />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-small"
-                  aria-label={text.remove(label)}
-                  disabled={state.saving}
-                  onClick={vlens.cachePartial(removeFromDraft, state, clip.id)}
-                >
-                  <Icon symbol={X} />
-                </button>
+                <div className="event-highlight-row-actions">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-small"
+                    aria-label={text.moveEarlier(label)}
+                    disabled={i === 0 || state.saving}
+                    onClick={vlens.cachePartial(moveInDraft, state, i, -1)}
+                  >
+                    <Icon symbol={ArrowUp} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-small"
+                    aria-label={text.moveLater(label)}
+                    disabled={i === chosen.length - 1 || state.saving}
+                    onClick={vlens.cachePartial(moveInDraft, state, i, 1)}
+                  >
+                    <Icon symbol={ArrowDown} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-small"
+                    aria-label={text.remove(label)}
+                    disabled={state.saving}
+                    onClick={vlens.cachePartial(removeFromDraft, state, clip.id)}
+                  >
+                    <Icon symbol={X} />
+                  </button>
+                </div>
               </li>
             );
           })}

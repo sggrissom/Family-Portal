@@ -1091,6 +1091,22 @@ describe("recap highlights", () => {
     expect(watch(page(shown)).props["aria-label"]).toBe("Watch the highlights, 2 clips · 4 sec");
   });
 
+  it("keeps a solo with a failed render in its person's highlights", () => {
+    const shown = withHighlights(
+      [highlight(0, { title: "Song" })],
+      cast([{ name: "Ava", highlights: [highlight(1, { title: "Solo", status: "unavailable" })] }])
+    );
+    chips(page(shown))[1].props.onClick();
+    const recap = page(shown);
+    const [solo] = tiles(recap);
+    expect(solo.props["aria-label"]).toBe("Clip 1, Solo, unavailable");
+    expect(solo.props.disabled).toBe(true);
+    expect(texts(solo)).toContain("Unavailable");
+    expect(watch(recap).props["aria-label"]).toBe(
+      "Watch Ava's highlights, These clips couldn’t be prepared"
+    );
+  });
+
   it("offers no chips for people only named on clips", () => {
     const shown = page(withHighlights([highlight(0, { names: ["Ava"] }), highlight(1)]));
     expect(chips(shown)).toEqual([]);

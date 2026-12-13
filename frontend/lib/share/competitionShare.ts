@@ -84,6 +84,7 @@ export interface RecapHighlightChoice {
   name: string;
   count: number;
   included: boolean;
+  hasClipsFromOmittedRoutines?: boolean;
 }
 
 export interface RecapPerformance {
@@ -140,8 +141,8 @@ export interface CompetitionShareOptions {
   isSnapshot: boolean;
   /** Keys of the media the sender unticked; everything else is included. */
   unpicked: Set<string>;
-  /** Highlights the sender unticked, by person id; 0 is the show's. */
-  excludedHighlights?: Set<number>;
+  /** Explicit highlight choices by person id; 0 is the show's. */
+  highlightSelections?: Map<number, boolean>;
   preview?: RecapPreviewChoice;
 }
 
@@ -197,7 +198,7 @@ function recapMediaChoices(
     });
 }
 
-/** The highlights the link can carry: only clips on the included performances' videos, and only the included routines' cast. */
+/** Personal sets share in full. If they reach beyond the included routines, the sender must opt in. */
 function recapHighlightChoices(
   input: CompetitionShareInput,
   options: CompetitionShareOptions,
@@ -222,11 +223,21 @@ function recapHighlightChoices(
     : [{ personId: 0, name: "", revision: 0, clips: [] }];
   const clips = new Map<number, server.VideoClip>();
   const choices = sets.map(set => {
-    const shown = (set.clips ?? []).filter(clip => videos.has(clip.sourceImageId));
+    const curated = set.clips ?? [];
+    const onIncludedRoutines = curated.filter(clip => videos.has(clip.sourceImageId));
+    const shown = set.personId === 0 ? onIncludedRoutines : curated;
     const count = shown.length;
-    const included = count > 0 && !options.excludedHighlights?.has(set.personId);
+    const hasClipsFromOmittedRoutines = count > onIncludedRoutines.length;
+    const selected = options.highlightSelections?.get(set.personId);
+    const included = count > 0 && (selected ?? !hasClipsFromOmittedRoutines);
     if (included) for (const clip of shown) clips.set(clip.id, clip);
-    return { personId: set.personId, name: set.name, count, included };
+    return {
+      personId: set.personId,
+      name: set.name,
+      count,
+      included,
+      ...(hasClipsFromOmittedRoutines && { hasClipsFromOmittedRoutines }),
+    };
   });
   return { choices, clips: [...clips.values()] };
 }
