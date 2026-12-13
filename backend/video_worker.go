@@ -90,6 +90,7 @@ func InitializeVideoWorker(db *vbolt.DB) {
 	videoProcessingAvailable = func() bool { return w.isRunning() }
 	w.run(func() []int { return videosNeedingProcessing(db) })
 	startClipThumbWorker(db, tools, scratch)
+	startClipRenderWorker(db, tools, scratch)
 	LogInfo(LogCategoryWorker, "Video worker started", map[string]interface{}{"ffmpeg": tools.ffmpeg})
 }
 
@@ -112,6 +113,7 @@ func StopVideoWorker(ctx context.Context) bool {
 	}
 	globalVideoWorker.cancel()
 	stopped := stopClipThumbWorker(ctx)
+	stopped = stopClipRenderWorker(ctx) && stopped
 	return globalVideoWorker.stopWait(ctx) && stopped
 }
 
@@ -356,6 +358,7 @@ func (w *videoWorker) process(imageId int) error {
 
 	mediaStepDone(videoProcessed, image)
 	queueClipThumbsFor(w.db, imageId)
+	queueClipRendersFor(w.db, imageId)
 	w.record(imageId, start, "ready", "")
 	return nil
 }
