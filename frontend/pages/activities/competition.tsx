@@ -66,6 +66,7 @@ import {
   syncShareRender,
 } from "../../components/ShareDialog";
 import { RecapLinks, RecapLinksState, newRecapLinks, openRecapLinks } from "./RecapLinks";
+import { EventHighlights, newEventHighlights, showEventHighlights } from "./EventHighlights";
 import { copy } from "../../lib/copy";
 import "./activities-styles";
 import "./season-styles";
@@ -79,6 +80,7 @@ export type CompetitionPageData = {
   entries: server.EntryView[];
   people: server.Person[];
   vocabulary: server.ListActivityVocabularyResponse;
+  highlights: server.EventHighlightsResponse | null;
 };
 
 const emptyDetail: server.GetEventDetailResponse = {
@@ -133,10 +135,15 @@ export async function fetch(
       entries: [],
       people: [],
       vocabulary: emptyVocabulary,
+      highlights: null,
     });
   }
 
-  const [detail, detailErr] = await server.GetEventDetail({ eventId: getIdFromRoute(route) || 0 });
+  const eventId = getIdFromRoute(route) || 0;
+  const [[detail, detailErr], [highlights]] = await Promise.all([
+    server.GetEventDetail({ eventId }),
+    server.GetEventHighlights({ eventId }),
+  ]);
   if (detailErr || !detail) {
     return [null, detailErr || "Failed to load competition"];
   }
@@ -154,6 +161,7 @@ export async function fetch(
     entries: overview?.entries ?? [],
     people: people?.people ?? [],
     vocabulary: vocabulary ?? emptyVocabulary,
+    highlights: highlights ?? null,
   });
 }
 
@@ -243,6 +251,8 @@ export function view(
   );
   const recorded = cards.filter(card => card.appearances.length > 0).length;
   const share = useCompetitionShare();
+  const highlights = useEventHighlights();
+  showEventHighlights(highlights, event.id, data.highlights);
 
   return (
     <div>
@@ -330,6 +340,8 @@ export function view(
           )}
         </section>
 
+        <EventHighlights state={highlights} labels={labels} editable={editable} />
+
         <EventPhotos state={state} data={data} labels={labels} editable={editable} />
 
         <SeasonNav data={data} labels={labels} />
@@ -338,6 +350,8 @@ export function view(
     </div>
   );
 }
+
+const useEventHighlights = vlens.declareHook(newEventHighlights);
 
 type CompetitionShareState = {
   dialog: ShareDialogState;
