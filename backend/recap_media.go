@@ -24,6 +24,7 @@ func recapMediaHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(recapMediaPattern, serveRecapMedia)
 	mux.HandleFunc(recapHighlightPattern, serveRecapHighlightPoster)
+	mux.HandleFunc(recapPortraitPattern, serveRecapPortrait)
 	return mux
 }
 
@@ -78,7 +79,7 @@ func liveRecapMedia(tx *vbolt.Tx, link RecapLink, pick RecapMediaPick) (Image, b
 	return image, true
 }
 
-func addLiveRecapMedia(tx *vbolt.Tx, link RecapLink, token string, recap *PublishedRecap) {
+func addLiveRecapMedia(tx *vbolt.Tx, link RecapLink, at recapAddress, recap *PublishedRecap) {
 	for i, pick := range link.Media {
 		dst := &recap.Media
 		if pick.Routine != recapEventMedia {
@@ -91,20 +92,22 @@ func addLiveRecapMedia(tx *vbolt.Tx, link RecapLink, token string, recap *Publis
 			}
 			dst = &performances[pick.Performance].Media
 		}
-		image, ok := liveRecapMedia(tx, link, pick)
+		image, ok := at.media(tx, link, pick)
 		if !ok {
 			continue
 		}
-		media := recapMediaView(image, token, i)
+		media := recapMediaView(image, at.mediaURL(image, i), i)
 		*dst = append(*dst, media)
 		if recap.Cover == nil && pick.ImageId == link.PreviewImageId && image.Status == PhotoReady {
-			recap.Cover = &media
+			cover := media
+			cover.Focus = link.CoverFocus
+			recap.Cover = &cover
 		}
 	}
 }
 
-func recapMediaView(image Image, token string, index int) RecapMedia {
-	media := RecapMedia{Kind: RecapMediaPhoto, URL: recapMediaURL(token, index), Index: index}
+func recapMediaView(image Image, url string, index int) RecapMedia {
+	media := RecapMedia{Kind: RecapMediaPhoto, URL: url, Index: index, Width: image.Width, Height: image.Height}
 	if image.IsVideo() {
 		media.Kind = RecapMediaVideo
 		media.Status = RecapVideoReady

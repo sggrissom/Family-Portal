@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompetitionShare } from "../../lib/share/competitionShare";
 
-vi.mock("lucide-preact", () => ({ Copy: () => null, Link: () => null }));
+vi.mock("lucide-preact", () => ({
+  ArrowDown: () => null,
+  ArrowUp: () => null,
+  Copy: () => null,
+  Eye: () => null,
+  Link: () => null,
+}));
 
 vi.mock("vlens/css", () => ({ block: () => {} }));
 vi.mock("vlens", () => ({
@@ -18,7 +24,7 @@ vi.mock("../../server", () => ({
   ListVideoClips: (req: unknown) => listClips(req),
   CreateRecapLink: (req: unknown) => publish(req),
 }));
-import { newRecapLinks, openRecapLinks, RecapLinks } from "./RecapLinks";
+import { newRecapLinks, openRecapLinks, orderedClips, RecapLinks } from "./RecapLinks";
 
 function nodes(node: any): any[] {
   if (Array.isArray(node)) return node.flatMap(nodes);
@@ -162,5 +168,82 @@ describe("recap clip picker", () => {
     expect(content(groups[0])).toContain("Ava");
     expect(content(groups[0])).not.toContain("Bo");
     expect(content(groups[1])).toContain("Bo");
+  });
+});
+
+describe("recap highlights order", () => {
+  const clip = (id: number, videoId: number, startMs: number, title = "") => ({
+    key: `clip:${id}`,
+    id,
+    videoId,
+    thumbUrl: "",
+    title,
+    people: [],
+    startMs,
+    endMs: startMs + 2000,
+    included: true,
+  });
+  const show = (clips: ReturnType<typeof clip>[]): CompetitionShare => ({
+    ...recap,
+    routines: [
+      {
+        ...recap.routines[0],
+        performances: [
+          {
+            id: 1,
+            when: null,
+            matchup: null,
+            results: [],
+            clips,
+            media: [8, 9].map(id => ({
+              id,
+              key: String(id),
+              kind: "video" as const,
+              included: true,
+            })),
+          },
+        ],
+      },
+    ],
+  });
+  const titles = (clips: { title: string }[]) => clips.map(c => c.title);
+
+  it("plays the first video's clips before the second's, each from its start, by default", () => {
+    const share = show([
+      clip(1, 9, 0, "Act two opens"),
+      clip(2, 8, 30_000, "Market at dusk"),
+      clip(3, 8, 3_000, "Overture"),
+      { ...clip(4, 8, 1_000, "Cut"), included: false },
+    ]);
+    expect(titles(orderedClips(share, []))).toEqual([
+      "Overture",
+      "Market at dusk",
+      "Act two opens",
+    ]);
+    expect(titles(orderedClips(share, [1, 99]))).toEqual([
+      "Act two opens",
+      "Overture",
+      "Market at dusk",
+    ]);
+  });
+
+  it("moves a clip, features one, and goes back to show order", () => {
+    const state = newRecapLinks();
+    const share = show([clip(1, 8, 0, "Overture"), clip(2, 8, 5_000, "Bows")]);
+    const labelled = (label: string) =>
+      render(state, share).find(n => n.props?.["aria-label"] === label)!;
+
+    expect(labelled("Move Overture earlier").props.disabled).toBe(true);
+    expect(labelled("Feature Overture").props.checked).toBe(true);
+    labelled("Move Overture later").props.onClick();
+    expect(state.clipOrder).toEqual([2, 1]);
+    labelled("Feature Overture").props.onChange();
+    expect(state.featuredClipId).toBe(1);
+    expect(labelled("Feature Bows").props.checked).toBe(false);
+
+    render(state, share)
+      .find(n => n.type === "button" && content(n).trim() === "Use show order")!
+      .props.onClick();
+    expect(state.clipOrder).toEqual([]);
   });
 });

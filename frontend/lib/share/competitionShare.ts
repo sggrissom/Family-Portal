@@ -375,14 +375,22 @@ export function competitionShareText(share: CompetitionShare): string {
 }
 
 /** The sender's choices for a hosted link; the server builds the snapshot from the records. Revisions let it refuse results that changed since the sender saw them. */
+export type RecapPresentation = Partial<
+  Pick<server.RecapInput, "coverFocus" | "featuredClipId" | "clipOrder" | "showsPortraits">
+>;
+
 export function recapLinkInput(
   share: CompetitionShare,
   appearances: server.AppearanceDetail[],
   layout: Pick<server.RecapInput, "groupBy" | "sortByPlacement"> & { introduction?: string } = {
     groupBy: "",
     sortByPlacement: false,
-  }
+  },
+  presentation: RecapPresentation = {}
 ): server.RecapInput {
+  const included = new Set(
+    share.routines.flatMap(r => r.performances.flatMap(p => includedIds(p.clips)))
+  );
   const revisions = new Map(appearances.map(d => [d.appearance.id, d.appearance.revision]));
   return {
     showsNames: share.showsNames,
@@ -401,6 +409,12 @@ export function recapLinkInput(
     previewClipId: share.preview?.kind === "clip" ? share.preview.id : 0,
     ...layout,
     introduction: layout.introduction ?? "",
+    coverFocus: share.preview ? (presentation.coverFocus ?? null) : null,
+    featuredClipId: included.has(presentation.featuredClipId ?? 0)
+      ? presentation.featuredClipId!
+      : 0,
+    clipOrder: (presentation.clipOrder ?? []).filter(id => included.has(id)),
+    showsPortraits: share.showsNames && !!presentation.showsPortraits,
   };
 }
 

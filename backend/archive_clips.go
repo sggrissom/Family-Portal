@@ -17,6 +17,7 @@ type ExportClip struct {
 	PosterMs        int       `json:"posterMs"`
 	Title           string    `json:"title"`
 	PersonIds       []int     `json:"personIds,omitempty"`
+	PosterFocus     *Focus    `json:"posterFocus,omitempty"`
 	CreatedAt       time.Time `json:"createdAt,omitzero"`
 	UpdatedAt       time.Time `json:"updatedAt,omitzero"`
 }
@@ -28,7 +29,7 @@ func buildClipExport(tx *vbolt.Tx, videos []ExportVideo) []ExportClip {
 			result = append(result, ExportClip{
 				SourceShortened: clip.EndMs > video.DurationMs,
 				VideoId:         video.Id, StartMs: clip.StartMs, EndMs: clip.EndMs, PosterMs: clip.PosterMs,
-				Title: clip.Title, PersonIds: clip.PersonIds, CreatedAt: clip.CreatedAt, UpdatedAt: clip.UpdatedAt,
+				Title: clip.Title, PersonIds: clip.PersonIds, PosterFocus: clip.PosterFocus, CreatedAt: clip.CreatedAt, UpdatedAt: clip.UpdatedAt,
 			})
 		}
 	}
@@ -81,7 +82,7 @@ func importClips(tx *vbolt.Tx, userId int, clips []ExportClip, l *archiveLedger)
 		clip := VideoClip{
 			Id: vbolt.NextIntId(tx, VideoClipBkt), FamilyId: video.FamilyId, SourceImageId: videoId,
 			StartMs: source.StartMs, EndMs: source.EndMs, PosterMs: source.PosterMs, Title: title, PersonIds: personIds,
-			CreatedBy: userId, CreatedAt: orNow(source.CreatedAt), Revision: 1,
+			PosterFocus: source.PosterFocus.clamped(), CreatedBy: userId, CreatedAt: orNow(source.CreatedAt), Revision: 1,
 		}
 		clip.UpdatedAt = clip.CreatedAt
 		if !source.UpdatedAt.IsZero() {

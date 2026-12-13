@@ -36,6 +36,26 @@ type RecapLink struct {
 	// SnapshotLabel is the text an older iOS app sent with a snapshot and
 	// still shows in its list of links; empty for everything else.
 	SnapshotLabel string
+	// CoverFocus frames the preview picture when it is the page's cover; nil
+	// leaves the framing to the page.
+	CoverFocus *Focus
+	// FeaturedClipId is the clip whose poster fronts the highlights, or 0 for
+	// the first one.
+	FeaturedClipId int
+	// ClipsOrdered means Clips are in the sender's order rather than show order.
+	ClipsOrdered bool
+	Portraits    []RecapPortraitPick
+}
+
+// A RecapPortraitPick is a cast member's profile photo the sender chose to
+// show, with its crop as it was when the link was made. Its position in
+// RecapLink.Portraits is its public address.
+type RecapPortraitPick struct {
+	Name      string
+	ImageId   int
+	CropX     float64
+	CropY     float64
+	CropScale float64
 }
 
 // A RecapMediaPick is one photo or video the sender chose, kept server-side
@@ -63,6 +83,12 @@ type RecapClipPick struct {
 	PosterMs     int
 	Title        string
 	Names        []string
+	PosterFocus  *Focus
+	Width        int
+	Height       int
+	// VideoOrder is the video's place among the performance's media, so
+	// clips from a second video follow the first's.
+	VideoOrder int
 
 	personIds []int
 }
@@ -80,6 +106,7 @@ func (p RecapClipPick) poster() ClipBounds {
 // (ADR 0004). Days are UTC midnight; a zero day is no date.
 type PublishedRecap struct {
 	Introduction    string             `json:"introduction,omitempty"`
+	Kind            string             `json:"kind,omitempty"`
 	Noncompetitive  bool               `json:"noncompetitive,omitempty"`
 	EventName       string             `json:"eventName"`
 	SeasonName      string             `json:"seasonName"`
@@ -97,6 +124,9 @@ type PublishedRecap struct {
 	Media []RecapMedia `json:"media"`
 	// Highlights are the link's live clip picks, filled on each read and never stored.
 	Highlights []RecapHighlight `json:"highlights"`
+	// People are the cast with the portraits the sender chose to show, filled
+	// on each read and never stored.
+	People []RecapPerson `json:"people"`
 
 	legacySnapshotLabel string `json:"-"`
 }
@@ -151,17 +181,35 @@ type RecapMedia struct {
 	URL    string `json:"url"`
 	Index  int    `json:"index"`
 	Status string `json:"status,omitempty"`
+	Width  int    `json:"width,omitempty"`
+	Height int    `json:"height,omitempty"`
+	Focus  *Focus `json:"focus,omitempty"`
 }
 
 // RecapHighlight is what a recipient sees of a picked clip: never its id or
 // its video's. URL is its poster; Index is what GetRecapHighlightPlayback
 // takes.
 type RecapHighlight struct {
-	Index  int      `json:"index"`
-	URL    string   `json:"url"`
-	Title  string   `json:"title"`
-	Status string   `json:"status"`
-	Names  []string `json:"names"`
+	Index      int      `json:"index"`
+	URL        string   `json:"url"`
+	Title      string   `json:"title"`
+	Status     string   `json:"status"`
+	Names      []string `json:"names"`
+	DurationMs int      `json:"durationMs"`
+	Width      int      `json:"width,omitempty"`
+	Height     int      `json:"height,omitempty"`
+	Focus      *Focus   `json:"focus,omitempty"`
+	Featured   bool     `json:"featured,omitempty"`
+}
+
+// RecapPerson is a cast member as recipients see them. Portrait is empty
+// unless the sender showed portraits and the photo is still available.
+type RecapPerson struct {
+	Name      string  `json:"name"`
+	Portrait  string  `json:"portrait"`
+	CropX     float64 `json:"cropX"`
+	CropY     float64 `json:"cropY"`
+	CropScale float64 `json:"cropScale"`
 }
 
 // A PublishedResult with Individual set belonged to one dancer; DancerName
@@ -238,7 +286,7 @@ func PackPublishedRoutine(self *PublishedRoutine, buf *vpack.Buffer) {
 }
 
 func PackPublishedRecap(self *PublishedRecap, buf *vpack.Buffer) {
-	version := vpack.Version(5, buf)
+	version := vpack.Version(6, buf)
 	if version < 2 {
 		var subtitle, place, snapshotLabel string
 		vpack.String(&self.EventName, buf)
@@ -268,6 +316,9 @@ func PackPublishedRecap(self *PublishedRecap, buf *vpack.Buffer) {
 	if version >= 5 {
 		vpack.String(&self.Introduction, buf)
 	}
+	if version >= 6 {
+		vpack.String(&self.Kind, buf)
+	}
 }
 
 func PackRecapMediaPick(self *RecapMediaPick, buf *vpack.Buffer) {
@@ -279,7 +330,7 @@ func PackRecapMediaPick(self *RecapMediaPick, buf *vpack.Buffer) {
 }
 
 func PackRecapClipPick(self *RecapClipPick, buf *vpack.Buffer) {
-	version := vpack.Version(2, buf)
+	version := vpack.Version(3, buf)
 	vpack.Int(&self.Routine, buf)
 	vpack.Int(&self.Performance, buf)
 	vpack.Int(&self.AppearanceId, buf)
@@ -291,10 +342,25 @@ func PackRecapClipPick(self *RecapClipPick, buf *vpack.Buffer) {
 	if version >= 2 {
 		vpack.Slice(&self.Names, vpack.String, buf)
 	}
+	if version >= 3 {
+		packOptionalFocus(&self.PosterFocus, buf)
+		vpack.Int(&self.Width, buf)
+		vpack.Int(&self.Height, buf)
+		vpack.Int(&self.VideoOrder, buf)
+	}
+}
+
+func PackRecapPortraitPick(self *RecapPortraitPick, buf *vpack.Buffer) {
+	vpack.Version(1, buf)
+	vpack.String(&self.Name, buf)
+	vpack.Int(&self.ImageId, buf)
+	vpack.Float64(&self.CropX, buf)
+	vpack.Float64(&self.CropY, buf)
+	vpack.Float64(&self.CropScale, buf)
 }
 
 func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
-	version := vpack.Version(6, buf)
+	version := vpack.Version(7, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Int(&self.EventId, buf)
@@ -319,6 +385,12 @@ func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
 	}
 	if version >= 6 {
 		vpack.Int(&self.PreviewClipId, buf)
+	}
+	if version >= 7 {
+		packOptionalFocus(&self.CoverFocus, buf)
+		vpack.Int(&self.FeaturedClipId, buf)
+		vpack.Bool(&self.ClipsOrdered, buf)
+		vpack.Slice(&self.Portraits, PackRecapPortraitPick, buf)
 	}
 }
 
@@ -422,6 +494,15 @@ type RecapInput struct {
 	PreviewClipId   int    `json:"previewClipId,omitempty"`
 	GroupBy         string `json:"groupBy,omitempty"`
 	SortByPlacement bool   `json:"sortByPlacement,omitempty"`
+	// CoverFocus frames the preview picture on the page; omit to let the page choose.
+	CoverFocus *Focus `json:"coverFocus,omitempty"`
+	// FeaturedClipId is one of the picked clips to front the highlights, or 0.
+	FeaturedClipId int `json:"featuredClipId,omitempty"`
+	// ClipOrder lists picked clip ids in the order to play them; empty keeps
+	// show order. Picked clips it leaves out follow in show order.
+	ClipOrder []int `json:"clipOrder,omitempty"`
+	// ShowsPortraits shows cast profile photos; it needs ShowsNames.
+	ShowsPortraits bool `json:"showsPortraits,omitempty"`
 
 	legacySnapshotLabel string `json:"-"`
 }
@@ -508,6 +589,17 @@ type RevokeRecapLinkRequest struct {
 // in the body, never in the request path, so it stays out of URL logs.
 type GetRecapRequest struct {
 	Token string `json:"token"`
+}
+
+type PreviewRecapLinkRequest struct {
+	EventId int        `json:"eventId"`
+	Recap   RecapInput `json:"recap"`
+}
+
+// PreviewRecapLinkResponse is the page a link would show, with media
+// addressed through the family's own signed-in URLs and nothing stored.
+type PreviewRecapLinkResponse struct {
+	Recap PublishedRecap `json:"recap"`
 }
 
 type GetRecapResponse struct {
