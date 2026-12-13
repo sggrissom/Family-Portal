@@ -69,9 +69,14 @@ async function call<T>(request: APIRequestContext, proc: string, data: object): 
 /**
  * Signs a parent up and records one showing of the musical: two acts of
  * portrait video, two group photos, three cast members with roles and
- * profile photos, and 28 tagged clips. Leaves `page` on the event page.
+ * profile photos, and 28 tagged clips unless `scenes` is false. Leaves `page`
+ * on the event page.
  */
-export async function recordProduction(page: Page, request: APIRequestContext) {
+export async function recordProduction(
+  page: Page,
+  request: APIRequestContext,
+  { scenes: withScenes = true } = {}
+) {
   const email = `ui-showcase-${Date.now()}@family-portal.invalid`;
   const signup = await page.request.post("/api/signup", {
     data: {
@@ -201,6 +206,8 @@ export async function recordProduction(page: Page, request: APIRequestContext) {
       cropScale: 2.5,
     });
   }
+  const recorded = { eventId: event.event.id, people: ids, videos: [videoA, videoB] };
+  if (!withScenes) return recorded;
 
   await expect(async () => {
     const made = await rpc.post("/rpc/CreateVideoClip", {
@@ -242,5 +249,5 @@ export async function recordProduction(page: Page, request: APIRequestContext) {
       personIds: sceneCast(i).map(c => ids[c]),
     });
   }
-  return { eventId: event.event.id, people: ids };
+  return recorded;
 }
