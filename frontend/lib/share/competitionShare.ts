@@ -376,7 +376,7 @@ export function competitionShareText(share: CompetitionShare): string {
 
 /** The sender's choices for a hosted link; the server builds the snapshot from the records. Revisions let it refuse results that changed since the sender saw them. */
 export type RecapPresentation = Partial<
-  Pick<server.RecapInput, "coverFocus" | "featuredClipId" | "clipOrder" | "showsPortraits">
+  Pick<server.RecapInput, "coverFocus" | "featuredClipId" | "showsPortraits">
 >;
 
 export function recapLinkInput(
@@ -401,7 +401,6 @@ export function recapLinkInput(
         appearanceId: performance.id,
         revision: revisions.get(performance.id) ?? 0,
         mediaIds: includedIds(performance.media),
-        clipIds: includedIds(performance.clips),
       })),
     })),
     mediaIds: includedIds(share.media),
@@ -413,7 +412,8 @@ export function recapLinkInput(
     featuredClipId: included.has(presentation.featuredClipId ?? 0)
       ? presentation.featuredClipId!
       : 0,
-    clipOrder: (presentation.clipOrder ?? []).filter(id => included.has(id)),
+    includesShowHighlights: true,
+    highlightPersonIds: [],
     showsPortraits: share.showsNames && !!presentation.showsPortraits,
   };
 }

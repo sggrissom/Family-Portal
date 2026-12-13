@@ -68,6 +68,7 @@ const recap = (media: server.RecapMedia[]): server.PublishedRecap => ({
   cover: null,
   media,
   highlights: [],
+  peopleHighlights: [],
   people: [],
   routines: [
     {
@@ -122,6 +123,7 @@ const weekend: server.PublishedRecap = {
   cover: null,
   media: [],
   highlights: [],
+  peopleHighlights: [],
   people: [],
   routines: [
     {

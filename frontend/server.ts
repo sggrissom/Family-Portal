@@ -2615,7 +2615,8 @@ export interface RecapInput {
     sortByPlacement: boolean
     coverFocus: Focus | null
     featuredClipId: number
-    clipOrder: number[]
+    includesShowHighlights: boolean
+    highlightPersonIds: number[]
     showsPortraits: boolean
 }
 
@@ -2648,6 +2649,7 @@ export interface PublishedRecap {
     cover: RecapMedia | null
     media: RecapMedia[]
     highlights: RecapHighlight[]
+    peopleHighlights: RecapPersonHighlights[]
     people: RecapPerson[]
 }
 
@@ -3475,6 +3477,11 @@ export interface RecapHighlight {
     featured: boolean
 }
 
+export interface RecapPersonHighlights {
+    name: string
+    highlights: RecapHighlight[]
+}
+
 export interface RecapPerson {
     name: string
     portrait: string
@@ -3630,7 +3637,6 @@ export interface RecapPerformanceInput {
     appearanceId: number
     revision: number
     mediaIds: number[]
-    clipIds: number[]
 }
 
 export interface PublishedCastMember {

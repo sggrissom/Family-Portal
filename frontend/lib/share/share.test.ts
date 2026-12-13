@@ -308,7 +308,7 @@ describe("competition share", () => {
       routines: [
         {
           entryId: 1,
-          performances: [{ appearanceId: 10, revision: 4, mediaIds: [], clipIds: [] }],
+          performances: [{ appearanceId: 10, revision: 4, mediaIds: [] }],
         },
       ],
       mediaIds: [],
@@ -318,7 +318,8 @@ describe("competition share", () => {
       sortByPlacement: false,
       coverFocus: null,
       featuredClipId: 0,
-      clipOrder: [],
+      includesShowHighlights: true,
+      highlightPersonIds: [],
       showsPortraits: false,
     });
     const shown = choose({ showsNames: true, isSnapshot: true });
@@ -440,7 +441,6 @@ describe("competition share", () => {
     ]);
     expect(share.routines[1].performances[0].clips).toEqual([]);
     const sent = recapLinkInput(share, withMedia());
-    expect(sent.routines.map(r => r.performances[0].clipIds)).toEqual([[71, 73], []]);
     expect(sent.routines[0].performances[0].mediaIds).not.toContain(32);
     expect(recapClipCount(share)).toBe(2);
   });
@@ -452,7 +452,6 @@ describe("competition share", () => {
       "Nov 21, 2026"
     );
     const sent = recapLinkInput(share, withMedia()).routines[0].performances[0];
-    expect(sent.clipIds).toEqual([73]);
     expect(sent.mediaIds).toContain(32);
     expect(recapClipCount(share)).toBe(1);
   });
@@ -463,11 +462,6 @@ describe("competition share", () => {
       { ...options, omitted: new Set([2]) },
       "Nov 21, 2026"
     );
-    expect(
-      recapLinkInput(share, withMedia()).routines.flatMap(r =>
-        r.performances.flatMap(p => p.clipIds)
-      )
-    ).toEqual([]);
     expect(recapClipCount(share)).toBe(0);
   });
 
@@ -479,16 +473,15 @@ describe("competition share", () => {
     );
     const presentation = {
       featuredClipId: 73,
-      clipOrder: [74, 73, 71],
       showsPortraits: true,
       coverFocus: { x: 0.2, y: 0.1 },
     };
     const sent = recapLinkInput(share, withMedia(), undefined, presentation);
-    expect([sent.featuredClipId, sent.clipOrder, sent.showsPortraits]).toEqual([73, [73], true]);
+    expect([sent.featuredClipId, sent.showsPortraits]).toEqual([73, true]);
     expect(sent.coverFocus).toBe(share.preview ? presentation.coverFocus : null);
 
     const left = recapLinkInput(share, withMedia(), undefined, { featuredClipId: 71 });
-    expect([left.featuredClipId, left.clipOrder, left.showsPortraits]).toEqual([0, [], false]);
+    expect([left.featuredClipId, left.showsPortraits]).toEqual([0, false]);
 
     const nameless = recapLinkInput(
       { ...share, showsNames: false },

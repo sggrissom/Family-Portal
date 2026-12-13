@@ -1189,15 +1189,17 @@ reach it.
   family's media is refused with "That recap includes a photo or video that
   isn't in this event". A video still processing is accepted. An empty or
   missing list sends the performance text-only.
-- Each performance may also send `clipIds`, the clips the sender left ticked
-  from the videos attached to that performance (all of them by default, and
-  independent of whether the whole video is ticked). The server freezes each
-  clip's bounds, poster and title into the link, so later clip edits don't
-  reach it, and renders the stretch into its own file. A clip whose video is
-  no longer attached to that performance, failed or deleted, a clip with
-  nothing playable left, and an unknown or repeated id are skipped; another
-  family's clip is refused like its media. Older apps that send no `clipIds`
-  create links without clips.
+- The recap chooses which highlights (see Highlights) to include:
+  `includesShowHighlights` for the show's, and `highlightPersonIds` for the
+  cast members whose highlights to include. Offer every non-empty set, ticked.
+  When names are hidden, `highlightPersonIds` is ignored and only the show's
+  highlights are carried. When the link is made, the server copies each
+  included set's clips in the set's order, freezing each clip's bounds,
+  poster, title and framing, so later curating and clip edits don't reach the
+  link, and renders each stretch into its own file. A clip no longer allowed
+  in the event's highlights is skipped, and a set left empty isn't carried. A
+  person not in the event's cast is ignored. Older apps that send neither
+  field create links without highlights.
 - The recap itself may send `mediaIds` for the event's own photos and videos
   (team photo, venue), ticked by default like a performance's. Each must be
   attached to this event; it is skipped or refused the same way.
@@ -1209,23 +1211,19 @@ reach it.
   poster before then); anything else is refused with "Choose a preview picture
   from the photos and videos in the link". A preview whose item was skipped
   becomes 0.
-- Instead of `previewMediaId`, the recap may send `previewClipId`: one of the
-  ticked `clipIds`, whose poster as frozen into the link becomes the preview.
-  Offer ticked clips of ready videos that have a poster, after the photos and
-  videos. Sending both, or a clip that isn't ticked or whose video isn't
-  ready, is refused with the same error; a clip that was skipped becomes no
-  image. Older apps that send neither keep working.
+- Instead of `previewMediaId`, the recap may send `previewClipId`: a clip in
+  one of the included highlights, whose poster as frozen into the link becomes
+  the preview. Offer those clips of ready videos that have a poster, after the
+  photos and videos. Sending both, or a clip outside the included highlights
+  or whose video isn't ready, is refused with the same error. Older apps that
+  send neither keep working.
 - The recap may also send how the page is presented. All of it is optional,
   and older apps that send none of it get the defaults:
   - `coverFocus` `{x, y}`: the point of the preview picture that the page's
     cropped cover keeps in view. It is ignored when there is no preview.
-  - `featuredClipId`: one of the ticked `clipIds`, whose poster fronts the
-    page's Watch button. Anything else becomes 0, and the page then fronts the
-    first clip ready to play.
-  - `clipOrder`: ticked clip ids in the order the highlights play. Ids not
-    ticked are dropped, and clips left out follow in show order. Send `[]` for
-    show order (by day, routine, performance, the video's place on the
-    performance, then start time).
+  - `featuredClipId`: a clip in the included highlights, whose poster fronts
+    the page's Watch button. Anything else becomes 0, and the page then fronts
+    the first clip ready to play.
   - `showsPortraits`: when names are shown, also show each named cast
     member's profile photo, if it is one the family page would show (a ready
     photo of the person, in the family). It is false by default and ignored
@@ -1269,9 +1267,12 @@ reach it.
   medium copy, only while the link is live, and only while the photo is still
   that person's profile photo and one the family page would show. Every other
   case gets the same 404. The crop fields frame it as the profile does.
-  The recap's `highlights` holds its picked clips as `{index, url, title,
+  The recap's `highlights` holds the show's highlights as `{index, url, title,
   status, names, durationMs, width, height, focus, featured}`, in the order
-  they play: `title` is the clip's title when the link was made (may be
+  they play. `peopleHighlights` holds each included person's highlights as
+  `{name, highlights}`, by name, with items of the same shape; a person whose
+  clips have all dropped out is left off. Both are always lists. A clip in
+  more than one set has the same `index` in each. `title` is the clip's title when the link was made (may be
   empty), `names` the people tagged on the clip then, limited to the cast of
   the routines the recap includes (always a list; empty when the sender hid
   names, and for links made before names were kept), `status` is "ready" or "processing" (the clip's own file is still
@@ -1280,14 +1281,10 @@ reach it.
   clip's file, and until that is ready the clip's current poster if it hasn't
   moved since (404 otherwise). A highlight
   drops out when its clip or video is deleted, its video is taken off the
-  performance, or its file couldn't be made. Links made before clips have an
-  empty list. `durationMs` is the clip's length. `width` and `height` are its
+  performance, or its file couldn't be made. Links made before highlights
+  were copied from the event's sets have empty lists. `durationMs` is the clip's length. `width` and `height` are its
   video's size when the link was made (0 for older links). `focus` is its
-  poster focus then. `featured` marks the sender's featured clip. The web page
-  fronts the highlights with the featured clip's poster under one Watch button. It
-  shows the clips as compact tiles with a chip per name (plus Everyone) that
-  narrows the tiles and the Watch button, and plays them in a full-screen
-  player that moves from clip to clip on one video element.
+  poster focus then. `featured` marks the sender's featured clip.
 - `GetRecapVideoPlayback { token, index }` answers without signing in, for the
   video at `/recap/<token>/media/<index>`. It returns `{status, playbackUrl,
   mimeType, expiresAt}`: a signed address to the playback copy only (no

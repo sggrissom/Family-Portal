@@ -97,7 +97,6 @@ function presentation(state: RecapLinksState): RecapPresentation {
   return {
     coverFocus: state.coverFocus,
     featuredClipId: state.featuredClipId,
-    clipOrder: state.clipOrder,
     showsPortraits: state.showsPortraits,
   };
 }
