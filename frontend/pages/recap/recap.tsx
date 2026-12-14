@@ -192,7 +192,7 @@ const PhotoViewer = ({ viewer }: { viewer: Viewer }) => {
           </span>
         )}
         {photo.downloadUrl && (
-          <a className="recap-viewer-close" href={photo.downloadUrl} download>
+          <a className="recap-viewer-close" href={uploadUrl(photo.downloadUrl)} download>
             {text.downloadPhoto}
           </a>
         )}
@@ -768,7 +768,7 @@ const VideoList = ({ media, token }: { media: server.RecapMedia[]; token: string
           {video.downloadUrl && (
             <a
               className="recap-download"
-              href={video.downloadUrl}
+              href={uploadUrl(video.downloadUrl)}
               download
               aria-label={copy.share.recapPage.downloadVideoNumber(n + 1)}
             >
