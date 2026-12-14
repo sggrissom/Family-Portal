@@ -262,7 +262,7 @@ block(`
 `);
 
 block(`
-.recap-link-portraits small {
+.recap-link-media-option small {
   display: block;
 }
 `);

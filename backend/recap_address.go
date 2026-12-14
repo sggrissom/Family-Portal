@@ -12,6 +12,7 @@ import (
 type recapAddress interface {
 	media(tx *vbolt.Tx, link RecapLink, pick RecapMediaPick) (Image, bool)
 	mediaURL(image Image, index int) string
+	downloadURL(url string) string
 	highlight(tx *vbolt.Tx, link RecapLink, index int) (status, url string, ok bool)
 	clipCover(tx *vbolt.Tx, link RecapLink) (index int, url string, ok bool)
 	portrait(tx *vbolt.Tx, link RecapLink, index int) (url string, ok bool)
@@ -25,6 +26,10 @@ func (a publicRecapAddress) media(tx *vbolt.Tx, link RecapLink, pick RecapMediaP
 
 func (a publicRecapAddress) mediaURL(_ Image, index int) string {
 	return recapMediaURL(a.token, index)
+}
+
+func (a publicRecapAddress) downloadURL(url string) string {
+	return url + "?download=1"
 }
 
 func (a publicRecapAddress) highlight(tx *vbolt.Tx, link RecapLink, index int) (string, string, bool) {
@@ -68,6 +73,8 @@ func (familyRecapAddress) media(tx *vbolt.Tx, link RecapLink, pick RecapMediaPic
 func (familyRecapAddress) mediaURL(image Image, _ int) string {
 	return fmt.Sprintf("/api/photo/%d/large", image.Id)
 }
+
+func (familyRecapAddress) downloadURL(string) string { return "" }
 
 func (familyRecapAddress) highlight(tx *vbolt.Tx, link RecapLink, index int) (string, string, bool) {
 	pick := link.Clips[index]

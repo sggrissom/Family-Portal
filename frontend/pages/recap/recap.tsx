@@ -55,8 +55,10 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
   return [null, err || "Couldn't load these results"];
 }
 
+type ViewerPhoto = Pick<server.RecapMedia, "url" | "downloadUrl">;
+
 type Viewer = {
-  urls: string[];
+  photos: ViewerPhoto[];
   at: number;
   opener: HTMLElement | null;
   touchX: number | null;
@@ -64,11 +66,11 @@ type Viewer = {
 };
 
 const useViewer = vlens.declareHook(
-  (key: string): Viewer => ({ urls: [], at: 0, opener: null, touchX: null, onKey: null })
+  (key: string): Viewer => ({ photos: [], at: 0, opener: null, touchX: null, onKey: null })
 );
 
-function openPhoto(viewer: Viewer, urls: string[], at: number, event?: Event) {
-  viewer.urls = urls;
+function openPhoto(viewer: Viewer, photos: ViewerPhoto[], at: number, event?: Event) {
+  viewer.photos = photos;
   viewer.at = at;
   viewer.opener = (event?.currentTarget as HTMLElement | null) ?? null;
   lockPage(true);
@@ -80,7 +82,7 @@ function openPhoto(viewer: Viewer, urls: string[], at: number, event?: Event) {
 }
 
 function closePhoto(viewer: Viewer) {
-  viewer.urls = [];
+  viewer.photos = [];
   lockPage(false);
   if (viewer.onKey) document.removeEventListener("keydown", viewer.onKey);
   viewer.onKey = null;
@@ -92,7 +94,7 @@ function closePhoto(viewer: Viewer) {
 function stepPhoto(viewer: Viewer, direction: 1 | -1, event?: Event) {
   event?.stopPropagation();
   const at = viewer.at + direction;
-  if (at < 0 || at >= viewer.urls.length) return;
+  if (at < 0 || at >= viewer.photos.length) return;
   viewer.at = at;
   vlens.scheduleRedraw();
 }
@@ -155,30 +157,26 @@ export const RecapPage = ({
       </main>
       <footer className="recap-footer">{copy.share.recapPage.sharedFrom}</footer>
       <HighlightsPlayer player={player} />
-      {viewer.urls.length > 0 && <PhotoViewer viewer={viewer} />}
+      {viewer.photos.length > 0 && <PhotoViewer viewer={viewer} />}
     </div>
   );
 };
 
 const PhotoViewer = ({ viewer }: { viewer: Viewer }) => {
   const text = copy.share.recapPage;
-  const many = viewer.urls.length > 1;
+  const photo = viewer.photos[viewer.at];
+  const many = viewer.photos.length > 1;
   return (
     <div
       className="recap-viewer"
       role="dialog"
       aria-modal="true"
-      aria-label={many ? text.photoPosition(viewer.at + 1, viewer.urls.length) : text.photo}
+      aria-label={many ? text.photoPosition(viewer.at + 1, viewer.photos.length) : text.photo}
       onClick={vlens.cachePartial(closePhoto, viewer)}
       onTouchStart={vlens.cachePartial(onViewerTouchStart, viewer)}
       onTouchEnd={vlens.cachePartial(onViewerTouchEnd, viewer)}
     >
-      <img
-        key={viewer.urls[viewer.at]}
-        src={viewer.urls[viewer.at]}
-        alt={text.photo}
-        onClick={stopTap}
-      />
+      <img key={photo.url} src={photo.url} alt={text.photo} onClick={stopTap} />
       <div className="recap-viewer-bar" onClick={stopTap}>
         <button
           type="button"
@@ -190,8 +188,13 @@ const PhotoViewer = ({ viewer }: { viewer: Viewer }) => {
         </button>
         {many && (
           <span className="recap-viewer-count">
-            {text.position(viewer.at + 1, viewer.urls.length)}
+            {text.position(viewer.at + 1, viewer.photos.length)}
           </span>
+        )}
+        {photo.downloadUrl && (
+          <a className="recap-viewer-close" href={photo.downloadUrl} download>
+            {text.downloadPhoto}
+          </a>
         )}
       </div>
       {many && (
@@ -209,7 +212,7 @@ const PhotoViewer = ({ viewer }: { viewer: Viewer }) => {
             type="button"
             className="recap-viewer-step is-next"
             aria-label={text.nextPhoto}
-            disabled={viewer.at === viewer.urls.length - 1}
+            disabled={viewer.at === viewer.photos.length - 1}
             onClick={vlens.cachePartial(stepPhoto, viewer, 1)}
           >
             ›
@@ -626,7 +629,14 @@ const Cover = ({
           type="button"
           className="recap-cover-image"
           aria-label={copy.share.recapPage.openCover}
-          onClick={event => openPhoto(viewer, [media.url], 0, event)}
+          onClick={event =>
+            openPhoto(
+              viewer,
+              [media.kind === "photo" ? media : { url: media.url, downloadUrl: "" }],
+              0,
+              event
+            )
+          }
         >
           <img src={media.url} alt="" style={{ objectPosition: focusPosition(media) }} />
         </button>
@@ -753,7 +763,19 @@ const VideoList = ({ media, token }: { media: server.RecapMedia[]; token: string
   return (
     <div className="recap-videos">
       {videos.map((video, n) => (
-        <RecapVideo key={video.url} video={video} token={token} number={n + 1} />
+        <div key={video.url} className="recap-video-item">
+          <RecapVideo video={video} token={token} number={n + 1} />
+          {video.downloadUrl && (
+            <a
+              className="recap-download"
+              href={video.downloadUrl}
+              download
+              aria-label={copy.share.recapPage.downloadVideoNumber(n + 1)}
+            >
+              {copy.share.recapPage.downloadVideo}
+            </a>
+          )}
+        </div>
       ))}
     </div>
   );
@@ -1030,7 +1052,6 @@ const PhotoRow = ({
 }) => {
   const photos = media.filter(item => item.kind === "photo");
   if (photos.length === 0) return null;
-  const urls = photos.map(photo => photo.url);
   const row = (items: server.RecapMedia[], offset: number) => (
     <div className={`recap-photos ${className}`.trim()}>
       {items.map((photo, n) => (
@@ -1039,7 +1060,7 @@ const PhotoRow = ({
           type="button"
           className={`recap-photo${isPortrait(photo) ? " is-portrait" : ""}`}
           aria-label={copy.share.recapPage.openPhoto(n + firstNumber + offset)}
-          onClick={event => openPhoto(viewer, urls, n + offset, event)}
+          onClick={event => openPhoto(viewer, photos, n + offset, event)}
         >
           <img
             src={`${photo.url}?size=medium`}

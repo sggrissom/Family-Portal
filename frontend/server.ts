@@ -2617,6 +2617,7 @@ export interface RecapInput {
     includesShowHighlights: boolean
     highlightPersonIds: number[]
     showsPortraits: boolean
+    allowsDownloads: boolean
 }
 
 export interface RecapLinkView {
@@ -2628,6 +2629,7 @@ export interface RecapLinkView {
     canRevoke: boolean
     routineCount: number
     isSnapshot: boolean
+    allowsDownloads: boolean
     snapshotLabel: string
 }
 
@@ -3454,6 +3456,7 @@ export interface PublishedRoutine {
 }
 
 export interface RecapMedia {
+    downloadUrl: string
     kind: string
     url: string
     index: number
@@ -3464,6 +3467,7 @@ export interface RecapMedia {
 }
 
 export interface RecapHighlight {
+    downloadUrl: string
     index: number
     url: string
     title: string

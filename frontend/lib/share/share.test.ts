@@ -320,6 +320,7 @@ describe("competition share", () => {
       includesShowHighlights: false,
       highlightPersonIds: [],
       showsPortraits: false,
+      allowsDownloads: false,
     });
     const shown = choose({ showsNames: true, isSnapshot: true });
     expect([shown.showsNames, shown.isSnapshot]).toEqual([true, true]);
@@ -504,9 +505,14 @@ describe("competition share", () => {
 
   it("sends portraits and cover framing only within what the link shares", () => {
     const share = shareOf();
-    const presentation = { showsPortraits: true, coverFocus: { x: 0.2, y: 0.1 } };
+    const presentation = {
+      showsPortraits: true,
+      allowsDownloads: true,
+      coverFocus: { x: 0.2, y: 0.1 },
+    };
     const sent = recapLinkInput(share, withMedia(), undefined, presentation);
     expect(sent.showsPortraits).toBe(true);
+    expect(sent.allowsDownloads).toBe(true);
     expect(sent.coverFocus).toBe(share.preview ? presentation.coverFocus : null);
 
     const nameless = recapLinkInput(
@@ -516,6 +522,7 @@ describe("competition share", () => {
       presentation
     );
     expect(nameless.showsPortraits).toBe(false);
+    expect(nameless.allowsDownloads).toBe(true);
     const coverless = recapLinkInput(
       { ...share, preview: null },
       withMedia(),

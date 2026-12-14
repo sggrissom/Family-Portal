@@ -200,12 +200,13 @@ func canRevokeRecapLink(tx *vbolt.Tx, user User, link RecapLink) bool {
 
 func recapLinkView(tx *vbolt.Tx, user User, link RecapLink, now time.Time) RecapLinkView {
 	view := RecapLinkView{
-		Id:           link.Id,
-		CreatedAt:    link.CreatedAt,
-		Expired:      !link.liveAt(now),
-		CanRevoke:    canRevokeRecapLink(tx, user, link),
-		RoutineCount: len(link.Recap.Routines),
-		IsSnapshot:   link.Recap.IsSnapshot,
+		Id:              link.Id,
+		CreatedAt:       link.CreatedAt,
+		Expired:         !link.liveAt(now),
+		CanRevoke:       canRevokeRecapLink(tx, user, link),
+		RoutineCount:    len(link.Recap.Routines),
+		IsSnapshot:      link.Recap.IsSnapshot,
+		AllowsDownloads: link.AllowsDownloads,
 
 		SnapshotLabel: link.SnapshotLabel,
 	}
@@ -292,10 +293,11 @@ func newRecapLink(tx *vbolt.Tx, event Event, in RecapInput) (RecapLink, error) {
 		Media:    picks,
 		Clips:    clips,
 
-		PreviewImageId: previewId,
-		PreviewClipId:  previewClipId,
-		SnapshotLabel:  in.legacySnapshotLabel,
-		HighlightSets:  sets,
+		PreviewImageId:  previewId,
+		PreviewClipId:   previewClipId,
+		SnapshotLabel:   in.legacySnapshotLabel,
+		HighlightSets:   sets,
+		AllowsDownloads: in.AllowsDownloads,
 	}
 	if previewId != 0 || previewClipId != 0 {
 		link.CoverFocus = in.CoverFocus.clamped()
