@@ -383,7 +383,9 @@ export function competitionShareText(share: CompetitionShare): string {
 }
 
 /** The sender's choices for a hosted link; the server builds the snapshot from the records. Revisions let it refuse results that changed since the sender saw them. */
-export type RecapPresentation = Partial<Pick<server.RecapInput, "coverFocus" | "showsPortraits">>;
+export type RecapPresentation = Partial<
+  Pick<server.RecapInput, "coverFocus" | "showsPortraits" | "allowsDownloads">
+>;
 
 export function recapLinkInput(
   share: CompetitionShare,
@@ -418,6 +420,7 @@ export function recapLinkInput(
       ? sets.filter(set => set.personId !== 0).map(set => set.personId)
       : [],
     showsPortraits: share.showsNames && !!presentation.showsPortraits,
+    allowsDownloads: !!presentation.allowsDownloads,
   };
 }
 

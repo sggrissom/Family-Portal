@@ -719,6 +719,10 @@ export const copy = {
       highlightsLoading: "Loading highlights…",
       highlightsFailed: "Couldn't load the highlights. Try again before creating a link.",
       coverClip: (title: string) => (title ? `Clip, ${title}` : "Clip"),
+      allowsDownloads: "Allow media downloads",
+      allowsDownloadsNote:
+        "Anyone with the link can save the shared photos, videos, and highlight clips.",
+      downloadsEnabled: "Downloads enabled",
       showsPortraits: "Show cast profile photos",
       showsPortraitsNote: "Only the profile photos of people in this recap, at a small size.",
       previewPage: "Preview page",
@@ -742,6 +746,12 @@ export const copy = {
       sharedFrom: "Shared from Family Record",
       openPhoto: (n: number) => `Open photo ${n}`,
       photo: "Photo",
+      downloadPhoto: "Download photo",
+      downloadVideo: "Download video",
+      downloadVideoNumber: (n: number) => `Download video ${n}`,
+      downloadClip: "Download clip",
+      downloadClipNamed: (n: number, title: string) =>
+        `Download clip ${n}${title ? `, ${title}` : ""}`,
       close: "Close",
       video: (n: number) => `Video ${n}`,
       playVideo: (n: number) => `Play video ${n}`,

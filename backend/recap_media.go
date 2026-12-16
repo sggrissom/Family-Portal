@@ -97,6 +97,9 @@ func addLiveRecapMedia(tx *vbolt.Tx, link RecapLink, at recapAddress, recap *Pub
 			continue
 		}
 		media := recapMediaView(image, at.mediaURL(image, i), i)
+		if link.AllowsDownloads && image.Status == PhotoReady && (!image.IsVideo() || image.PlaybackKey != "") {
+			media.DownloadURL = at.downloadURL(media.URL)
+		}
 		*dst = append(*dst, media)
 		if recap.Cover == nil && pick.ImageId == link.PreviewImageId && image.Status == PhotoReady {
 			cover := media
@@ -118,13 +121,10 @@ func recapMediaView(image Image, url string, index int) RecapMedia {
 	return media
 }
 
-func recapMediaAt(tx *vbolt.Tx, token, indexText string) (Image, bool) {
-	index, err := strconv.Atoi(indexText)
-	if err != nil || strconv.Itoa(index) != indexText {
-		return Image{}, false
-	}
-	_, image, ok := recapLinkMediaAt(tx, token, index)
-	return image, ok
+func recapMediaIndex(r *http.Request) (int, bool) {
+	text := r.PathValue("index")
+	index, err := strconv.Atoi(text)
+	return index, err == nil && index >= 0 && strconv.Itoa(index) == text
 }
 
 func recapLinkMediaAt(tx *vbolt.Tx, token string, index int) (RecapLink, Image, bool) {
@@ -188,16 +188,50 @@ var recapMediaSizes = map[string]ImageSize{"": XLargeSize, MediumSize.Name: Medi
 func serveRecapMedia(w http.ResponseWriter, r *http.Request) {
 	setRecapHeaders(w)
 	size, sized := recapMediaSizes[r.URL.Query().Get("size")]
-	var image Image
-	var ok bool
-	if sized {
-		vbolt.WithReadTx(appDb, func(tx *vbolt.Tx) {
-			image, ok = recapMediaAt(tx, r.PathValue("token"), r.PathValue("index"))
-		})
-	}
-	if !ok || image.Status != PhotoReady {
+	index, validIndex := recapMediaIndex(r)
+	if !sized || !validIndex {
 		http.NotFound(w, r)
 		return
 	}
-	servePhotoVariant(w, r, image, size)
+	var link RecapLink
+	var image Image
+	var ok bool
+	vbolt.WithReadTx(appDb, func(tx *vbolt.Tx) {
+		link, image, ok = recapLinkMediaAt(tx, r.PathValue("token"), index)
+	})
+	download := r.URL.Query().Has("download")
+	if !ok || image.Status != PhotoReady || (download && !link.AllowsDownloads) {
+		http.NotFound(w, r)
+		return
+	}
+	if !download {
+		servePhotoVariant(w, r, image, size)
+		return
+	}
+	if image.IsVideo() {
+		redirectRecapDownload(w, r, link, image.PlaybackKey, fmt.Sprintf("recap-video-%d.mp4", index+1))
+		return
+	}
+	serveNamedPhotoVariant(w, r, image, XLargeSize, fmt.Sprintf("recap-photo-%d", index+1))
+}
+
+// Downloads use the same processed videos as playback, with a fresh signed
+// attachment URL on each request so large files still go directly to storage.
+func redirectRecapDownload(w http.ResponseWriter, r *http.Request, link RecapLink, key, name string) {
+	store := activeMediaStore()
+	ttl := min(time.Minute, recapPlaybackTTLFor(link, time.Now()))
+	// S3 signs in whole seconds. Avoid signing an expired link or letting the
+	// store substitute its default TTL when the link expires during the lookup.
+	if store == nil || key == "" || ttl < time.Second {
+		http.NotFound(w, r)
+		return
+	}
+	url, _, err := store.PlaybackURL(key, MediaURLOptions{
+		ContentType: playbackContentType, DownloadName: name, TTL: ttl,
+	})
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	http.Redirect(w, r, url, http.StatusFound)
 }

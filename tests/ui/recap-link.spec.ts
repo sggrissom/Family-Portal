@@ -123,6 +123,9 @@ test("a recap link opens signed out with its preview card, event and performance
     await dialog.getByLabel("Group by").selectOption("none");
     await dialog.getByLabel("Sort by placement").check();
     await dialog.getByLabel("Link works for").selectOption({ label: "7 days" });
+    const downloads = dialog.getByRole("checkbox", { name: /^Allow media downloads/ });
+    await expect(downloads).not.toBeChecked();
+    await downloads.check();
     await dialog.getByRole("button", { name: "Create recap link" }).click();
     await expect(
       dialog.getByText("Publish 1 routine, 1 video and 2 photos without names, working for 7 days?")
@@ -209,6 +212,9 @@ test("a recap link opens signed out with its preview card, event and performance
     const stream = await phone.request.get(body.playbackUrl, { headers: { Range: "bytes=0-99" } });
     expect(stream.status()).toBe(206);
     expect(stream.headers()["content-type"]).toBe("video/mp4");
+    const download = phone.waitForEvent("download", { timeout: 10_000 });
+    await videos.getByRole("link", { name: "Download video 1" }).click();
+    expect((await download).suggestedFilename()).toBe("recap-video-3.mp4");
   });
 
   await test.step("one tap on the poster's play button starts the video on native controls", async () => {
@@ -237,6 +243,9 @@ test("a recap link opens signed out with its preview card, event and performance
     await row.getByRole("button", { name: "Open photo 1" }).click();
     const viewer = phone.getByRole("dialog", { name: "Photo" });
     await expect(viewer.locator("img")).toHaveAttribute("src", photoUrl);
+    const download = phone.waitForEvent("download", { timeout: 10_000 });
+    await viewer.getByRole("link", { name: "Download photo" }).click();
+    expect((await download).suggestedFilename()).toMatch(/^recap-photo-2\./);
     await viewer.getByRole("button", { name: "Close" }).click();
     await expect(viewer).toHaveCount(0);
 
@@ -307,6 +316,8 @@ test("a recap link opens signed out with its preview card, event and performance
     await expect(phone.getByRole("heading", { name: "Crew Battle" })).toHaveCount(0);
     expect((await phone.request.get(photoUrl)).status()).toBe(404);
     expect((await phone.request.get(posterUrl)).status()).toBe(404);
+    expect((await phone.request.get(`${posterUrl}?download=1`)).status()).toBe(404);
+    expect((await phone.request.get(`${photoUrl}?download=1`)).status()).toBe(404);
     const playback = await phone.request.post("/rpc/GetRecapVideoPlayback", {
       data: { token: recapPath.split("/").pop(), index: 2 },
     });

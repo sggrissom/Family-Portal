@@ -736,6 +736,25 @@ block(`
 `);
 
 block(`
+.recap-video-item {
+  display: grid;
+  justify-items: center;
+}
+`);
+
+block(`
+.recap-download {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--recap-accent);
+  font-size: 0.875rem;
+  text-underline-offset: 0.2em;
+}
+`);
+
+block(`
 .recap-event-media {
   display: grid;
   gap: 14px;
@@ -1015,6 +1034,7 @@ block(`
   color: #f2e8d5;
   font: inherit;
   font-size: 0.875rem;
+  text-decoration: none;
   cursor: pointer;
 }
 `);

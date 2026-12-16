@@ -2,6 +2,7 @@ package backend
 
 import (
 	"fmt"
+	"mime"
 	"net/http"
 	"os"
 	"strconv"
@@ -382,10 +383,17 @@ func serveFamilyPagePhoto(w http.ResponseWriter, r *http.Request) {
 // servePhotoVariant serves a re-encoded copy in the best format the client
 // takes, never the original, so no camera metadata leaves with it.
 func servePhotoVariant(w http.ResponseWriter, r *http.Request, image Image, size ImageSize) {
+	serveNamedPhotoVariant(w, r, image, size, "")
+}
+
+func serveNamedPhotoVariant(w http.ResponseWriter, r *http.Request, image Image, size ImageSize, name string) {
 	for _, format := range []string{GetOptimalImageFormat(r.Header.Get("Accept")), "jpeg"} {
 		path := photoVariantPath(image.FilePath, size.Name, format)
 		if _, err := os.Stat(path); err == nil {
-			_, contentType := photoFormatFile(format)
+			ext, contentType := photoFormatFile(format)
+			if name != "" {
+				w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name + ext}))
+			}
 			w.Header().Set("Content-Type", contentType)
 			w.Header().Set("Vary", "Accept")
 			http.ServeFile(w, r, path)
