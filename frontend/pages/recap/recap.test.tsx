@@ -219,7 +219,16 @@ describe("recap page", () => {
     const url = `/recap/${token}/media/0`;
     const shown = recap([]);
     shown.routines[0].performances[0].media = [
-      { kind: "photo", url, index: 0, status: "", width: 0, height: 0, focus: null },
+      {
+        kind: "photo",
+        url,
+        downloadUrl: "",
+        index: 0,
+        status: "",
+        width: 0,
+        height: 0,
+        focus: null,
+      },
     ];
     const page = expand(
       view(`/recap/${token}`, "/recap", { createdAt: "2026-11-14T18:00:00Z", recap: shown })
@@ -236,6 +245,7 @@ describe("recap page", () => {
           {
             kind: "video",
             url: "/somewhere/else.jpg",
+            downloadUrl: "",
             index: 4,
             status: "ready",
             width: 0,
@@ -362,6 +372,7 @@ describe("recap cover photo", () => {
   const media = (n: number): server.RecapMedia => ({
     kind: "photo",
     url: `/recap/${token}/media/${n}`,
+    downloadUrl: "",
     index: n,
     status: "",
     width: 0,
@@ -698,7 +709,16 @@ describe("recap days", () => {
     };
     const conga = named("Conga", ["Maia"], 1);
     conga.performances[0].media = [
-      { kind: "video", url: "/video", index: 0, status: "ready", width: 0, height: 0, focus: null },
+      {
+        kind: "video",
+        url: "/video",
+        downloadUrl: "",
+        index: 0,
+        status: "ready",
+        width: 0,
+        height: 0,
+        focus: null,
+      },
     ];
     const shown = page({
       ...program(
@@ -752,7 +772,16 @@ describe("recap video", () => {
   const withVideo = (status = "ready") => {
     const shown = structuredClone(weekend);
     shown.routines[0].performances[0].media = [
-      { kind: "video", url: poster, index: 2, status, width: 0, height: 0, focus: null },
+      {
+        kind: "video",
+        url: poster,
+        downloadUrl: "",
+        index: 2,
+        status,
+        width: 0,
+        height: 0,
+        focus: null,
+      },
     ];
     return shown;
   };
@@ -947,6 +976,7 @@ describe("recap highlights", () => {
   const highlight = (index: number, fields: Partial<server.RecapHighlight> = {}) => ({
     index,
     url: poster(index),
+    downloadUrl: "",
     title: "",
     status: "ready",
     names: [],
@@ -1388,7 +1418,16 @@ describe("recap photos", () => {
     const url = `/recap/${token}/media/0`;
     const shown = structuredClone(weekend);
     shown.routines[0].performances[0].media = [
-      { kind: "photo", url, index: 0, status: "", width: 0, height: 0, focus: null },
+      {
+        kind: "photo",
+        url,
+        downloadUrl: "",
+        index: 0,
+        status: "",
+        width: 0,
+        height: 0,
+        focus: null,
+      },
     ];
     const before = page(shown);
     findAll(before, n => n.props?.["aria-label"] === "Open photo 1")[0].props.onClick();

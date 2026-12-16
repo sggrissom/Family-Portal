@@ -677,6 +677,16 @@ export const ClipGallery = ({
                   </span>
                 )}
               </button>
+              {highlight.downloadUrl && (
+                <a
+                  className="recap-download"
+                  href={uploadUrl(highlight.downloadUrl)}
+                  download
+                  aria-label={text.downloadClipNamed(n + 1, label)}
+                >
+                  {text.downloadClip}
+                </a>
+              )}
             </li>
           );
         })}

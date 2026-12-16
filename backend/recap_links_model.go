@@ -42,7 +42,8 @@ type RecapLink struct {
 	Portraits  []RecapPortraitPick
 	// HighlightSets are the highlights the link copied, the show's first,
 	// each listing positions in Clips in the set's order.
-	HighlightSets []RecapHighlightSetPick
+	HighlightSets   []RecapHighlightSetPick
+	AllowsDownloads bool
 }
 
 // A RecapHighlightSetPick is one set of highlights as the link copied it:
@@ -183,28 +184,30 @@ const (
 // A video's URL is its poster; Status is set only for videos. Index is the
 // item's place in the link, which GetRecapVideoPlayback takes.
 type RecapMedia struct {
-	Kind   string `json:"kind"`
-	URL    string `json:"url"`
-	Index  int    `json:"index"`
-	Status string `json:"status,omitempty"`
-	Width  int    `json:"width,omitempty"`
-	Height int    `json:"height,omitempty"`
-	Focus  *Focus `json:"focus,omitempty"`
+	DownloadURL string `json:"downloadUrl,omitempty"`
+	Kind        string `json:"kind"`
+	URL         string `json:"url"`
+	Index       int    `json:"index"`
+	Status      string `json:"status,omitempty"`
+	Width       int    `json:"width,omitempty"`
+	Height      int    `json:"height,omitempty"`
+	Focus       *Focus `json:"focus,omitempty"`
 }
 
 // RecapHighlight is what a recipient sees of a picked clip: never its id or
 // its video's. URL is its poster; Index is what GetRecapHighlightPlayback
 // takes.
 type RecapHighlight struct {
-	Index      int      `json:"index"`
-	URL        string   `json:"url"`
-	Title      string   `json:"title"`
-	Status     string   `json:"status"`
-	Names      []string `json:"names"`
-	DurationMs int      `json:"durationMs"`
-	Width      int      `json:"width,omitempty"`
-	Height     int      `json:"height,omitempty"`
-	Focus      *Focus   `json:"focus,omitempty"`
+	DownloadURL string   `json:"downloadUrl,omitempty"`
+	Index       int      `json:"index"`
+	URL         string   `json:"url"`
+	Title       string   `json:"title"`
+	Status      string   `json:"status"`
+	Names       []string `json:"names"`
+	DurationMs  int      `json:"durationMs"`
+	Width       int      `json:"width,omitempty"`
+	Height      int      `json:"height,omitempty"`
+	Focus       *Focus   `json:"focus,omitempty"`
 }
 
 type RecapPersonHighlights struct {
@@ -382,7 +385,7 @@ func PackRecapPortraitPick(self *RecapPortraitPick, buf *vpack.Buffer) {
 }
 
 func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
-	version := vpack.Version(9, buf)
+	version := vpack.Version(10, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.Int(&self.EventId, buf)
@@ -422,6 +425,9 @@ func PackRecapLink(self *RecapLink, buf *vpack.Buffer) {
 	}
 	if version >= 8 {
 		vpack.Slice(&self.HighlightSets, packRecapHighlightSetPick, buf)
+	}
+	if version >= 10 {
+		vpack.Bool(&self.AllowsDownloads, buf)
 	}
 }
 
@@ -533,7 +539,8 @@ type RecapInput struct {
 	// ignored when names are hidden.
 	HighlightPersonIds []int `json:"highlightPersonIds,omitempty"`
 	// ShowsPortraits shows cast profile photos; it needs ShowsNames.
-	ShowsPortraits bool `json:"showsPortraits,omitempty"`
+	ShowsPortraits  bool `json:"showsPortraits,omitempty"`
+	AllowsDownloads bool `json:"allowsDownloads,omitempty"`
 
 	legacySnapshotLabel string `json:"-"`
 }
@@ -585,14 +592,15 @@ type CreateRecapLinkRequest struct {
 }
 
 type RecapLinkView struct {
-	Id            int        `json:"id"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	ExpiresAt     *time.Time `json:"expiresAt,omitempty"`
-	Expired       bool       `json:"expired"`
-	CreatedByName string     `json:"createdByName"`
-	CanRevoke     bool       `json:"canRevoke"`
-	RoutineCount  int        `json:"routineCount"`
-	IsSnapshot    bool       `json:"isSnapshot"`
+	Id              int        `json:"id"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	ExpiresAt       *time.Time `json:"expiresAt,omitempty"`
+	Expired         bool       `json:"expired"`
+	CreatedByName   string     `json:"createdByName"`
+	CanRevoke       bool       `json:"canRevoke"`
+	RoutineCount    int        `json:"routineCount"`
+	IsSnapshot      bool       `json:"isSnapshot"`
+	AllowsDownloads bool       `json:"allowsDownloads,omitempty"`
 	// SnapshotLabel is for older iOS apps, which show it in the list.
 	SnapshotLabel string `json:"snapshotLabel"`
 }

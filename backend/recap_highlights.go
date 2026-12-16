@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -141,16 +140,21 @@ func addLiveRecapHighlights(tx *vbolt.Tx, link RecapLink, at recapAddress, recap
 			if !ok {
 				continue
 			}
+			downloadURL := ""
+			if link.AllowsDownloads && status == RecapVideoReady {
+				downloadURL = at.downloadURL(url)
+			}
 			highlights = append(highlights, RecapHighlight{
-				Index:      i,
-				URL:        url,
-				Title:      pick.Title,
-				Status:     status,
-				Names:      append([]string{}, pick.Names...),
-				DurationMs: pick.EndMs - pick.StartMs,
-				Width:      pick.Width,
-				Height:     pick.Height,
-				Focus:      pick.PosterFocus,
+				DownloadURL: downloadURL,
+				Index:       i,
+				URL:         url,
+				Title:       pick.Title,
+				Status:      status,
+				Names:       append([]string{}, pick.Names...),
+				DurationMs:  pick.EndMs - pick.StartMs,
+				Width:       pick.Width,
+				Height:      pick.Height,
+				Focus:       pick.PosterFocus,
 			})
 		}
 		switch {
@@ -248,20 +252,39 @@ func serveRecapClipPoster(w http.ResponseWriter, r *http.Request, store MediaSto
 // unavailable case gets the same 404.
 func serveRecapHighlightPoster(w http.ResponseWriter, r *http.Request) {
 	setRecapHeaders(w)
-	indexText := r.PathValue("index")
-	index, err := strconv.Atoi(indexText)
+	index, validIndex := recapMediaIndex(r)
 	store := activeMediaStore()
-	key := ""
-	if _, sized := recapMediaSizes[r.URL.Query().Get("size")]; sized && err == nil && strconv.Itoa(index) == indexText && store != nil {
-		vbolt.WithReadTx(appDb, func(tx *vbolt.Tx) {
-			if _, pick, clip, _, ok := recapLinkClipAt(tx, r.PathValue("token"), index); ok {
-				key = recapClipPosterKey(tx, pick, clip)
-			}
-		})
+	if _, sized := recapMediaSizes[r.URL.Query().Get("size")]; !sized || !validIndex || store == nil {
+		http.NotFound(w, r)
+		return
 	}
+	if r.URL.Query().Has("download") {
+		serveRecapHighlightDownload(w, r, index)
+		return
+	}
+	key := ""
+	vbolt.WithReadTx(appDb, func(tx *vbolt.Tx) {
+		if _, pick, clip, _, ok := recapLinkClipAt(tx, r.PathValue("token"), index); ok {
+			key = recapClipPosterKey(tx, pick, clip)
+		}
+	})
 	if key == "" {
 		http.NotFound(w, r)
 		return
 	}
 	serveRecapClipPoster(w, r, store, key)
+}
+
+func serveRecapHighlightDownload(w http.ResponseWriter, r *http.Request, index int) {
+	var link RecapLink
+	var render ClipRender
+	var ok bool
+	vbolt.WithReadTx(appDb, func(tx *vbolt.Tx) {
+		link, _, _, render, ok = recapLinkClipAt(tx, r.PathValue("token"), index)
+	})
+	if !ok || !link.AllowsDownloads || !render.Ready() {
+		http.NotFound(w, r)
+		return
+	}
+	redirectRecapDownload(w, r, link, render.Key, fmt.Sprintf("recap-highlight-%d.mp4", index+1))
 }

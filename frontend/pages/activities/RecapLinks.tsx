@@ -49,6 +49,7 @@ export type RecapLinksState = {
   coverFocus: server.Focus | null;
   coverSize: { src: string; width: number; height: number } | null;
   showsPortraits: boolean;
+  allowsDownloads: boolean;
   previewLoading: boolean;
   previewError: string;
   previewRecap: server.PublishedRecap | null;
@@ -80,6 +81,7 @@ export function newRecapLinks(): RecapLinksState {
     coverFocus: null,
     coverSize: null,
     showsPortraits: false,
+    allowsDownloads: false,
     previewLoading: false,
     previewError: "",
     previewRecap: null,
@@ -91,6 +93,7 @@ function presentation(state: RecapLinksState): RecapPresentation {
   return {
     coverFocus: state.coverFocus,
     showsPortraits: state.showsPortraits,
+    allowsDownloads: state.allowsDownloads,
   };
 }
 
@@ -113,6 +116,7 @@ export async function openRecapLinks(state: RecapLinksState, eventId: number) {
   state.coverFocus = null;
   state.coverSize = null;
   state.showsPortraits = false;
+  state.allowsDownloads = false;
   state.previewRecap = null;
   state.previewError = "";
   void loadHighlights(state, eventId);
@@ -392,6 +396,7 @@ export const RecapLinks = ({
         <div className="recap-link-confirm">
           <p>{text.confirm(included, showsNames, lastsText(state.expiresInDays))}</p>
           {state.introduction.trim() && <p>{state.introduction.trim()}</p>}
+          {state.allowsDownloads && <p>{text.allowsDownloadsNote}</p>}
           {recap.preview !== null && (
             <img
               className="recap-link-cover-preview"
@@ -656,8 +661,22 @@ const RecapMediaPicker = ({
         </fieldset>
       )}
       <CoverFraming state={state} recap={recap} />
+      <label className="recap-link-expiry recap-link-media-option">
+        <input
+          type="checkbox"
+          checked={state.allowsDownloads}
+          onChange={event => {
+            state.allowsDownloads = event.currentTarget.checked;
+            vlens.scheduleRedraw();
+          }}
+        />
+        <span>
+          {text.allowsDownloads}
+          <small className="share-dialog-note">{text.allowsDownloadsNote}</small>
+        </span>
+      </label>
       {recap.showsNames && (
-        <label className="recap-link-expiry recap-link-portraits">
+        <label className="recap-link-expiry recap-link-media-option">
           <input
             type="checkbox"
             checked={state.showsPortraits}
@@ -767,7 +786,12 @@ const RecapLinkRow = ({
       <div>
         <p>{text.createdBy(localDay(link.createdAt), link.createdByName)}</p>
         <p className="share-dialog-note">
-          {[routines, link.isSnapshot ? copy.share.asOf(localDay(link.createdAt)) : "", expiry]
+          {[
+            routines,
+            link.isSnapshot ? copy.share.asOf(localDay(link.createdAt)) : "",
+            expiry,
+            link.allowsDownloads ? text.downloadsEnabled : "",
+          ]
             .filter(Boolean)
             .join(" · ")}
         </p>

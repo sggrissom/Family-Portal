@@ -24,6 +24,7 @@ const clip = (
   index,
   url: `/recap/t/media/highlights/${index}`,
   title: "",
+  downloadUrl: "",
   status: "ready",
   names: [],
   durationMs: 0,
