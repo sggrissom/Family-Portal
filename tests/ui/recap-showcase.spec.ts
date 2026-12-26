@@ -111,7 +111,8 @@ test("a grandparent can watch 28 theater clips with one tap, or find one child's
 
   await test.step("one tap plays every clip in a full-screen player that advances and closes back in place", async () => {
     await guest.evaluate(() => window.scrollTo(0, 220));
-    await guest.getByRole("button", { name: /^Watch the highlights/ }).tap();
+    const watch = guest.getByRole("button", { name: /^Watch the highlights/ });
+    await watch.tap();
     const player = guest.getByRole("dialog", { name: "Highlights player" });
     await expect(player).toHaveClass(/is-open/);
     const before = await guest.evaluate(() => -parseInt(document.body.style.top || "0", 10));
@@ -133,8 +134,15 @@ test("a grandparent can watch 28 theater clips with one tap, or find one child's
     await expect(player.getByText(/^\d+ of 28$/)).toHaveText(`${21} of 28`);
     await shoot(guest, "theater-player-picked");
 
+    const close = player.getByRole("button", { name: "Close player" });
+    await close.focus();
+    await guest.keyboard.press("Shift+Tab");
+    await expect(player.getByRole("button", { name: "Next clip" })).toBeFocused();
+    await guest.keyboard.press("Tab");
+    await expect(close).toBeFocused();
     await guest.keyboard.press("Escape");
     await expect(guest.locator("#recap-player")).not.toHaveClass(/is-open/);
+    await expect(watch).toBeFocused();
     expect(await guest.evaluate(() => window.scrollY)).toBe(before);
     await expect(guest.locator(".highlights-tile.is-watched").first()).toBeVisible();
   });
@@ -162,15 +170,20 @@ test("a grandparent can watch 28 theater clips with one tap, or find one child's
   });
 
   await test.step("the group photos open in a viewer that pages between them", async () => {
-    await guest
-      .getByRole("button", { name: /^Open photo/ })
-      .first()
-      .tap();
+    const photo = guest.getByRole("button", { name: /^Open photo/ }).first();
+    await photo.tap();
     const viewer = guest.getByRole("dialog", { name: /^Photo/ });
     await expect(viewer.locator("img")).toBeVisible();
     await shoot(guest, "theater-photo");
+    const close = viewer.getByRole("button", { name: "Close" });
+    await expect(close).toBeFocused();
+    await guest.keyboard.press("Shift+Tab");
+    await expect(viewer.getByRole("button", { name: "Next photo" })).toBeFocused();
+    await guest.keyboard.press("Tab");
+    await expect(close).toBeFocused();
     await guest.keyboard.press("Escape");
     await expect(viewer).toHaveCount(0);
+    await expect(photo).toBeFocused();
   });
 
   await phone.close();

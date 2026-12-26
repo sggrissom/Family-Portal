@@ -453,8 +453,8 @@ block(`
 `);
 
 block(`
-.highlights-player:not(.shows-controls) .highlights-top,
-.highlights-player:not(.shows-controls) .highlights-bottom {
+.highlights-player:not(.shows-controls):not(:has(button:focus-visible)) .highlights-top,
+.highlights-player:not(.shows-controls):not(:has(button:focus-visible)) .highlights-bottom {
   opacity: 0;
   pointer-events: none;
 }
