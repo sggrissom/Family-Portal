@@ -157,6 +157,20 @@ const smoothness = (): ScrollBehavior =>
 
 let lockedAt: number | null = null;
 
+export function keepDialogFocus(event: KeyboardEvent, dialog: HTMLElement | null) {
+  if (!dialog) return;
+  const controls = Array.from(
+    dialog.querySelectorAll<HTMLElement>("button:enabled, a[href]")
+  ).filter(control => control.getClientRects().length > 0);
+  const focused = controls.findIndex(control => control === document.activeElement);
+  const boundary = event.shiftKey ? 0 : controls.length - 1;
+  if (focused !== -1 && focused !== boundary) return;
+
+  event.preventDefault();
+  const next = event.shiftKey ? controls[controls.length - 1] : controls[0];
+  (next ?? dialog).focus({ preventScroll: true });
+}
+
 /** Holds the page still behind a full-screen viewer, and puts it back exactly where it was. */
 export function lockPage(locked: boolean) {
   const body = document.body;
@@ -414,6 +428,10 @@ function onError(player: Player) {
 }
 
 function onPlayerKey(player: Player, event: KeyboardEvent) {
+  if (event.key === "Tab") {
+    keepDialogFocus(event, document.getElementById("recap-player"));
+    return;
+  }
   const keys: Record<string, () => void> = {
     Escape: () => (player.playlistOpen ? togglePlaylist(player) : closePlayer(player)),
     ArrowRight: () => advance(player, 1),

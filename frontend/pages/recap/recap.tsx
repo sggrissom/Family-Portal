@@ -28,6 +28,7 @@ import {
   Player,
   HighlightsPlayer,
   choosePerson,
+  keepDialogFocus,
   lockPage,
   openPlayer,
   usePlayer,
@@ -100,7 +101,9 @@ function stepPhoto(viewer: Viewer, direction: 1 | -1, event?: Event) {
 }
 
 function onViewerKey(viewer: Viewer, event: KeyboardEvent) {
-  if (event.key === "Escape") closePhoto(viewer);
+  if (event.key === "Tab") {
+    keepDialogFocus(event, document.querySelector<HTMLElement>(".recap-viewer"));
+  } else if (event.key === "Escape") closePhoto(viewer);
   else if (event.key === "ArrowRight") stepPhoto(viewer, 1);
   else if (event.key === "ArrowLeft") stepPhoto(viewer, -1);
 }
@@ -162,6 +165,10 @@ export const RecapPage = ({
   );
 };
 
+function focusPhotoClose(button: HTMLButtonElement | null) {
+  button?.focus({ preventScroll: true });
+}
+
 const PhotoViewer = ({ viewer }: { viewer: Viewer }) => {
   const text = copy.share.recapPage;
   const photo = viewer.photos[viewer.at];
@@ -172,6 +179,7 @@ const PhotoViewer = ({ viewer }: { viewer: Viewer }) => {
       role="dialog"
       aria-modal="true"
       aria-label={many ? text.photoPosition(viewer.at + 1, viewer.photos.length) : text.photo}
+      tabIndex={-1}
       onClick={vlens.cachePartial(closePhoto, viewer)}
       onTouchStart={vlens.cachePartial(onViewerTouchStart, viewer)}
       onTouchEnd={vlens.cachePartial(onViewerTouchEnd, viewer)}
@@ -181,7 +189,7 @@ const PhotoViewer = ({ viewer }: { viewer: Viewer }) => {
         <button
           type="button"
           className="recap-viewer-close"
-          autoFocus
+          ref={focusPhotoClose}
           onClick={vlens.cachePartial(closePhoto, viewer)}
         >
           {text.close}
