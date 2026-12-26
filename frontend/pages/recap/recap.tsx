@@ -165,6 +165,10 @@ export const RecapPage = ({
   );
 };
 
+function focusPhotoClose(button: HTMLButtonElement | null) {
+  button?.focus({ preventScroll: true });
+}
+
 const PhotoViewer = ({ viewer }: { viewer: Viewer }) => {
   const text = copy.share.recapPage;
   const photo = viewer.photos[viewer.at];
@@ -185,7 +189,7 @@ const PhotoViewer = ({ viewer }: { viewer: Viewer }) => {
         <button
           type="button"
           className="recap-viewer-close"
-          autoFocus
+          ref={focusPhotoClose}
           onClick={vlens.cachePartial(closePhoto, viewer)}
         >
           {text.close}
