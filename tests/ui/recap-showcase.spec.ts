@@ -177,8 +177,10 @@ test("a grandparent can watch 28 theater clips with one tap, or find one child's
     await shoot(guest, "theater-photo");
     const close = viewer.getByRole("button", { name: "Close" });
     await expect(close).toBeFocused();
+    await guest.keyboard.press("ArrowRight");
+    await expect(viewer).toHaveAccessibleName("Photo 2 of 2");
     await guest.keyboard.press("Shift+Tab");
-    await expect(viewer.getByRole("button", { name: "Next photo" })).toBeFocused();
+    await expect(close).toBeFocused();
     await guest.keyboard.press("Tab");
     await expect(close).toBeFocused();
     await guest.keyboard.press("Escape");

@@ -159,7 +159,9 @@ let lockedAt: number | null = null;
 
 export function keepDialogFocus(event: KeyboardEvent, dialog: HTMLElement | null) {
   if (!dialog) return;
-  const controls = Array.from(dialog.querySelectorAll<HTMLElement>("button:enabled, a[href]"));
+  const controls = Array.from(
+    dialog.querySelectorAll<HTMLElement>("button:enabled, a[href]")
+  ).filter(control => control.getClientRects().length > 0);
   const focused = controls.findIndex(control => control === document.activeElement);
   const boundary = event.shiftKey ? 0 : controls.length - 1;
   if (focused !== -1 && focused !== boundary) return;
