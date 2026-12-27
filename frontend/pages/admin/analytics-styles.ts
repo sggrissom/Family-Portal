@@ -428,47 +428,6 @@ block(`
 `);
 
 block(`
-.simple-bar-chart {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  height: 200px;
-  padding: 10px;
-  background: var(--bg);
-  border-radius: 6px;
-  gap: 4px;
-}
-`);
-
-block(`
-.bar-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex: 1;
-  height: 100%;
-}
-`);
-
-block(`
-.bar {
-  background: var(--analytics-chart-1);
-  border-radius: 4px 4px 0 0;
-  width: 100%;
-  min-height: 4px;
-  transition: all 0.3s ease;
-  cursor: pointer;
-}
-`);
-
-block(`
-.bar:hover {
-  background: var(--admin-accent);
-  transform: scaleY(1.1);
-}
-`);
-
-block(`
 .bar-label {
   font-size: 0.7rem;
   color: var(--muted);
@@ -863,10 +822,6 @@ block(`
 
   .retention-metrics {
     grid-template-columns: 1fr;
-  }
-
-  .simple-bar-chart {
-    height: 150px;
   }
 
   .simple-line-chart {

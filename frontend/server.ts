@@ -3240,7 +3240,6 @@ export interface FamilyContentStats {
 export interface StorageMetrics {
     totalSize: number
     averageFileSize: number
-    growthTrend: DataPoint[]
 }
 
 export interface ProcessingMetrics {

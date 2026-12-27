@@ -114,12 +114,12 @@ after a save must leave the order unchanged.
 
 ## 4. Delete unused analytics work and count records directly
 
-- [ ] **Remove unused output.** Check consumers of `storageUsage.growthTrend`
+- [x] **Remove unused output.** Check consumers of `storageUsage.growthTrend`
   before dropping the field and `calculateStorageGrowthTrend` from
   [analytics.go](../../backend/analytics.go). It walks all images 30 times.
   Remove the unused `SimpleBarChart` and its exclusive styles from the
   [analytics page](../../frontend/pages/admin/analytics.tsx).
-- [ ] **Aggregate during iteration.** Increment totals while visiting records.
+- [x] **Aggregate during iteration.** Increment totals while visiting records.
   Accumulate per-family counts by family ID once, then emit rows in the
   existing order. Eliminate slices built only for counting and the repeated
   scan of all images and milestones for each family. Retain lazy tab loading

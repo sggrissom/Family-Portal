@@ -2,6 +2,7 @@ package backend
 
 import (
 	"family/cfg"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"testing"
@@ -653,4 +654,50 @@ func TestUserEngagementBuckets(t *testing.T) {
 	if eng.Dormant90d != 1 {
 		t.Errorf("Dormant90d = %d, want 1", eng.Dormant90d)
 	}
+}
+
+func TestSystemAnalyticsKeepsTheNewestTwentyFailures(t *testing.T) {
+	testDBPath := "test_system_analytics_failures.db"
+	db := vbolt.Open(testDBPath)
+	vbolt.InitBuckets(db, &cfg.Info)
+	defer os.Remove(testDBPath)
+	defer db.Close()
+
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	var admin User
+	vbolt.WithWriteTx(db, func(tx *vbolt.Tx) {
+		admin = AddUserTx(tx, CreateAccountRequest{Name: "Admin", Email: "admin@example.com"}, []byte("x"))
+		for i := 1; i <= 30; i++ {
+			image := Image{Id: i, FamilyId: 1 + i%2, FileSize: 1000, CreatedAt: now.Add(-time.Duration(i) * time.Hour), FilePath: fmt.Sprint("p", i)}
+			switch {
+			case i <= 22:
+				image.Status = PhotoFailed
+			case i <= 25:
+				image.Status = PhotoProcessing
+			}
+			vbolt.Write(tx, ImagesBkt, image.Id, &image)
+		}
+		vbolt.TxCommit(tx)
+	})
+
+	token, _ := generateJwtTokenString(admin)
+	vbolt.WithReadTx(db, func(tx *vbolt.Tx) {
+		resp, err := GetSystemAnalytics(&vbeam.Context{Tx: tx, Token: token}, Empty{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StorageUsage.TotalSize != 30000 || resp.StorageUsage.AverageFileSize != 1000 {
+			t.Errorf("storage = %+v, want 30000 total, 1000 average", resp.StorageUsage)
+		}
+		if resp.ProcessingMetrics.QueueLength != 3 || !nearlyEqual(resp.ProcessingMetrics.SuccessRate, 8.0/30*100) {
+			t.Errorf("processing = %+v, want 3 queued and 8 of 30 not failed", resp.ProcessingMetrics)
+		}
+		if resp.PhotoFailures.Failed != 22 || resp.PhotoFailures.Stuck != 3 {
+			t.Errorf("failures = %d failed, %d stuck; want 22 and the 3 unqueued processing", resp.PhotoFailures.Failed, resp.PhotoFailures.Stuck)
+		}
+		recent := resp.PhotoFailures.RecentFailures
+		if len(recent) != 20 || recent[0].Id != 1 || recent[19].Id != 20 {
+			t.Errorf("recent failures = %+v, want the 20 newest, newest first", recent)
+		}
+	})
 }
