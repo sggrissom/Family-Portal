@@ -51,13 +51,13 @@ date searches must still find overlapping approximate photos.
 
 ## 2. Read what Explore and Memories need
 
-- [ ] **Handle filtered requests before building the timeline.** In
+- [x] **Handle filtered requests before building the timeline.** In
   [memories.go](../../backend/memories.go), derive which sources can contribute
   from `req.Kinds`. For the four-quote request in
   [Explore](../../frontend/pages/explore/explore.tsx), start by passing
   `SkipPhotos: true` and `IncludeActivities: false` to the existing timeline
   reader. This small first change removes the largest unrelated reads.
-- [ ] **Remove the timeline dependency from memory selection.** Read visible
+- [x] **Remove the timeline dependency from memory selection.** Read visible
   milestones directly for milestone-only requests, sharing the existing
   classification and candidate construction. Apply the same person and
   milestone permissions as the timeline. Only load attached IDs for eligible
@@ -65,7 +65,7 @@ date searches must still find overlapping approximate photos.
   and event candidates only when needed. An empty kinds list means all kinds.
   Keep the existing picker, weights, seed, seen keys, date cutoff and recently
   added behavior. Delete the old conversion path once equivalent.
-- [ ] **Narrow person-specific work safely.** Explore also requests up to 24
+- [x] **Narrow person-specific work safely.** Explore also requests up to 24
   memories for one person. Preserve other visible people on shared photos and
   events. A photo already used by a visible milestone must stay suppressed
   even for photo-only queries. Keep any required cross-person membership

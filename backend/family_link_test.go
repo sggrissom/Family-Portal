@@ -35,7 +35,7 @@ type familyLinkFixture struct {
 	linkBC FamilyLink
 }
 
-func setupFamilyLinkFixture(t *testing.T) (familyLinkFixture, func()) {
+func setupFamilyLinkFixture(t testing.TB) (familyLinkFixture, func()) {
 	t.Helper()
 
 	testDBPath := "test_family_link.db"

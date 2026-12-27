@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"fmt"
 	"strconv"
 	"testing"
 
@@ -206,5 +207,77 @@ func TestGetMemoriesStaysInsideTheFamily(t *testing.T) {
 		if containsInt(m.PersonIds, fx.person.Id) {
 			t.Errorf("an outsider got a memory of another family's child: %+v", m)
 		}
+	}
+}
+
+func memoryByKey(memories []Memory, key string) (Memory, bool) {
+	for _, m := range memories {
+		if m.Key == key {
+			return m, true
+		}
+	}
+	return Memory{}, false
+}
+
+func TestGetMemoriesReadsOnlyWhatTheRequestNeeds(t *testing.T) {
+	fx := setupMemoryFixture(t)
+	key := func(prefix string, id int) string { return prefix + strconv.Itoa(id) }
+	all := func(user User, req GetMemoriesRequest) []Memory {
+		req.Today, req.Seed, req.Limit, req.RecentlyAdded = "2026-11-08", 1, memoryMaxLimit, true
+		resp := fx.memories(t, user, req)
+		var memories []Memory
+		for _, m := range append(resp.Memories, resp.RecentlyAdded...) {
+			if _, dup := memoryByKey(memories, m.Key); !dup {
+				memories = append(memories, m)
+			}
+		}
+		return memories
+	}
+
+	everything := all(fx.userA, GetMemoriesRequest{})
+	if m, ok := memoryByKey(everything, key("m", fx.answer.Id)); !ok || m.Kind != MemoryInterview {
+		t.Errorf("an interview answer in the quote category = %+v, want an interview memory", m)
+	}
+	if _, ok := memoryByKey(everything, key("m", fx.undated.Id)); !ok {
+		t.Error("the undated moment entered this week should be recently added")
+	}
+	if _, ok := memoryByKey(everything, key("p", fx.momentPhoto.Id)); ok {
+		t.Error("a photo a moment uses should not be offered on its own")
+	}
+	if m, _ := memoryByKey(everything, key("p", fx.sharedPhoto.Id)); fmt.Sprint(m.PersonIds) != fmt.Sprint([]int{fx.alice.Id, fx.bob.Id}) {
+		t.Errorf("shared photo people = %v, want Alice and Bob", m.PersonIds)
+	}
+	if m, _ := memoryByKey(everything, key("e", fx.event.Id)); fmt.Sprint(m.PersonIds) != fmt.Sprint([]int{fx.alice.Id, fx.bob.Id}) || m.Context != "Nailed the lift" {
+		t.Errorf("event memory = %+v, want Alice and Bob with the notes", m)
+	}
+
+	quotes := all(fx.userA, GetMemoriesRequest{Kinds: []string{MemoryQuote}})
+	if keys := memoryKeys(quotes); fmt.Sprint(keys) != fmt.Sprint([]string{key("m", fx.quote.Id)}) {
+		t.Errorf("quotes = %v, want only Alice's quote", keys)
+	}
+
+	bobPhotos := all(fx.userA, GetMemoriesRequest{Kinds: []string{MemoryPhoto}, PersonId: fx.bob.Id})
+	if keys := memoryKeys(bobPhotos); fmt.Sprint(keys) != fmt.Sprint([]string{key("p", fx.sharedPhoto.Id)}) {
+		t.Errorf("Bob's photos = %v, want the shared photo and not the one his moment uses", keys)
+	}
+	if m := bobPhotos[0]; fmt.Sprint(m.PersonIds) != fmt.Sprint([]int{fx.alice.Id, fx.bob.Id}) {
+		t.Errorf("Bob's shared photo people = %v, want Alice kept", m.PersonIds)
+	}
+
+	grandparent := all(fx.userB, GetMemoriesRequest{})
+	if _, ok := memoryByKey(grandparent, key("m", fx.quote.Id)); !ok {
+		t.Error("a linked family with the moments scope should see Alice's quote")
+	}
+	if _, ok := memoryByKey(grandparent, key("m", fx.robinQuote.Id)); !ok {
+		t.Error("the grandparents should see their own Robin's quote")
+	}
+	setLinkScopes(t, fx.familyLinkFixture, fx.linkAB, LinkScopes{People: true, Growth: true})
+	for _, m := range all(fx.userB, GetMemoriesRequest{}) {
+		if containsInt(m.PersonIds, fx.alice.Id) {
+			t.Errorf("a link without moments or photos still showed %+v", m)
+		}
+	}
+	for _, m := range all(fx.userC, GetMemoriesRequest{PersonId: fx.alice.Id}) {
+		t.Errorf("a family with no link to Alice got %+v", m)
 	}
 }
