@@ -36,7 +36,7 @@ import {
   outcomeOptions,
   runSummary,
 } from "../../lib/matchups";
-import { eventStatus, quickLabels } from "../../lib/activityResults";
+import { eventStatus, performanceOrder, quickLabels } from "../../lib/activityResults";
 import { ActivityKindSport, ActivityLabels, labelsFor } from "./labels";
 import { MatchupLine, MediaGrid, ResultBadges } from "./results";
 import {
@@ -79,8 +79,15 @@ export type CompetitionPageData = {
   events: server.Event[];
   entries: server.EntryView[];
   people: server.Person[];
-  vocabulary: server.ListActivityVocabularyResponse;
   highlights: server.EventHighlightsResponse | null;
+};
+
+const emptyActivity: server.Activity = {
+  id: 0,
+  familyId: 0,
+  name: "",
+  kind: "",
+  createdAt: "",
 };
 
 const emptyDetail: server.GetEventDetailResponse = {
@@ -101,14 +108,9 @@ const emptyDetail: server.GetEventDetailResponse = {
   photoIds: [],
   media: [],
   appearances: [],
-};
-
-const emptyActivity: server.Activity = {
-  id: 0,
-  familyId: 0,
-  name: "",
-  kind: "",
-  createdAt: "",
+  activity: emptyActivity,
+  events: [],
+  entries: [],
 };
 
 const emptyVocabulary: server.ListActivityVocabularyResponse = {
@@ -134,33 +136,26 @@ export async function fetch(
       events: [],
       entries: [],
       people: [],
-      vocabulary: emptyVocabulary,
       highlights: null,
     });
   }
 
   const eventId = getIdFromRoute(route) || 0;
-  const [[detail, detailErr], [highlights]] = await Promise.all([
+  const [[detail, detailErr], [highlights], [people]] = await Promise.all([
     server.GetEventDetail({ eventId }),
     server.GetEventHighlights({ eventId }),
+    server.ListPeople({}),
   ]);
   if (detailErr || !detail) {
     return [null, detailErr || "Failed to load competition"];
   }
 
-  const [overview] = await server.GetSeasonOverview({ seasonId: detail.season.id });
-  const [people] = await server.ListPeople({});
-  const [vocabulary] = await server.ListActivityVocabulary({
-    activityId: overview?.activity.id ?? 0,
-  });
-
   return rpc.ok<CompetitionPageData>({
     detail,
-    activity: overview?.activity ?? emptyActivity,
-    events: overview?.events ?? [],
-    entries: overview?.entries ?? [],
+    activity: detail.activity,
+    events: detail.events ?? [],
+    entries: detail.entries ?? [],
     people: people?.people ?? [],
-    vocabulary: vocabulary ?? emptyVocabulary,
     highlights: highlights ?? null,
   });
 }
@@ -190,6 +185,9 @@ type CompetitionState = {
   eventPhotoDraft: number[];
   upload: MediaUploadState;
 
+  vocabulary: server.ListActivityVocabularyResponse | null;
+  vocabularyFor: number;
+
   error: string;
   saving: boolean;
 };
@@ -206,6 +204,8 @@ const useCompetitionState = vlens.declareHook(
     editingEventPhotos: false,
     eventPhotoDraft: [],
     upload: newMediaUpload(),
+    vocabulary: null,
+    vocabularyFor: 0,
     error: "",
     saving: false,
   })
@@ -636,6 +636,8 @@ const PerformanceEditor = ({
   const busy = state.saving || state.upload.uploading;
   const idPrefix = existing ? `perf${existing.appearance.id}` : "perfNew";
   const sport = data.activity.kind === ActivityKindSport;
+  const vocabulary =
+    state.vocabulary?.activityId === data.activity.id ? state.vocabulary : emptyVocabulary;
   const matchup = <MatchupFields state={state} draft={draft} idPrefix={idPrefix} labels={labels} />;
 
   return (
@@ -645,9 +647,9 @@ const PerformanceEditor = ({
           {sport && matchup}
           <ResultsEditor
             host={state}
-            vocabulary={data.vocabulary}
+            vocabulary={vocabulary}
             roster={roster}
-            quick={quickLabels(data.activity.kind, data.vocabulary.adjudications)}
+            quick={quickLabels(data.activity.kind, vocabulary.adjudications)}
           />
           {!sport && matchup}
         </>
@@ -1068,8 +1070,22 @@ function closeEditors(state: CompetitionState) {
   state.upload.uploadError = "";
 }
 
+// loadVocabulary fetches suggestions the first time an editor opens for an
+// activity; editors work without them while loading or after a failure.
+async function loadVocabulary(state: CompetitionState, data: CompetitionPageData) {
+  const activityId = data.activity.id;
+  if (data.detail.event.noncompetitive || state.vocabularyFor === activityId) return;
+  state.vocabularyFor = activityId;
+  const [vocabulary] = await server.ListActivityVocabulary({ activityId });
+  if (vocabulary && state.vocabularyFor === activityId) {
+    state.vocabulary = vocabulary;
+    vlens.scheduleRedraw();
+  }
+}
+
 function onStartNew(state: CompetitionState, data: CompetitionPageData, entryId: number) {
   closeEditors(state);
+  loadVocabulary(state, data);
   const sport = data.activity.kind === ActivityKindSport;
   state.draft = {
     appearanceId: 0,
@@ -1090,6 +1106,7 @@ function onStartEdit(
   detail: server.AppearanceDetail
 ) {
   closeEditors(state);
+  loadVocabulary(state, data);
   state.draft = {
     appearanceId: detail.appearance.id,
     entryId: detail.entry.id,
@@ -1163,12 +1180,8 @@ async function onSavePerformance(
   const saved = { ...resp.appearance, entry, event };
   state.appearances = state.appearances.filter(row => row.appearance.id !== saved.appearance.id);
   state.appearances.push(saved);
-  const eventDay = toDateInputValue(event.startDate);
-  const day = (row: server.AppearanceDetail) =>
-    toDateInputValue(row.appearance.occurredAt) || eventDay;
-  state.appearances.sort(
-    (a, b) => day(a).localeCompare(day(b)) || a.appearance.id - b.appearance.id
-  );
+  state.appearances.sort((a, b) => performanceOrder(a, b, event.startDate));
+  state.vocabularyFor = 0;
   closeEditors(state);
   vlens.scheduleRedraw();
 }

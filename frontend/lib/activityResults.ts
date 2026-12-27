@@ -1,3 +1,5 @@
+import { isRealDate } from "./dateUtils";
+
 export const ResultKindAdjudication = "adjudication";
 export const ResultKindPlacement = "placement";
 export const ResultKindAward = "award";
@@ -158,4 +160,20 @@ export function bestFinish<T extends { results: ResultLike[] | null }>(
     }
   }
   return best;
+}
+
+export interface PerformanceLike {
+  appearance: { id: number; occurredAt: string };
+}
+
+// performanceOrder matches the server's: when it happened, else the event's
+// start, then id.
+export function performanceOrder(
+  a: PerformanceLike,
+  b: PerformanceLike,
+  eventStart: string
+): number {
+  const when = (row: PerformanceLike) =>
+    Date.parse(isRealDate(row.appearance.occurredAt) ? row.appearance.occurredAt : eventStart);
+  return when(a) - when(b) || a.appearance.id - b.appearance.id;
 }

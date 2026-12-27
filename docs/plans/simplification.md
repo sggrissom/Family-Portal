@@ -85,7 +85,7 @@ benchmark. Keep test instrumentation out of production request handling.
 
 ## 3. Load a competition without loading every performance in the season
 
-- [ ] **Remove the season-wide read.** [Competition](../../frontend/pages/activities/competition.tsx)
+- [x] **Remove the season-wide read.** [Competition](../../frontend/pages/activities/competition.tsx)
   currently requests event detail, highlights, season overview, people and
   vocabulary. It discards the overview's appearances. In
   [activity_views.go](../../backend/activity_views.go), share the ordered
@@ -94,12 +94,12 @@ benchmark. Keep test instrumentation out of production request handling.
   page read. Keep the full overview for the season screen. Retrieve each
   event's performances once where possible. Avoid routing one RPC through
   several other complete RPC responses.
-- [ ] **Move suggestions off the initial load.** Request vocabulary on first
+- [x] **Move suggestions off the initial load.** Request vocabulary on first
   editor use and reuse it for that activity. Allow typing while it loads and
   after a failure. Compare the family-wide scans in `ListActivityVocabulary`
   with traversing the existing season, entry, appearance and result indexes.
   Keep the simpler implementation if many small reads cost more.
-- [ ] **Give performance order one owner.** Share the timestamp, event-date
+- [x] **Give performance order one owner.** Share the timestamp, event-date
   fallback and ID tie-breaker between event detail and `readEventStage` in
   [highlights.go](../../backend/highlights.go). After a save, use the
   canonical order from the server if that removes the browser's day-only
