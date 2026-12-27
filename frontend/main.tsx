@@ -6,6 +6,7 @@ import * as rpc from "vlens/rpc";
 import * as preact from "preact";
 import * as server from "./server";
 import * as auth from "./lib/authCache";
+import { restoreSession } from "./lib/authHelpers";
 import { classifyError } from "./lib/errorDisplay";
 import { ErrorDisplay } from "./components/ErrorDisplay";
 import { Header, Footer } from "./layout";
@@ -49,6 +50,26 @@ function guarded<Data>(prefix: string, load: () => Promise<RouteHandler<Data>>) 
       view: (route: string, viewPrefix: string, data: Data) => (
         <ErrorBoundary key={route}>{mod.view(route, viewPrefix, data)}</ErrorBoundary>
       ),
+    };
+  });
+}
+
+const signedOut = {};
+
+// authed is guarded for pages that need a session: it restores one before
+// the page's fetch, and sends a signed-out visitor to sign in from the view,
+// since a route change made during a fetch is lost.
+function authed<Data>(prefix: string, load: () => Promise<RouteHandler<Data>>) {
+  return guarded<Data | typeof signedOut>(prefix, async () => {
+    const mod = await load();
+    return {
+      fetch: async (route: string, fetchPrefix: string) =>
+        (await restoreSession()) ? mod.fetch(route, fetchPrefix) : rpc.ok(signedOut),
+      view: (route: string, viewPrefix: string, data: Data | typeof signedOut) => {
+        if (data !== signedOut) return mod.view(route, viewPrefix, data as Data);
+        setTimeout(() => replaceRoute("/login"), 0);
+        return null;
+      },
     };
   });
 }
@@ -112,8 +133,8 @@ async function main() {
     guarded("/add-photo", () => import("@app/pages/photos/add-photo")),
     guarded("/view-photo", () => import("@app/pages/photos/view-photo")),
     guarded("/edit-photo", () => import("@app/pages/photos/edit-photo")),
-    guarded("/season/", () => import("@app/pages/activities/season")),
-    guarded("/competition/", () => import("@app/pages/activities/competition")),
+    authed("/season/", () => import("@app/pages/activities/season")),
+    authed("/competition/", () => import("@app/pages/activities/competition")),
     guarded("/routine/", () => import("@app/pages/activities/routine")),
     guarded("/activities", () => import("@app/pages/activities/activities")),
     guarded("/faces", () => import("@app/pages/faces/faces")),
