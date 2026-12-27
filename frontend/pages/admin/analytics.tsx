@@ -544,34 +544,6 @@ const StackedBarChart = ({ data }: { data: server.ActivitySummary[] }) => {
   );
 };
 
-const SimpleBarChart = ({ data }: { data: server.ActivitySummary[] }) => {
-  if (!data || data.length === 0) {
-    return <div className="analytics-chart-placeholder">No data available</div>;
-  }
-
-  const maxTotal = Math.max(...data.map(d => d.photos + d.milestones + d.logins));
-
-  return (
-    <div className="simple-bar-chart">
-      {data.map((item, index) => {
-        const total = item.photos + item.milestones + item.logins;
-        const height = maxTotal > 0 ? (total / maxTotal) * 100 : 0;
-
-        return (
-          <div key={index} className="bar-item">
-            <div
-              className="bar"
-              style={{ height: `${height}%` }}
-              title={`${item.date}: ${item.photos} photos, ${item.milestones} moments, ${item.logins} logins`}
-            />
-            <div className="bar-label">{item.date.slice(-2)}</div>
-          </div>
-        );
-      })}
-    </div>
-  );
-};
-
 const SimplePieChart = ({ data }: { data: server.DistributionPoint[] }) => {
   if (!data || data.length === 0) {
     return <div className="analytics-chart-placeholder">No data available</div>;
