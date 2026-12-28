@@ -27,12 +27,12 @@ a demonstrated benefit.
 
 ## 1. Skip unnecessary work on the dashboard
 
-- [ ] **Skip approximate spill records for exact dates.** In
+- [x] **Skip approximate spill records for exact dates.** In
   [photo_index.go](../../backend/photo_index.go), return early from
   `photoListing.overlapping` when `l.exactOnly` is true. The approximate
   indexes contain only non-exact records. Keep the existing exact-day check
   in `passes` for records reached through the ordinary date index.
-- [ ] **Return just the images for On This Day.** In
+- [x] **Return just the images for On This Day.** In
   [dashboard.go](../../backend/dashboard.go), use the existing bounded,
   access-checked photo listing before `photosWithPeople` adds people, ages,
   tags and clip counts. Keep the enriched recent-photo response where it is
