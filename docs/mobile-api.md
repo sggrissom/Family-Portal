@@ -883,6 +883,13 @@ next to `photoIds`: the same ids in the same order, each as
 loading each one. `GetEventDetail` and `SetEventPhotos` carry the same `media`
 for the event's own photos.
 
+`GetEventDetail` also returns the season around the event: `activity`,
+`events` (by start date, then id) and `entries` (as `EntryView`, by name,
+then id), the same lists `GetSeasonOverview` returns, so an event screen
+does not need the overview's performances from every other event.
+`appearances` are ordered by `occurredAt`, falling back to the event's start
+date, then by id.
+
 **Queued, offline-safe performance writes.** `SyncSaveAppearance` and
 `SyncDeleteAppearance` are for writes a phone saves locally and sends later,
 possibly more than once. Check `GetActivitySyncSupport` first: send queued
