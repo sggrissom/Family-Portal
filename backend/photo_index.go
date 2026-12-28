@@ -281,7 +281,7 @@ func (l photoListing) terms() (terms []listingTerm) {
 // window but overlap it. The date indexes place them by their start, so a
 // window scan alone would miss them; they sort at the window's oldest edge.
 func (l photoListing) overlapping() []keyedImage {
-	if l.oldest == math.MinInt64 {
+	if l.oldest == math.MinInt64 || l.exactOnly {
 		return nil
 	}
 	seen := map[int]bool{}
