@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.hasen.dev/vbeam"
+	"go.hasen.dev/vbolt"
 )
 
 func RegisterMemoryMethods(app *vbeam.Application) {
@@ -74,26 +75,17 @@ type memoryCandidate struct {
 }
 
 func GetMemories(ctx *vbeam.Context, req GetMemoriesRequest) (resp GetMemoriesResponse, err error) {
-	if _, authErr := GetAuthUser(ctx); authErr != nil {
+	user, authErr := GetAuthUser(ctx)
+	if authErr != nil {
 		err = ErrAuthFailure
 		return
 	}
 
-	timeline, err := GetFamilyTimeline(ctx, GetFamilyTimelineRequest{IncludeActivities: true})
-	if err != nil {
-		return
-	}
-
 	today := dashboardToday(req.Today)
-	candidates := memoryCandidates(timeline)
+	candidates := memoryCandidates(ctx.Tx, user, req.Kinds, req.PersonId)
 	if req.PersonId != 0 {
 		candidates = filterMemories(candidates, func(c memoryCandidate) bool {
 			return containsInt(c.PersonIds, req.PersonId)
-		})
-	}
-	if len(req.Kinds) > 0 {
-		candidates = filterMemories(candidates, func(c memoryCandidate) bool {
-			return slices.Contains(req.Kinds, c.Kind)
 		})
 	}
 
@@ -164,68 +156,148 @@ func memoryWeight(m Memory) float64 {
 	return weight
 }
 
-func memoryCandidates(timeline GetFamilyTimelineResponse) []memoryCandidate {
+// memoryCandidates reads only the records that can become one of kinds,
+// empty meaning all. Photo requests still read every visible moment, since
+// a photo a moment uses is not offered on its own.
+func memoryCandidates(tx *vbolt.Tx, user User, kinds []string, personId int) []memoryCandidate {
+	wants := func(kind string) bool { return len(kinds) == 0 || slices.Contains(kinds, kind) }
+	wantPhotos := wants(MemoryPhoto)
+	people := GetVisiblePeople(tx, user)
+
 	var memories []Memory
 	inMilestones := map[int]bool{}
-	photos := map[int]*Memory{}
-	var photoOrder []int
-
-	for _, item := range timeline.People {
-		for _, m := range item.Milestones {
-			if strings.TrimSpace(m.Description) == "" {
+	if wantPhotos || wants(MemoryMoment) || wants(MemoryQuote) || wants(MemoryArtwork) || wants(MemoryInterview) {
+		for _, person := range people {
+			if !wantPhotos && personId != 0 && person.Id != personId {
 				continue
 			}
-			memories = append(memories, Memory{
-				Key:         "m" + strconv.Itoa(m.Id),
-				Kind:        milestoneMemoryKind(m),
-				PersonIds:   []int{m.PersonId},
-				PhotoIds:    append([]int{}, m.PhotoIds...),
-				Text:        m.Description,
-				Context:     m.Context,
-				Category:    m.Category,
-				Date:        m.MilestoneDate,
-				RecordTime:  m.RecordTime,
-				CreatedAt:   m.CreatedAt,
-				MilestoneId: m.Id,
-				InterviewId: m.InterviewId,
-			})
-			for _, id := range m.PhotoIds {
-				inMilestones[id] = true
+			if !CanAccessPerson(tx, user, person, ScopeMilestones, AccessView) {
+				continue
+			}
+			for _, m := range GetPersonMilestonesTx(tx, person.Id) {
+				if strings.TrimSpace(m.Description) == "" {
+					continue
+				}
+				kind := milestoneMemoryKind(m)
+				eligible := wants(kind) && (personId == 0 || m.PersonId == personId)
+				if !eligible && !wantPhotos {
+					continue
+				}
+				photoIds := GetMilestonePhotoIds(tx, m.Id)
+				for _, id := range photoIds {
+					inMilestones[id] = true
+				}
+				if eligible {
+					memories = append(memories, Memory{
+						Key:         "m" + strconv.Itoa(m.Id),
+						Kind:        kind,
+						PersonIds:   []int{m.PersonId},
+						PhotoIds:    photoIds,
+						Text:        m.Description,
+						Context:     m.Context,
+						Category:    m.Category,
+						Date:        m.MilestoneDate,
+						RecordTime:  m.RecordTime,
+						CreatedAt:   m.CreatedAt,
+						MilestoneId: m.Id,
+						InterviewId: m.InterviewId,
+					})
+				}
 			}
 		}
-		for _, image := range item.Photos {
-			if image.Status != PhotoReady {
+	}
+
+	if wantPhotos {
+		memories = append(memories, photoMemories(tx, user, people, personId, inMilestones)...)
+	}
+	if wants(MemoryEvent) {
+		memories = append(memories, eventMemories(timelineAppearances(tx, user, people, func(time.Time) bool { return true }))...)
+	}
+
+	candidates := make([]memoryCandidate, len(memories))
+	for i, m := range memories {
+		candidates[i] = memoryCandidate{Memory: m, weight: memoryWeight(m)}
+	}
+	return candidates
+}
+
+// photoMemories lists ready photos of the people the user can see photos
+// of, each once with everyone visible on it, leaving out photos a moment
+// uses. With personId, only that person's photos are loaded.
+func photoMemories(tx *vbolt.Tx, user User, people []Person, personId int, inMilestones map[int]bool) []Memory {
+	var only map[int]bool
+	if personId != 0 {
+		only = map[int]bool{}
+		for _, id := range personPhotoIds(tx, personId) {
+			only[id] = true
+		}
+	}
+	photos := map[int]*Memory{}
+	var order []int
+	for _, person := range people {
+		if !CanAccessPerson(tx, user, person, ScopePhotos, AccessView) {
+			continue
+		}
+		for _, id := range personPhotoIds(tx, person.Id) {
+			if only != nil && !only[id] {
 				continue
 			}
-			if existing, ok := photos[image.Id]; ok {
-				existing.PersonIds = append(existing.PersonIds, item.Person.Id)
+			if memory, ok := photos[id]; ok {
+				if memory != nil {
+					memory.PersonIds = append(memory.PersonIds, person.Id)
+				}
 				continue
 			}
-			photos[image.Id] = &Memory{
-				Key:        "p" + strconv.Itoa(image.Id),
+			image := GetImageById(tx, id)
+			if image.Id == 0 || image.Status != PhotoReady || inMilestones[id] {
+				photos[id] = nil
+				continue
+			}
+			photos[id] = &Memory{
+				Key:        "p" + strconv.Itoa(id),
 				Kind:       MemoryPhoto,
-				PersonIds:  []int{item.Person.Id},
-				PhotoIds:   []int{image.Id},
+				PersonIds:  []int{person.Id},
+				PhotoIds:   []int{id},
 				Text:       strings.TrimSpace(image.Title),
 				Context:    strings.TrimSpace(image.Description),
 				Date:       image.PhotoDate,
 				RecordTime: image.RecordTime,
 				CreatedAt:  image.CreatedAt,
-				PhotoId:    image.Id,
+				PhotoId:    id,
 			}
-			photoOrder = append(photoOrder, image.Id)
+			order = append(order, id)
 		}
 	}
+	memories := make([]Memory, len(order))
+	for i, id := range order {
+		memories[i] = *photos[id]
+	}
+	return memories
+}
 
-	for _, id := range photoOrder {
-		if !inMilestones[id] {
-			memories = append(memories, *photos[id])
+// personPhotoIds lists a person's photos by date, then the approximately
+// dated ones.
+func personPhotoIds(tx *vbolt.Tx, personId int) (ids []int) {
+	have := map[int]bool{}
+	vbolt.IterateTerm(tx, ImageByPersonDateIndex, personId, func(id int, _ int64) bool {
+		have[id] = true
+		ids = append(ids, id)
+		return true
+	})
+	for _, id := range approxPhotoIds(tx, ImageApproxByPersonIndex, personId) {
+		if !have[id] {
+			ids = append(ids, id)
 		}
 	}
+	return
+}
 
+// eventMemories folds appearances into one memory per event, keeping those
+// with photos or notes.
+func eventMemories(appearances []TimelineAppearance) (memories []Memory) {
 	events := map[int]*Memory{}
 	var eventOrder []int
-	for _, a := range timeline.Appearances {
+	for _, a := range appearances {
 		event := a.Detail.Event
 		memory, ok := events[event.Id]
 		if !ok {
@@ -263,12 +335,7 @@ func memoryCandidates(timeline GetFamilyTimelineResponse) []memoryCandidate {
 			memories = append(memories, *memory)
 		}
 	}
-
-	candidates := make([]memoryCandidate, len(memories))
-	for i, m := range memories {
-		candidates[i] = memoryCandidate{Memory: m, weight: memoryWeight(m)}
-	}
-	return candidates
+	return
 }
 
 func memoryDraw(seed int, key string) float64 {

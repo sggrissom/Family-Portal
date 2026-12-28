@@ -124,10 +124,7 @@ func GetDashboard(ctx *vbeam.Context, req GetDashboardRequest) (resp GetDashboar
 	if err != nil {
 		return
 	}
-	resp.OnThisDay, err = onThisDay(ctx, today, timeline.People)
-	if err != nil {
-		return
-	}
+	resp.OnThisDay = onThisDay(ctx.Tx, user, today, timeline.People)
 	resp.Seasons = seasonsInProgress(ctx.Tx, user, today)
 	resp.Nudges = dashboardNudges(ctx.Tx, user, today, timeline.People)
 	return
@@ -162,7 +159,7 @@ func dashboardRecent(ctx *vbeam.Context, today time.Time, items []FamilyTimeline
 	return
 }
 
-func onThisDay(ctx *vbeam.Context, today time.Time, items []FamilyTimelineItem) (years []DashboardYear, err error) {
+func onThisDay(tx *vbolt.Tx, user User, today time.Time, items []FamilyTimelineItem) (years []DashboardYear) {
 	years = []DashboardYear{}
 	for yearsAgo := 1; yearsAgo <= onThisDayMaxYears; yearsAgo++ {
 		day := today.AddDate(-yearsAgo, 0, 0)
@@ -178,18 +175,12 @@ func onThisDay(ctx *vbeam.Context, today time.Time, items []FamilyTimelineItem) 
 			}
 		}
 
-		year.Interviews = interviewsOfAnswers(ctx.Tx, year.Milestones)
+		year.Interviews = interviewsOfAnswers(tx, year.Milestones)
 
-		var photos ListFamilyPhotosResponse
-		photos, err = ListFamilyPhotos(ctx, ListFamilyPhotosRequest{
-			DateFrom: from, DateTo: to, Limit: onThisDayPhotos, ExactDatesOnly: true,
-		})
-		if err != nil {
-			return
-		}
-		for _, photo := range photos.Photos {
-			year.Photos = append(year.Photos, photo.Image)
-		}
+		listing := newPhotoListing(tx, user, nil, nil, "", from, to)
+		listing.exactOnly = true
+		photos, _, _ := browsePhotos(listing, listing.newest, onThisDayPhotos, false)
+		year.Photos = append(year.Photos, photos...)
 
 		if len(year.Photos) > 0 || len(year.Milestones) > 0 {
 			years = append(years, year)
