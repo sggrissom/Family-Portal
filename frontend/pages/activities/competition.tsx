@@ -6,7 +6,7 @@ import * as rpc from "vlens/rpc";
 import * as server from "../../server";
 import * as auth from "../../lib/authCache";
 import { Header, Footer } from "../../layout";
-import { requireAuthInView, ensureAuthInFetch } from "../../lib/authHelpers";
+import { requireAuthInView } from "../../lib/authHelpers";
 import { getIdFromRoute } from "../../lib/routeHelpers";
 import {
   formatDate,
@@ -82,37 +82,6 @@ export type CompetitionPageData = {
   highlights: server.EventHighlightsResponse | null;
 };
 
-const emptyActivity: server.Activity = {
-  id: 0,
-  familyId: 0,
-  name: "",
-  kind: "",
-  createdAt: "",
-};
-
-const emptyDetail: server.GetEventDetailResponse = {
-  event: {
-    noncompetitive: false,
-    id: 0,
-    seasonId: 0,
-    familyId: 0,
-    name: "",
-    host: "",
-    location: "",
-    startDate: "",
-    endDate: "",
-    notes: "",
-    createdAt: "",
-  },
-  season: { id: 0, name: "", kind: "", startDate: "", endDate: "" },
-  photoIds: [],
-  media: [],
-  appearances: [],
-  activity: emptyActivity,
-  events: [],
-  entries: [],
-};
-
 const emptyVocabulary: server.ListActivityVocabularyResponse = {
   activityId: 0,
   adjudications: [],
@@ -129,17 +98,6 @@ export async function fetch(
   route: string,
   prefix: string
 ): Promise<rpc.Response<CompetitionPageData>> {
-  if (!(await ensureAuthInFetch())) {
-    return rpc.ok<CompetitionPageData>({
-      detail: emptyDetail,
-      activity: emptyActivity,
-      events: [],
-      entries: [],
-      people: [],
-      highlights: null,
-    });
-  }
-
   const eventId = getIdFromRoute(route) || 0;
   const [[detail, detailErr], [highlights], [people]] = await Promise.all([
     server.GetEventDetail({ eventId }),

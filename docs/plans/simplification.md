@@ -132,7 +132,7 @@ removal is separately approved.
 
 ## 5. Remove fake page data and repeated presentation code
 
-- [ ] **Handle redirects at the route boundary.** Extend the existing
+- [x] **Handle redirects at the route boundary.** Extend the existing
   [route registration](../../frontend/main.tsx) with an authenticated variant.
   Let it restore the session and suppress rendering after redirect. Start
   with season and competition. Remove dummy records used only during
