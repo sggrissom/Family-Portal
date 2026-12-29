@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"reflect"
 	"testing"
 
 	"go.hasen.dev/vbeam"
@@ -150,6 +151,17 @@ func TestGetEventDetailNamesTheRoutineOnEveryRow(t *testing.T) {
 	}
 	if len(other.Appearances) != 1 || other.Appearances[0].Appearance.Id != fx.riseUpAtShowstop.Id {
 		t.Errorf("showstopper = %+v, want just Rise Up's performance", other.Appearances)
+	}
+
+	overview, err := callAs(t, fx.resultsFixture, GetSeasonOverview, GetSeasonOverviewRequest{SeasonId: fx.season.Id})
+	if err != nil {
+		t.Fatalf("GetSeasonOverview() error = %v", err)
+	}
+	if !reflect.DeepEqual(resp.Activity, overview.Activity) || resp.Season.Kind != overview.Activity.Kind {
+		t.Errorf("detail activity = %+v, want the season's %+v", resp.Activity, overview.Activity)
+	}
+	if !reflect.DeepEqual(resp.Events, overview.Events) || !reflect.DeepEqual(resp.Entries, overview.Entries) {
+		t.Errorf("detail events and entries differ from the season overview's")
 	}
 }
 

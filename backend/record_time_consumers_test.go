@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -310,6 +311,37 @@ func TestPhotoDateFilterFindsOverlappingApproximatePhotos(t *testing.T) {
 		}
 		if !slices.Contains(titles, "school years") || slices.Contains(titles, "shoebox") {
 			t.Errorf("2023 timeline photos = %v", titles)
+		}
+	})
+}
+
+func TestOnThisDayListsOnlyExactPhotos(t *testing.T) {
+	fx := setupRecordTimeConsumers(t)
+	fx.addPhoto("school years", yearRange("2022", "2025"), time.Time{})
+	fx.addPhoto("2024-08-01", exactRecordTime(day("2024-08-01"), SourceFamily), day("2024-08-01"))
+
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		listing := newPhotoListing(tx, fx.owner, nil, nil, "", "2024-07-30", "2024-08-03")
+		if len(listing.overlapping()) != 1 {
+			t.Errorf("a dated listing should find the overlapping approximate photo")
+		}
+		listing.exactOnly = true
+		if spill := listing.overlapping(); len(spill) != 0 {
+			t.Errorf("an exact-only listing read %d approximate photos", len(spill))
+		}
+
+		resp, err := GetDashboard(fx.ctx(tx), GetDashboardRequest{Today: "2025-08-01"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var titles []string
+		for _, year := range resp.OnThisDay {
+			for _, photo := range year.Photos {
+				titles = append(titles, fmt.Sprintf("%d:%s", year.YearsAgo, photo.Title))
+			}
+		}
+		if strings.Join(titles, ",") != "1:2024-08-01" {
+			t.Errorf("on this day photos = %v, want only the exact 2024-08-01 photo", titles)
 		}
 	})
 }

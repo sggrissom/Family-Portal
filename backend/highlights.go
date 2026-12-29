@@ -103,18 +103,8 @@ func readEventStage(tx *vbolt.Tx, event Event) eventStage {
 		byId: map[int]VideoClip{}, videos: map[int]Image{}, appearanceByVideo: map[int]int{},
 	}
 	appearances := GetEventAppearances(tx, event.Id)
-	sort.SliceStable(appearances, func(i, j int) bool {
-		at, bt := appearances[i].OccurredAt, appearances[j].OccurredAt
-		if at.IsZero() {
-			at = event.StartDate
-		}
-		if bt.IsZero() {
-			bt = event.StartDate
-		}
-		if !at.Equal(bt) {
-			return at.Before(bt)
-		}
-		return appearances[i].Id < appearances[j].Id
+	sort.Slice(appearances, func(i, j int) bool {
+		return performanceBefore(appearances[i], event.StartDate, appearances[j], event.StartDate)
 	})
 	for _, appearance := range appearances {
 		for _, id := range GetEntryPersonIds(tx, appearance.EntryId) {

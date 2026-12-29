@@ -6,7 +6,7 @@ import * as rpc from "vlens/rpc";
 import * as server from "../../server";
 import * as auth from "../../lib/authCache";
 import { Header, Footer } from "../../layout";
-import { requireAuthInView, ensureAuthInFetch } from "../../lib/authHelpers";
+import { requireAuthInView } from "../../lib/authHelpers";
 import { getIdFromRoute } from "../../lib/routeHelpers";
 import {
   formatDateRange,
@@ -29,23 +29,6 @@ export type SeasonPageData = {
   vocabulary: server.ListActivityVocabularyResponse;
 };
 
-const emptyOverview: server.GetSeasonOverviewResponse = {
-  activity: { id: 0, familyId: 0, name: "", kind: "", createdAt: "" },
-  season: {
-    id: 0,
-    activityId: 0,
-    familyId: 0,
-    name: "",
-    startDate: "",
-    endDate: "",
-    notes: "",
-    createdAt: "",
-  },
-  events: [],
-  entries: [],
-  appearances: [],
-};
-
 const emptyVocabulary: server.ListActivityVocabularyResponse = {
   activityId: 0,
   adjudications: [],
@@ -59,15 +42,6 @@ const emptyVocabulary: server.ListActivityVocabularyResponse = {
 };
 
 export async function fetch(route: string, prefix: string): Promise<rpc.Response<SeasonPageData>> {
-  if (!(await ensureAuthInFetch())) {
-    return rpc.ok<SeasonPageData>({
-      overview: emptyOverview,
-      people: [],
-      rosterChoices: [],
-      vocabulary: emptyVocabulary,
-    });
-  }
-
   const [overview, overviewErr] = await server.GetSeasonOverview({
     seasonId: getIdFromRoute(route) || 0,
   });

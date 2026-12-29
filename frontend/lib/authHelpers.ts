@@ -35,7 +35,7 @@ async function loadSession(): Promise<auth.AuthCache | null> {
   return tryRefreshAuth();
 }
 
-async function restoreSession(): Promise<boolean> {
+export async function restoreSession(): Promise<boolean> {
   if (!pendingAuth) {
     pendingAuth = loadSession().finally(() => {
       pendingAuth = null;

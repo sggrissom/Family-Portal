@@ -77,17 +77,23 @@ func appearanceDetail(tx *vbolt.Tx, user User, appearance Appearance, entry Entr
 }
 
 func appearanceOrder(a, b AppearanceDetail) bool {
-	at, bt := a.Appearance.OccurredAt, b.Appearance.OccurredAt
+	return performanceBefore(a.Appearance, a.Event.StartDate, b.Appearance, b.Event.StartDate)
+}
+
+// performanceBefore orders performances by when they happened, falling back
+// to their event's start date, then by id.
+func performanceBefore(a Appearance, aEventStart time.Time, b Appearance, bEventStart time.Time) bool {
+	at, bt := a.OccurredAt, b.OccurredAt
 	if at.IsZero() {
-		at = a.Event.StartDate
+		at = aEventStart
 	}
 	if bt.IsZero() {
-		bt = b.Event.StartDate
+		bt = bEventStart
 	}
 	if !at.Equal(bt) {
 		return at.Before(bt)
 	}
-	return a.Appearance.Id < b.Appearance.Id
+	return a.Id < b.Id
 }
 
 type eventCache map[int]EventSummary
@@ -139,25 +145,8 @@ func GetSeasonOverview(ctx *vbeam.Context, req GetSeasonOverviewRequest) (resp G
 	resp.Season = season
 	resp.Activity = GetActivityById(ctx.Tx, season.ActivityId)
 
-	resp.Events = GetSeasonEvents(ctx.Tx, season.Id)
-	sort.Slice(resp.Events, func(i, j int) bool {
-		if !resp.Events[i].StartDate.Equal(resp.Events[j].StartDate) {
-			return resp.Events[i].StartDate.Before(resp.Events[j].StartDate)
-		}
-		return resp.Events[i].Id < resp.Events[j].Id
-	})
-
-	entries := GetSeasonEntries(ctx.Tx, season.Id)
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].Name != entries[j].Name {
-			return entries[i].Name < entries[j].Name
-		}
-		return entries[i].Id < entries[j].Id
-	})
-	resp.Entries = make([]EntryView, 0, len(entries))
-	for _, entry := range entries {
-		resp.Entries = append(resp.Entries, entryView(ctx.Tx, entry))
-	}
+	resp.Events = seasonEvents(ctx.Tx, season.Id)
+	resp.Entries = seasonEntryViews(ctx.Tx, season.Id)
 
 	resp.Appearances = []AppearanceView{}
 	for _, event := range resp.Events {
@@ -166,6 +155,32 @@ func GetSeasonOverview(ctx *vbeam.Context, req GetSeasonOverviewRequest) (resp G
 		}
 	}
 	return
+}
+
+func seasonEvents(tx *vbolt.Tx, seasonId int) []Event {
+	events := GetSeasonEvents(tx, seasonId)
+	sort.Slice(events, func(i, j int) bool {
+		if !events[i].StartDate.Equal(events[j].StartDate) {
+			return events[i].StartDate.Before(events[j].StartDate)
+		}
+		return events[i].Id < events[j].Id
+	})
+	return events
+}
+
+func seasonEntryViews(tx *vbolt.Tx, seasonId int) []EntryView {
+	entries := GetSeasonEntries(tx, seasonId)
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].Name != entries[j].Name {
+			return entries[i].Name < entries[j].Name
+		}
+		return entries[i].Id < entries[j].Id
+	})
+	views := make([]EntryView, 0, len(entries))
+	for _, entry := range entries {
+		views = append(views, entryView(tx, entry))
+	}
+	return views
 }
 
 type GetEventDetailRequest struct {
@@ -178,6 +193,11 @@ type GetEventDetailResponse struct {
 	PhotoIds    []int              `json:"photoIds"`
 	Media       []MediaRef         `json:"media"`
 	Appearances []AppearanceDetail `json:"appearances"`
+	// Activity, Events and Entries are the season around the event, for
+	// navigating between events and recording each entry.
+	Activity Activity    `json:"activity"`
+	Events   []Event     `json:"events"`
+	Entries  []EntryView `json:"entries"`
 }
 
 func GetEventDetail(ctx *vbeam.Context, req GetEventDetailRequest) (resp GetEventDetailResponse, err error) {
@@ -192,8 +212,15 @@ func GetEventDetail(ctx *vbeam.Context, req GetEventDetailRequest) (resp GetEven
 		return
 	}
 
+	season := GetSeasonById(ctx.Tx, event.SeasonId)
 	resp.Event = event
-	resp.Season = seasonSummary(ctx.Tx, GetSeasonById(ctx.Tx, event.SeasonId))
+	resp.Activity = GetActivityById(ctx.Tx, season.ActivityId)
+	resp.Season = SeasonSummary{
+		Id: season.Id, Name: season.Name, Kind: resp.Activity.Kind,
+		StartDate: season.StartDate, EndDate: season.EndDate,
+	}
+	resp.Events = seasonEvents(ctx.Tx, season.Id)
+	resp.Entries = seasonEntryViews(ctx.Tx, season.Id)
 	resp.PhotoIds, resp.Media = visibleMedia(ctx.Tx, user, GetEventPhotoIds(ctx.Tx, event.Id))
 
 	summary := eventSummary(event)
@@ -385,49 +412,27 @@ func ListActivityVocabulary(ctx *vbeam.Context, req ListActivityVocabularyReques
 	}
 	resp.ActivityId = activity.Id
 
-	seasonIds := map[int]struct{}{}
+	var styles, divisions, levels, formats, hosts, adjudications, awards, categories vocabulary
 	for _, season := range GetActivitySeasons(ctx.Tx, activity.Id) {
-		seasonIds[season.Id] = struct{}{}
-	}
-
-	var styles, divisions, levels, formats, hosts vocabulary
-	entryIds := map[int]struct{}{}
-	for _, entry := range GetFamilyEntries(ctx.Tx, activity.FamilyId) {
-		if _, ok := seasonIds[entry.SeasonId]; !ok {
-			continue
+		for _, event := range GetSeasonEvents(ctx.Tx, season.Id) {
+			hosts.add(event.Host)
 		}
-		entryIds[entry.Id] = struct{}{}
-		styles.add(entry.Style)
-		divisions.add(entry.Division)
-		levels.add(entry.Level)
-		formats.add(entry.Format)
-	}
-
-	for _, event := range GetFamilyEvents(ctx.Tx, activity.FamilyId) {
-		if _, ok := seasonIds[event.SeasonId]; !ok {
-			continue
-		}
-		hosts.add(event.Host)
-	}
-
-	appearanceIds := map[int]struct{}{}
-	for _, appearance := range GetFamilyAppearances(ctx.Tx, activity.FamilyId) {
-		if _, ok := entryIds[appearance.EntryId]; ok {
-			appearanceIds[appearance.Id] = struct{}{}
-		}
-	}
-
-	var adjudications, awards, categories vocabulary
-	for _, result := range GetFamilyResults(ctx.Tx, activity.FamilyId) {
-		if _, ok := appearanceIds[result.AppearanceId]; !ok {
-			continue
-		}
-		categories.add(result.Category)
-		switch result.Kind {
-		case ResultKindAdjudication:
-			adjudications.add(result.Label)
-		case ResultKindAward:
-			awards.add(result.Label)
+		for _, entry := range GetSeasonEntries(ctx.Tx, season.Id) {
+			styles.add(entry.Style)
+			divisions.add(entry.Division)
+			levels.add(entry.Level)
+			formats.add(entry.Format)
+			for _, appearance := range GetEntryAppearances(ctx.Tx, entry.Id) {
+				for _, result := range GetAppearanceResults(ctx.Tx, appearance.Id) {
+					categories.add(result.Category)
+					switch result.Kind {
+					case ResultKindAdjudication:
+						adjudications.add(result.Label)
+					case ResultKindAward:
+						awards.add(result.Label)
+					}
+				}
+			}
 		}
 	}
 
