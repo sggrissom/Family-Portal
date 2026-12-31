@@ -48,35 +48,8 @@ export const BookItemPhoto: BookItemKind = 1;
 export const BookItemInterview: BookItemKind = 2;
 
 // Errors
-export const ErrFamilyAccessDenied = "Access denied: record belongs to another family";
-export const ErrNoFamily = "User is not part of a family";
-export const ErrInterviewNotFound = "Interview not found or not in your family";
-export const ErrInterviewInProgress = "There's already an interview in progress for this person";
-export const ErrAnswerNotFound = "Answer the question before adding a note";
-export const ErrInterviewChanged = "Someone else changed this interview after you opened it. Reload to see their changes.";
-export const ErrPersonNotFound = "Person not found or not in your family";
-export const ErrMailNotConfigured = "email delivery is not configured";
-export const ErrMediaNotFound = "media object not found";
-export const ErrInvalidActivityDate = "Dates must be in YYYY-MM-DD format";
 export const ErrLoginFailure = "LoginFailure";
 export const ErrAuthFailure = "AuthFailure";
-export const ErrInvalidCadence = "Choose when interviews should be suggested";
-export const ErrBookNotFound = "Book not found or not in your family";
-export const ErrBookChanged = "Someone else saved this book after you opened it. Reload to see their changes.";
-export const ErrVideoDisabled = "Video uploads are not turned on for this family.";
-export const ErrVideoUnavailable = "Video uploads are not available on this server right now.";
-export const ErrVideoUploadNotFound = "That upload could not be found.";
-export const ErrVideoUploadExpired = "This upload expired before it finished. Please try again.";
-export const ErrVideoUploadMissing = "The video hasn't finished uploading yet.";
-export const ErrInterviewCategory = "Interview answers can only be changed from the interview";
-export const ErrInterviewQuestionsChanged = "Someone else saved the question list after you opened it. Reload to see their changes.";
-export const ErrInterviewQuestionNotFound = "Question not found or not in your family";
-export const ErrDateRequired = "Choose when this happened";
-export const ErrPhotoNotFoundOrDenied = "Photo not found or access denied";
-export const ErrTranscriptNotFound = "Transcript not found or access denied";
-export const ErrTooManyPhotos = "That is more photos than one record can hold";
-export const ErrVideoNotFound = "Video not found or access denied";
-export const ErrInvalidAge = "Age must be between 0 and 100 years";
 export const ErrFaceAnalysisUnavailable = "Face analysis is not available on this server";
 export const ErrPhotoWorkerUnavailable = "Photo processing is not running on this server";
 export const ErrAdminRequired = "Unauthorized: Admin access required";
@@ -86,20 +59,47 @@ export const ErrSeedDomainInvalid = "Email domain must look like example.test";
 export const ErrSeedEmailsExist = "Accounts already exist at that email domain";
 export const ErrSeedRunNotFound = "No such seed run";
 export const ErrSeedConfirmationMismatch = "Type the email domain exactly to confirm";
-export const ErrLinkNotFound = "Family link not found";
-export const ErrLinkToSelf = "A family cannot be linked to itself";
-export const ErrLinkExists = "These families are already linked in that direction";
+export const ErrPersonNotFound = "Person not found or not in your family";
 export const ErrRelationToSelf = "A person cannot be related to themselves";
-export const ErrCannotRemoveHomeRoster = "Cannot remove a person from their home family";
+export const ErrInterviewQuestionsChanged = "Someone else saved the question list after you opened it. Reload to see their changes.";
+export const ErrInterviewQuestionNotFound = "Question not found or not in your family";
 export const ErrFaceNotFound = "Face not found or access denied";
-export const ErrArchiveImportNotFound = "That import could not be found.";
-export const ErrArchiveImportUnavailable = "Archive imports are not available on this server right now.";
-export const ErrClipNotFound = "Clip not found or access denied";
-export const ErrClipVideoNotReady = "Clips can only be made once the video is ready to play";
-export const ErrClipChanged = "Someone else changed this clip after you opened it. Reload to see their changes.";
 export const ErrHighlightsChanged = "Someone else changed these highlights after you opened them. Reload to see their changes.";
 export const ErrHighlightClipNotHere = "Highlights can only hold clips from this event's performance videos";
 export const ErrHighlightPersonNotInCast = "Highlights are only for people who performed at this event";
+export const ErrClipNotFound = "Clip not found or access denied";
+export const ErrClipChanged = "Someone else changed this clip after you opened it. Reload to see their changes.";
+export const ErrClipVideoNotReady = "Clips can only be made once the video is ready to play";
+export const ErrInvalidCadence = "Choose when interviews should be suggested";
+export const ErrInterviewCategory = "Interview answers can only be changed from the interview";
+export const ErrArchiveImportNotFound = "That import could not be found.";
+export const ErrArchiveImportUnavailable = "Archive imports are not available on this server right now.";
+export const ErrPhotoNotFoundOrDenied = "Photo not found or access denied";
+export const ErrDateRequired = "Choose when this happened";
+export const ErrBookNotFound = "Book not found or not in your family";
+export const ErrBookChanged = "Someone else saved this book after you opened it. Reload to see their changes.";
+export const ErrLinkNotFound = "Family link not found";
+export const ErrLinkToSelf = "A family cannot be linked to itself";
+export const ErrLinkExists = "These families are already linked in that direction";
+export const ErrInvalidAge = "Age must be between 0 and 100 years";
+export const ErrMediaNotFound = "media object not found";
+export const ErrVideoNotFound = "Video not found or access denied";
+export const ErrTooManyPhotos = "That is more photos than one record can hold";
+export const ErrInvalidActivityDate = "Dates must be in YYYY-MM-DD format";
+export const ErrMailNotConfigured = "email delivery is not configured";
+export const ErrInterviewNotFound = "Interview not found or not in your family";
+export const ErrInterviewInProgress = "There's already an interview in progress for this person";
+export const ErrAnswerNotFound = "Answer the question before adding a note";
+export const ErrInterviewChanged = "Someone else changed this interview after you opened it. Reload to see their changes.";
+export const ErrVideoDisabled = "Video uploads are not turned on for this family.";
+export const ErrVideoUnavailable = "Video uploads are not available on this server right now.";
+export const ErrVideoUploadNotFound = "That upload could not be found.";
+export const ErrVideoUploadExpired = "This upload expired before it finished. Please try again.";
+export const ErrVideoUploadMissing = "The video hasn't finished uploading yet.";
+export const ErrFamilyAccessDenied = "Access denied: record belongs to another family";
+export const ErrNoFamily = "User is not part of a family";
+export const ErrCannotRemoveHomeRoster = "Cannot remove a person from their home family";
+export const ErrTranscriptNotFound = "Transcript not found or access denied";
 
 export interface CreateAccountRequest {
     name: string
@@ -968,6 +968,9 @@ export interface GetEventDetailResponse {
     photoIds: number[]
     media: MediaRef[]
     appearances: AppearanceDetail[]
+    activity: Activity
+    events: Event[]
+    entries: EntryView[]
 }
 
 export interface GetEntryHistoryRequest {
@@ -3240,7 +3243,6 @@ export interface FamilyContentStats {
 export interface StorageMetrics {
     totalSize: number
     averageFileSize: number
-    growthTrend: DataPoint[]
 }
 
 export interface ProcessingMetrics {

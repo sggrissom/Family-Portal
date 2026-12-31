@@ -11,6 +11,7 @@ import {
   eventStatus,
   headlineText,
   ordinal,
+  performanceOrder,
   quickLabels,
   resultText,
   sortResults,
@@ -179,5 +180,22 @@ describe("sortResults", () => {
       "medal",
       "ribbon",
     ]);
+  });
+});
+
+describe("performanceOrder", () => {
+  const row = (id: number, occurredAt: string) => ({ appearance: { id, occurredAt } });
+  const eventStart = "2026-03-14T00:00:00Z";
+
+  it("orders by time within a day, falls back to the event start, then id", () => {
+    const rows = [
+      row(1, "2026-03-14T15:30:00Z"),
+      row(2, "2026-03-14T09:00:00Z"),
+      row(4, "0001-01-01T00:00:00Z"),
+      row(3, "2026-03-14T00:00:00Z"),
+      row(5, "2026-03-15T08:00:00Z"),
+    ];
+    rows.sort((a, b) => performanceOrder(a, b, eventStart));
+    expect(rows.map(r => r.appearance.id)).toEqual([3, 4, 2, 1, 5]);
   });
 });

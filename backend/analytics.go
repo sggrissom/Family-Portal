@@ -99,9 +99,8 @@ type SystemAnalyticsResponse struct {
 }
 
 type StorageMetrics struct {
-	TotalSize       int64       `json:"totalSize"`
-	AverageFileSize int64       `json:"averageFileSize"`
-	GrowthTrend     []DataPoint `json:"growthTrend"`
+	TotalSize       int64 `json:"totalSize"`
+	AverageFileSize int64 `json:"averageFileSize"`
 }
 
 type ProcessingMetrics struct {
@@ -130,36 +129,14 @@ func GetAnalyticsOverview(ctx *vbeam.Context, req Empty) (resp AnalyticsOverview
 	weekAgo := now.AddDate(0, 0, -7)
 	monthAgo := now.AddDate(0, 0, -30)
 
-	var users []User
+	activityMap := make(map[string]*ActivitySummary)
+	for i := 0; i < 7; i++ {
+		date := now.AddDate(0, 0, -i).Format("2006-01-02")
+		activityMap[date] = &ActivitySummary{Date: date}
+	}
+
 	vbolt.IterateAll(ctx.Tx, UsersBkt, func(key int, user User) bool {
-		users = append(users, user)
-		return true
-	})
-
-	var families []Family
-	vbolt.IterateAll(ctx.Tx, FamiliesBkt, func(key int, family Family) bool {
-		families = append(families, family)
-		return true
-	})
-
-	var photos []Image
-	vbolt.IterateAll(ctx.Tx, ImagesBkt, func(key int, image Image) bool {
-		photos = append(photos, image)
-		return true
-	})
-
-	var milestones []Milestone
-	vbolt.IterateAll(ctx.Tx, MilestoneBkt, func(key int, milestone Milestone) bool {
-		milestones = append(milestones, milestone)
-		return true
-	})
-
-	resp.TotalUsers = len(users)
-	resp.TotalFamilies = len(families)
-	resp.TotalPhotos = len(photos)
-	resp.TotalMilestones = len(milestones)
-
-	for _, user := range users {
+		resp.TotalUsers++
 		if user.LastLogin.After(weekAgo) {
 			resp.ActiveUsers7d++
 		}
@@ -172,55 +149,44 @@ func GetAnalyticsOverview(ctx *vbeam.Context, req Empty) (resp AnalyticsOverview
 		if user.Creation.After(monthAgo) {
 			resp.NewUsers30d++
 		}
-	}
-
-	activityMap := make(map[string]*ActivitySummary)
-	for i := 0; i < 7; i++ {
-		date := now.AddDate(0, 0, -i).Format("2006-01-02")
-		activityMap[date] = &ActivitySummary{Date: date}
-	}
-
-	for _, photo := range photos {
-		date := photo.CreatedAt.Format("2006-01-02")
-		if activity, exists := activityMap[date]; exists {
-			activity.Photos++
-		}
-	}
-
-	for _, milestone := range milestones {
-		date := milestone.CreatedAt.Format("2006-01-02")
-		if activity, exists := activityMap[date]; exists {
-			activity.Milestones++
-		}
-	}
-
-	for _, user := range users {
-		date := user.LastLogin.Format("2006-01-02")
-		if activity, exists := activityMap[date]; exists {
+		if activity, exists := activityMap[user.LastLogin.Format("2006-01-02")]; exists {
 			activity.Logins++
 		}
-	}
+		return true
+	})
+
+	vbolt.IterateAll(ctx.Tx, FamiliesBkt, func(key int, family Family) bool {
+		resp.TotalFamilies++
+		return true
+	})
+
+	vbolt.IterateAll(ctx.Tx, ImagesBkt, func(key int, photo Image) bool {
+		resp.TotalPhotos++
+		if activity, exists := activityMap[photo.CreatedAt.Format("2006-01-02")]; exists {
+			activity.Photos++
+		}
+		switch photo.Status {
+		case PhotoProcessing:
+			resp.SystemHealth.PhotosProcessing++
+		case PhotoFailed:
+			resp.SystemHealth.PhotosFailed++
+		}
+		return true
+	})
+
+	vbolt.IterateAll(ctx.Tx, MilestoneBkt, func(key int, milestone Milestone) bool {
+		resp.TotalMilestones++
+		if activity, exists := activityMap[milestone.CreatedAt.Format("2006-01-02")]; exists {
+			activity.Milestones++
+		}
+		return true
+	})
 
 	for i := 6; i >= 0; i-- {
 		date := now.AddDate(0, 0, -i).Format("2006-01-02")
 		if activity := activityMap[date]; activity != nil {
 			resp.RecentActivity = append(resp.RecentActivity, *activity)
 		}
-	}
-
-	photosProcessing := 0
-	photosFailed := 0
-	for _, photo := range photos {
-		if photo.Status == PhotoProcessing {
-			photosProcessing++
-		} else if photo.Status == PhotoFailed {
-			photosFailed++
-		}
-	}
-
-	resp.SystemHealth = SystemHealthSummary{
-		PhotosProcessing: photosProcessing,
-		PhotosFailed:     photosFailed,
 	}
 
 	LogInfo(LogCategoryAdmin, "Analytics overview accessed", nil)
@@ -232,39 +198,49 @@ func GetUserAnalytics(ctx *vbeam.Context, req Empty) (resp UserAnalyticsResponse
 		return
 	}
 
-	var users []User
-	vbolt.IterateAll(ctx.Tx, UsersBkt, func(key int, user User) bool {
-		users = append(users, user)
-		return true
-	})
-
-	var families []Family
-	vbolt.IterateAll(ctx.Tx, FamiliesBkt, func(key int, family Family) bool {
-		families = append(families, family)
-		return true
-	})
-
 	now := time.Now()
 	registrationMap := make(map[string]int)
 	loginMap := make(map[string]int)
-
 	for i := 0; i < 30; i++ {
 		date := now.AddDate(0, 0, -i).Format("2006-01-02")
 		registrationMap[date] = 0
 		loginMap[date] = 0
 	}
 
-	for _, user := range users {
-		regDate := user.Creation.Format("2006-01-02")
-		if _, exists := registrationMap[regDate]; exists {
-			registrationMap[regDate]++
+	familyMembers := make(map[int]map[int]bool)
+	countMember := func(familyId int, userId int) {
+		if familyId == 0 || userId == 0 {
+			return
 		}
-
-		loginDate := user.LastLogin.Format("2006-01-02")
-		if _, exists := loginMap[loginDate]; exists {
-			loginMap[loginDate]++
+		if familyMembers[familyId] == nil {
+			familyMembers[familyId] = make(map[int]bool)
 		}
+		familyMembers[familyId][userId] = true
 	}
+
+	vbolt.IterateAll(ctx.Tx, UsersBkt, func(key int, user User) bool {
+		if _, exists := registrationMap[user.Creation.Format("2006-01-02")]; exists {
+			registrationMap[user.Creation.Format("2006-01-02")]++
+		}
+		if _, exists := loginMap[user.LastLogin.Format("2006-01-02")]; exists {
+			loginMap[user.LastLogin.Format("2006-01-02")]++
+		}
+		countMember(user.FamilyId, user.Id)
+
+		resp.UserEngagement.Total++
+		switch {
+		case !user.LastLogin.After(user.Creation.Add(time.Minute)):
+			resp.UserEngagement.NeverLoggedIn++
+		case user.LastLogin.After(now.AddDate(0, 0, -7)):
+			resp.UserEngagement.Active7d++
+			resp.UserEngagement.Active30d++
+		case user.LastLogin.After(now.AddDate(0, 0, -30)):
+			resp.UserEngagement.Active30d++
+		case user.LastLogin.Before(now.AddDate(0, 0, -90)):
+			resp.UserEngagement.Dormant90d++
+		}
+		return true
+	})
 
 	for i := 29; i >= 0; i-- {
 		date := now.AddDate(0, 0, -i).Format("2006-01-02")
@@ -278,28 +254,18 @@ func GetUserAnalytics(ctx *vbeam.Context, req Empty) (resp UserAnalyticsResponse
 		})
 	}
 
-	familyMembers := make(map[int]map[int]bool)
-	countMember := func(familyId int, userId int) {
-		if familyId == 0 || userId == 0 {
-			return
-		}
-		if familyMembers[familyId] == nil {
-			familyMembers[familyId] = make(map[int]bool)
-		}
-		familyMembers[familyId][userId] = true
-	}
-	for _, user := range users {
-		countMember(user.FamilyId, user.Id)
-	}
 	vbolt.IterateAll(ctx.Tx, FamilyMembershipBkt, func(key int, membership FamilyMembership) bool {
 		countMember(membership.FamilyId, membership.UserId)
 		return true
 	})
 
 	familySizes := make(map[int]int)
-	for _, family := range families {
+	familyActivityMap := make(map[int]*FamilyActivity)
+	vbolt.IterateAll(ctx.Tx, FamiliesBkt, func(key int, family Family) bool {
 		familySizes[len(familyMembers[family.Id])]++
-	}
+		familyActivityMap[family.Id] = &FamilyActivity{FamilyName: family.Name}
+		return true
+	})
 
 	for size, count := range familySizes {
 		if size > 0 {
@@ -310,50 +276,22 @@ func GetUserAnalytics(ctx *vbeam.Context, req Empty) (resp UserAnalyticsResponse
 		}
 	}
 
-	resp.UserEngagement.Total = len(users)
-	for _, user := range users {
-		if !user.LastLogin.After(user.Creation.Add(time.Minute)) {
-			resp.UserEngagement.NeverLoggedIn++
-			continue
-		}
-		switch {
-		case user.LastLogin.After(now.AddDate(0, 0, -7)):
-			resp.UserEngagement.Active7d++
-			resp.UserEngagement.Active30d++
-		case user.LastLogin.After(now.AddDate(0, 0, -30)):
-			resp.UserEngagement.Active30d++
-		case user.LastLogin.Before(now.AddDate(0, 0, -90)):
-			resp.UserEngagement.Dormant90d++
+	active := func(activity *FamilyActivity, at time.Time) {
+		if day := at.Format("2006-01-02"); at.After(time.Time{}) && day > activity.LastActive {
+			activity.LastActive = day
 		}
 	}
-
-	familyActivityMap := make(map[int]*FamilyActivity)
-	for _, family := range families {
-		familyActivityMap[family.Id] = &FamilyActivity{
-			FamilyName: family.Name,
-		}
-	}
-
 	vbolt.IterateAll(ctx.Tx, ImagesBkt, func(key int, image Image) bool {
 		if activity, exists := familyActivityMap[image.FamilyId]; exists {
 			activity.TotalPhotos++
-			if image.CreatedAt.After(time.Time{}) {
-				if activity.LastActive == "" || image.CreatedAt.Format("2006-01-02") > activity.LastActive {
-					activity.LastActive = image.CreatedAt.Format("2006-01-02")
-				}
-			}
+			active(activity, image.CreatedAt)
 		}
 		return true
 	})
-
 	vbolt.IterateAll(ctx.Tx, MilestoneBkt, func(key int, milestone Milestone) bool {
 		if activity, exists := familyActivityMap[milestone.FamilyId]; exists {
 			activity.TotalMilestones++
-			if milestone.CreatedAt.After(time.Time{}) {
-				if activity.LastActive == "" || milestone.CreatedAt.Format("2006-01-02") > activity.LastActive {
-					activity.LastActive = milestone.CreatedAt.Format("2006-01-02")
-				}
-			}
+			active(activity, milestone.CreatedAt)
 		}
 		return true
 	})
@@ -374,18 +312,6 @@ func GetContentAnalytics(ctx *vbeam.Context, req Empty) (resp ContentAnalyticsRe
 		return
 	}
 
-	var photos []Image
-	vbolt.IterateAll(ctx.Tx, ImagesBkt, func(key int, image Image) bool {
-		photos = append(photos, image)
-		return true
-	})
-
-	var milestones []Milestone
-	vbolt.IterateAll(ctx.Tx, MilestoneBkt, func(key int, milestone Milestone) bool {
-		milestones = append(milestones, milestone)
-		return true
-	})
-
 	now := time.Now()
 	photoMap := make(map[string]int)
 	for i := 0; i < 30; i++ {
@@ -393,12 +319,27 @@ func GetContentAnalytics(ctx *vbeam.Context, req Empty) (resp ContentAnalyticsRe
 		photoMap[date] = 0
 	}
 
-	for _, photo := range photos {
-		date := photo.CreatedAt.Format("2006-01-02")
-		if _, exists := photoMap[date]; exists {
-			photoMap[date]++
+	totalPhotos, totalMilestones := 0, 0
+	familyPhotos := make(map[int]int)
+	familyMilestones := make(map[int]int)
+	formatMap := make(map[string]int)
+	vbolt.IterateAll(ctx.Tx, ImagesBkt, func(key int, photo Image) bool {
+		totalPhotos++
+		familyPhotos[photo.FamilyId]++
+		formatMap[photo.MimeType]++
+		if _, exists := photoMap[photo.CreatedAt.Format("2006-01-02")]; exists {
+			photoMap[photo.CreatedAt.Format("2006-01-02")]++
 		}
-	}
+		return true
+	})
+
+	categoryMap := make(map[string]int)
+	vbolt.IterateAll(ctx.Tx, MilestoneBkt, func(key int, milestone Milestone) bool {
+		totalMilestones++
+		familyMilestones[milestone.FamilyId]++
+		categoryMap[milestone.Category]++
+		return true
+	})
 
 	for i := 29; i >= 0; i-- {
 		date := now.AddDate(0, 0, -i).Format("2006-01-02")
@@ -408,21 +349,11 @@ func GetContentAnalytics(ctx *vbeam.Context, req Empty) (resp ContentAnalyticsRe
 		})
 	}
 
-	categoryMap := make(map[string]int)
-	for _, milestone := range milestones {
-		categoryMap[milestone.Category]++
-	}
-
 	for category, count := range categoryMap {
 		resp.MilestonesByCategory = append(resp.MilestonesByCategory, DistributionPoint{
 			Label: category,
 			Value: count,
 		})
-	}
-
-	formatMap := make(map[string]int)
-	for _, photo := range photos {
-		formatMap[photo.MimeType]++
 	}
 
 	for format, count := range formatMap {
@@ -432,57 +363,36 @@ func GetContentAnalytics(ctx *vbeam.Context, req Empty) (resp ContentAnalyticsRe
 		})
 	}
 
-	var families []Family
-	vbolt.IterateAll(ctx.Tx, FamiliesBkt, func(key int, family Family) bool {
-		families = append(families, family)
-		return true
-	})
-
 	homePeople := make(map[int]int)
+	totalPeople := 0
 	vbolt.IterateAll(ctx.Tx, PeopleBkt, func(key int, person Person) bool {
-		if person.FamilyId == 0 {
-			return true
+		if person.FamilyId != 0 {
+			homePeople[person.FamilyId]++
+			totalPeople++
 		}
-		homePeople[person.FamilyId]++
 		return true
 	})
 
-	for _, family := range families {
+	vbolt.IterateAll(ctx.Tx, FamiliesBkt, func(key int, family Family) bool {
 		stats := FamilyContentStats{
 			FamilyName: family.Name,
 			People:     homePeople[family.Id],
+			Photos:     familyPhotos[family.Id],
+			Milestones: familyMilestones[family.Id],
 		}
-
-		for _, photo := range photos {
-			if photo.FamilyId == family.Id {
-				stats.Photos++
-			}
-		}
-
-		for _, milestone := range milestones {
-			if milestone.FamilyId == family.Id {
-				stats.Milestones++
-			}
-		}
-
 		if stats.People > 0 {
 			stats.PhotosPerPerson = float64(stats.Photos) / float64(stats.People)
 			stats.MilestonesPerPerson = float64(stats.Milestones) / float64(stats.People)
 		}
-
 		if stats.Photos > 0 || stats.Milestones > 0 {
 			resp.ContentPerFamily = append(resp.ContentPerFamily, stats)
 		}
-	}
-
-	totalPeople := 0
-	for _, count := range homePeople {
-		totalPeople += count
-	}
+		return true
+	})
 
 	if totalPeople > 0 {
-		resp.AveragePhotosPerPerson = float64(len(photos)) / float64(totalPeople)
-		resp.AverageMilestonesPerPerson = float64(len(milestones)) / float64(totalPeople)
+		resp.AveragePhotosPerPerson = float64(totalPhotos) / float64(totalPeople)
+		resp.AverageMilestonesPerPerson = float64(totalMilestones) / float64(totalPeople)
 	}
 
 	LogInfo(LogCategoryAdmin, "Content analytics accessed", nil)
@@ -494,55 +404,16 @@ func GetSystemAnalytics(ctx *vbeam.Context, req Empty) (resp SystemAnalyticsResp
 		return
 	}
 
-	var photos []Image
-	vbolt.IterateAll(ctx.Tx, ImagesBkt, func(key int, image Image) bool {
-		photos = append(photos, image)
-		return true
-	})
-
-	var totalSize int64
-	for _, photo := range photos {
-		totalSize += int64(photo.FileSize)
-	}
-
-	averageSize := int64(0)
-	if len(photos) > 0 {
-		averageSize = totalSize / int64(len(photos))
-	}
-
-	growthTrend := calculateStorageGrowthTrend(photos)
-
-	resp.StorageUsage = StorageMetrics{
-		TotalSize:       totalSize,
-		AverageFileSize: averageSize,
-		GrowthTrend:     growthTrend,
-	}
-
-	processingCount := 0
-	failedCount := 0
-	for _, photo := range photos {
-		if photo.Status == PhotoProcessing {
-			processingCount++
-		} else if photo.Status == PhotoFailed {
-			failedCount++
-		}
-	}
-
-	successRate := float64(100)
-	if len(photos) > 0 {
-		successRate = float64(len(photos)-failedCount) / float64(len(photos)) * 100
-	}
-
-	resp.ProcessingMetrics = ProcessingMetrics{
-		SuccessRate: successRate,
-		QueueLength: processingCount,
-	}
-
 	stuck := stuckMediaCheck(ctx.Tx)
+	var total, processing, failed int
+	var totalSize int64
 	var failures []FailedPhoto
-	for _, photo := range photos {
+	vbolt.IterateAll(ctx.Tx, ImagesBkt, func(key int, photo Image) bool {
+		total++
+		totalSize += int64(photo.FileSize)
 		switch {
 		case photo.Status == PhotoFailed:
+			failed++
 			failures = append(failures, FailedPhoto{
 				Id:        photo.Id,
 				FilePath:  photo.FilePath,
@@ -551,14 +422,29 @@ func GetSystemAnalytics(ctx *vbeam.Context, req Empty) (resp SystemAnalyticsResp
 		case stuck(photo):
 			resp.PhotoFailures.Stuck++
 		}
+		if photo.Status == PhotoProcessing {
+			processing++
+		}
+		return true
+	})
+
+	resp.StorageUsage.TotalSize = totalSize
+	if total > 0 {
+		resp.StorageUsage.AverageFileSize = totalSize / int64(total)
 	}
+
+	resp.ProcessingMetrics = ProcessingMetrics{SuccessRate: 100, QueueLength: processing}
+	if total > 0 {
+		resp.ProcessingMetrics.SuccessRate = float64(total-failed) / float64(total) * 100
+	}
+
 	sort.Slice(failures, func(i, j int) bool {
 		return failures[i].CreatedAt > failures[j].CreatedAt
 	})
 	if len(failures) > 20 {
 		failures = failures[:20]
 	}
-	resp.PhotoFailures.Failed = failedCount
+	resp.PhotoFailures.Failed = failed
 	resp.PhotoFailures.RecentFailures = failures
 
 	LogInfo(LogCategoryAdmin, "System analytics accessed", nil)
@@ -582,39 +468,4 @@ func formatFamilySize(size int) string {
 	default:
 		return "6+ members"
 	}
-}
-
-func calculateStorageGrowthTrend(photos []Image) []DataPoint {
-	now := time.Now()
-	dailyStorage := make(map[string]int64)
-
-	for i := 0; i < 30; i++ {
-		date := now.AddDate(0, 0, -i).Format("2006-01-02")
-		dailyStorage[date] = 0
-	}
-
-	for i := 29; i >= 0; i-- {
-		date := now.AddDate(0, 0, -i).Format("2006-01-02")
-		currentDate := now.AddDate(0, 0, -i)
-
-		var cumulativeSize int64
-		for _, photo := range photos {
-			if photo.CreatedAt.Before(currentDate) || photo.CreatedAt.Format("2006-01-02") == date {
-				cumulativeSize += int64(photo.FileSize)
-			}
-		}
-		dailyStorage[date] = cumulativeSize
-	}
-
-	var trend []DataPoint
-	for i := 29; i >= 0; i-- {
-		date := now.AddDate(0, 0, -i).Format("2006-01-02")
-		sizeMB := dailyStorage[date] / (1024 * 1024)
-		trend = append(trend, DataPoint{
-			Date:  date,
-			Value: int(sizeMB),
-		})
-	}
-
-	return trend
 }

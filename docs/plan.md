@@ -14,6 +14,11 @@ proposals are kept in [Not planned](not-planned.md).
 - [Video clips](plans/video-clips.md) — save multiple highlights from one
   recording, starting with manual selection on web and iOS.
 
+## Engineering plans
+
+- [Simplifying Family Portal](plans/simplification.md) — reduce unnecessary
+  reads, retire unused code and simplify page state in small, verifiable changes.
+
 ## Ideas
 
 Not scoped and not planned for now; kept in case we return to them. "New

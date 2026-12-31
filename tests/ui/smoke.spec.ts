@@ -71,6 +71,25 @@ test("the landing page renders for a signed-out visitor", async ({ page }) => {
   expect(refreshCalls, "the landing page checks once for a refresh-only session").toHaveLength(1);
 });
 
+for (const path of ["/season/1", "/competition/1"]) {
+  test(`a signed-out visit to ${path} goes to sign-in without loading the page`, async ({
+    page,
+  }) => {
+    const pageReads: string[] = [];
+    page.on("request", request => {
+      if (/GetSeasonOverview|GetEventDetail|ListPeople/.test(request.url())) {
+        pageReads.push(request.url());
+      }
+    });
+
+    await page.goto(path);
+
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("heading", { name: "Welcome Back" })).toBeVisible();
+    expect(pageReads, "the page's own reads never ran").toEqual([]);
+  });
+}
+
 test("a new family signs up, adds a person, and records a measurement", async ({ page }) => {
   const email = freshEmail();
 
