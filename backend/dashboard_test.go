@@ -185,7 +185,7 @@ func TestDashboardSeasonEventPrompts(t *testing.T) {
 	} {
 		t.Run(tt.date, func(t *testing.T) {
 			vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
-				for _, entry := range seasonsInProgress(tx, fx.owner, day(tt.date)) {
+				for _, entry := range seasonsInProgress(tx, fx.owner, day(tt.date), ImmediatePeople(tx, fx.owner)) {
 					if entry.Season.Id != fx.season.Id {
 						continue
 					}
