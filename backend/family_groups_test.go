@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"slices"
@@ -281,6 +282,77 @@ func TestAProfileSaysWhichGroupItsPersonIsIn(t *testing.T) {
 	})
 	if err != nil || !saved.Person.Extended {
 		t.Errorf("UpdatePerson extended = %v, err = %v; want true", saved.Person.Extended, err)
+	}
+}
+
+func TestAContributorChoosesTheGroupOnlyWhileAdding(t *testing.T) {
+	fx, cleanup := setupPersonFamilyFixture(t)
+	defer cleanup()
+
+	var contributor, viewer User
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		contributor = AddUserTx(tx, CreateAccountRequest{Name: "Nanny", Email: "fg-adder@example.com"}, nil)
+		viewer = AddUserTx(tx, CreateAccountRequest{Name: "Sitter", Email: "fg-watcher@example.com"}, nil)
+		EnsureMembershipTx(tx, contributor.Id, fx.famA, AccessContribute)
+		EnsureMembershipTx(tx, viewer.Id, fx.famA, AccessView)
+		vbolt.TxCommit(tx)
+	})
+	add := func(name string, extended bool, stated StatedRelation) Person {
+		t.Helper()
+		resp, err := callProc(t, contributor, AddPerson, AddPersonRequest{
+			Name: name, Birthdate: "1975-05-05", FamilyId: fx.famA,
+			Extended: extended, Stated: stated, AnchorId: fx.shared.Id,
+		})
+		if err != nil {
+			t.Fatalf("adding %s: %v", name, err)
+		}
+		return resp.Person
+	}
+
+	aunt := add("June", true, StatedNone)
+	child := add("Bea", true, StatedChild)
+	sibling := add("Ray", false, StatedSibling)
+	for _, c := range []struct {
+		person Person
+		want   bool
+	}{{aunt, true}, {child, true}, {sibling, false}} {
+		if c.person.Extended != c.want {
+			t.Errorf("AddPerson answered extended = %v for %s, want %v", c.person.Extended, c.person.Name, c.want)
+		}
+	}
+	listed := listedExtended(t, fx.both)
+	want := map[string]bool{"Dana": false, "June": true, "Bea": true, "Ray": false}
+	if !reflect.DeepEqual(listed, want) {
+		t.Errorf("household sees %v, want %v", listed, want)
+	}
+
+	if _, err := callProc(t, contributor, SetPeopleExtended, SetPeopleExtendedRequest{
+		FamilyId: fx.famA, PersonIds: []int{aunt.Id}, Extended: false,
+	}); err != ErrFamilyAccessDenied {
+		t.Errorf("contributor moving the person they added: err = %v, want access denied", err)
+	}
+	if _, err := callProc(t, viewer, AddPerson, AddPersonRequest{
+		Name: "Nobody", Birthdate: "1975-05-05", FamilyId: fx.famA, Extended: true,
+	}); err != ErrFamilyAccessDenied {
+		t.Errorf("viewer adding a person: err = %v, want access denied", err)
+	}
+}
+
+func TestAddingWithoutTheChoiceMakesAnImmediatePerson(t *testing.T) {
+	fx, cleanup := setupPersonFamilyFixture(t)
+	defer cleanup()
+
+	var req AddPersonRequest
+	body := `{"name":"Theo","gender":0,"birthdate":"2015-01-01","isPregnancy":false}`
+	if err := json.Unmarshal([]byte(body), &req); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := callProc(t, fx.both, AddPerson, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Person.Extended || listedExtended(t, fx.both)["Theo"] {
+		t.Error("a request without the choice made an extended person")
 	}
 }
 
