@@ -460,7 +460,7 @@ func photosWithFacesToReview(tx *vbolt.Tx, user User, immediate map[int]bool) in
 	}
 	count := 0
 	for photoId := range photos {
-		if BelongsOnHome(immediate, taggedPersonIds(tx, photoId)) {
+		if photoBelongsOnHome(tx, immediate, photoId) {
 			count++
 		}
 	}

@@ -217,7 +217,7 @@ func memoryCandidates(tx *vbolt.Tx, user User, kinds []string, personId int, hom
 
 	if wantPhotos {
 		for _, memory := range photoMemories(tx, user, people, personId, inMilestones) {
-			if homeFor == nil || belongs(taggedPersonIds(tx, memory.PhotoId)) {
+			if homeFor == nil || photoBelongsOnHome(tx, homeFor, memory.PhotoId) {
 				memories = append(memories, memory)
 			}
 		}

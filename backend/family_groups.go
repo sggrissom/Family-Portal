@@ -31,9 +31,34 @@ func ImmediatePeople(tx *vbolt.Tx, user User) map[int]bool {
 
 // BelongsOnHome is the one rule for which records Home shows, given the user's
 // ImmediatePeople and everyone on the record: any immediate person is enough,
-// and so is nobody at all.
+// and so is nobody at all. For a photo, ask photoBelongsOnHome.
 func BelongsOnHome(immediate map[int]bool, personIds []int) bool {
 	return len(personIds) == 0 || slices.ContainsFunc(personIds, func(id int) bool { return immediate[id] })
+}
+
+// photoBelongsOnHome judges a photo by its tags. With nobody tagged, it belongs
+// to the people of the moments, performances and events it is attached to.
+func photoBelongsOnHome(tx *vbolt.Tx, immediate map[int]bool, photoId int) bool {
+	personIds := taggedPersonIds(tx, photoId)
+	if len(personIds) == 0 {
+		personIds = attachedPersonIds(tx, photoId)
+	}
+	return BelongsOnHome(immediate, personIds)
+}
+
+func attachedPersonIds(tx *vbolt.Tx, photoId int) (personIds []int) {
+	for _, link := range milestonePhotoLinks(tx, MilestonePhotoByPhotoIndex, photoId) {
+		personIds = append(personIds, GetMilestoneById(tx, link.MilestoneId).PersonId)
+	}
+	for id := range performanceCastIds(tx, photoId) {
+		personIds = append(personIds, id)
+	}
+	for _, join := range readByTerm(tx, EventPhotoByPhotoIndex, EventPhotoBkt, photoId) {
+		for _, appearance := range GetEventAppearances(tx, join.EventId) {
+			personIds = append(personIds, GetEntryPersonIds(tx, appearance.EntryId)...)
+		}
+	}
+	return
 }
 
 // HouseholdPeople is one household's roster with its own choice, which can

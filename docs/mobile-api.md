@@ -1126,8 +1126,10 @@ unparseable or empty `today` falls back to the server's UTC day.
   predates the field omits it: treat absent as `false`.
 - **What belongs on Home.** The server has already applied the household's
   choice, before counting or limiting. `recent` and `onThisDay` hold records
-  with at least one immediate person on them, plus photos and videos with
-  nobody tagged, so a group photo can include extended people. Every nudge
+  with at least one immediate person on them, so a group photo can include
+  extended people. A photo or video with nobody tagged is judged by the people
+  of the moments, performances and events it is attached to, and is shown when
+  there are none. Every nudge
   about a person is about an immediate one, and `faces` counts only photos that
   belong on Home, so it can be lower than the count on the review screen.
   `seasons` leaves out a season whose routines have dancers but no immediate
