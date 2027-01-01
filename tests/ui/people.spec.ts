@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { signupHeaders } from "./signup";
 
 let pageErrors: string[] = [];
 let clients = 0;
@@ -84,6 +85,7 @@ test("an admin moves relatives to extended family, one and then several", async 
 test("an admin of two households sets each one's choice", async ({ browser, page }) => {
   const signUp = async (on: Page, name: string) => {
     const signup = await on.request.post("/api/signup", {
+      headers: signupHeaders(),
       data: {
         name,
         email: `ui-people-${name.toLowerCase()}-${Date.now()}@family-portal.invalid`,
@@ -199,6 +201,7 @@ test("the add form starts from where it was opened", async ({ page }) => {
 test("Home shows immediate people and leads to the rest", async ({ browser, page }) => {
   const signUp = async (on: Page, name: string, familyCode = "") => {
     const signup = await on.request.post("/api/signup", {
+      headers: signupHeaders(),
       data: {
         name,
         email: `ui-home-${name.toLowerCase()}-${Date.now()}@family-portal.invalid`,
@@ -295,6 +298,7 @@ test("Home shows immediate people and leads to the rest", async ({ browser, page
 
 test("a long household name stays clear of the photos on Home", async ({ page }) => {
   const signup = await page.request.post("/api/signup", {
+    headers: signupHeaders(),
     data: {
       name: "Strip Parent",
       email: `ui-strip-${Date.now()}@family-portal.invalid`,
