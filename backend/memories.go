@@ -221,9 +221,6 @@ func memoryCandidates(tx *vbolt.Tx, user User, kinds []string, personId int, hom
 				memories = append(memories, memory)
 			}
 		}
-		if homeFor != nil && personId == 0 {
-			memories = append(memories, untaggedPhotoMemories(tx, user, inMilestones)...)
-		}
 	}
 	if wants(MemoryEvent) {
 		appearances := timelineAppearances(tx, user, people, func(time.Time) bool { return true })
@@ -270,8 +267,18 @@ func photoMemories(tx *vbolt.Tx, user User, people []Person, personId int, inMil
 				photos[id] = nil
 				continue
 			}
-			memory := photoMemory(image, []int{person.Id})
-			photos[id] = &memory
+			photos[id] = &Memory{
+				Key:        "p" + strconv.Itoa(id),
+				Kind:       MemoryPhoto,
+				PersonIds:  []int{person.Id},
+				PhotoIds:   []int{id},
+				Text:       strings.TrimSpace(image.Title),
+				Context:    strings.TrimSpace(image.Description),
+				Date:       image.PhotoDate,
+				RecordTime: image.RecordTime,
+				CreatedAt:  image.CreatedAt,
+				PhotoId:    id,
+			}
 			order = append(order, id)
 		}
 	}
@@ -280,35 +287,6 @@ func photoMemories(tx *vbolt.Tx, user User, people []Person, personId int, inMil
 		memories[i] = *photos[id]
 	}
 	return memories
-}
-
-func photoMemory(image Image, personIds []int) Memory {
-	return Memory{
-		Key:        "p" + strconv.Itoa(image.Id),
-		Kind:       MemoryPhoto,
-		PersonIds:  personIds,
-		PhotoIds:   []int{image.Id},
-		Text:       strings.TrimSpace(image.Title),
-		Context:    strings.TrimSpace(image.Description),
-		Date:       image.PhotoDate,
-		RecordTime: image.RecordTime,
-		CreatedAt:  image.CreatedAt,
-		PhotoId:    image.Id,
-	}
-}
-
-// untaggedPhotoMemories lists the ready photos of the user's households that
-// nobody is tagged on, leaving out photos a moment uses.
-func untaggedPhotoMemories(tx *vbolt.Tx, user User, inMilestones map[int]bool) (memories []Memory) {
-	for _, key := range newPhotoListing(tx, user, nil, nil, "", "", "").keys() {
-		if inMilestones[key.id] || len(taggedPersonIds(tx, key.id)) > 0 {
-			continue
-		}
-		if image := GetImageById(tx, key.id); image.Id != 0 && image.Status == PhotoReady {
-			memories = append(memories, photoMemory(image, []int{}))
-		}
-	}
-	return
 }
 
 // personPhotoIds lists a person's photos by date, then the approximately

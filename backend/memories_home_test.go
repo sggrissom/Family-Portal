@@ -65,33 +65,19 @@ func TestHomesMemoriesNeedAnImmediatePerson(t *testing.T) {
 	}
 }
 
-func TestHomesMemoriesIncludePhotosWithNobodyTagged(t *testing.T) {
+func TestHomesMemoriesLeaveOutPhotosWithNobodyTagged(t *testing.T) {
 	fx := setupMemoryFixture(t)
 	appDb = fx.db
 	untagged := photoKeyFor(fx.addPhoto(t, "2026-11-01"))
 
-	home := fx.memories(t, fx.userA, homeMemories(true))
-	everywhere := fx.memories(t, fx.userA, homeMemories(false))
-	for name, lists := range map[string][2][]Memory{
-		"featured":       {home.Memories, everywhere.Memories},
-		"recently added": {home.RecentlyAdded, everywhere.RecentlyAdded},
-	} {
-		if keys := memoryKeys(lists[0]); !slices.Contains(keys, untagged) {
-			t.Errorf("%s on Home = %v, want the untagged photo %s", name, keys, untagged)
+	for _, home := range []bool{true, false} {
+		resp := fx.memories(t, fx.userA, homeMemories(home))
+		if keys := memoryKeys(resp.Memories); slices.Contains(keys, untagged) {
+			t.Errorf("home=%t featured = %v, want no untagged photo", home, keys)
 		}
-		if keys := memoryKeys(lists[1]); slices.Contains(keys, untagged) {
-			t.Errorf("%s elsewhere = %v, want it unchanged, without %s", name, keys, untagged)
+		if keys := memoryKeys(resp.RecentlyAdded); slices.Contains(keys, untagged) {
+			t.Errorf("home=%t recently added = %v, want no untagged photo", home, keys)
 		}
-	}
-
-	linked := fx.memories(t, fx.userB, homeMemories(true))
-	if keys := memoryKeys(linked.Memories); slices.Contains(keys, untagged) {
-		t.Errorf("a linked household's Home = %v, want no untagged photo of another household", keys)
-	}
-	requestForAlice := homeMemories(true)
-	requestForAlice.PersonId = fx.alice.Id
-	if keys := memoryKeys(fx.memories(t, fx.userA, requestForAlice).Memories); slices.Contains(keys, untagged) {
-		t.Errorf("Alice's memories = %v, want only records she is on", keys)
 	}
 }
 
