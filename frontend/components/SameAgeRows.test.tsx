@@ -22,6 +22,7 @@ const emptyRow = (id: number, name: string): SameAgeRow =>
       birthTime: "",
       birthPlace: "",
       relationship: "",
+      extended: false,
     },
     date: "2024-01-15T00:00:00Z",
     height: null,

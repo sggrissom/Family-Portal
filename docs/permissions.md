@@ -246,6 +246,7 @@ path, a linked family can never be chosen as an acting family for a write.
 | Tags | `getVisibleTags` via `sharedInFamilies` | yes |
 | Chat (REST + WebSocket) | `CanAccessFamily`, `CanFamilyAccess` | **no — household only** |
 | Members, invite code, links | `ResolveActingFamily(…, AccessAdmin)` | no |
+| Who is immediate or extended (`SetPeopleExtended`) | `ResolveActingFamily(…, AccessAdmin)` | no — each household sets its own |
 | Export / import | `GetFamilyOwnPeople` | no — own people only |
 
 Chat being household-only is a design decision, not an oversight: the link

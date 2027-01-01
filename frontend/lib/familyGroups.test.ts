@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import * as server from "@app/server";
-import { chipLabels, chipOrder, groupFamily } from "@app/lib/familyGroups";
+import {
+  asHouseholdSees,
+  chipLabels,
+  chipOrder,
+  groupFamily,
+  splitFamily,
+} from "@app/lib/familyGroups";
 
 let nextRelationId = 1;
 const parent = (fromId: number, toId: number): server.Relation => ({
@@ -31,6 +37,7 @@ const person = (id: number, name: string, birthday: string): server.Person => ({
   birthTime: "",
   birthPlace: "",
   relationship: "",
+  extended: false,
 });
 
 const dad = person(1, "Dad", "1980-01-01");
@@ -148,5 +155,27 @@ describe("chipLabels", () => {
       person(3, "Ben Jones", "2011-01-01"),
     ]);
     expect([...labels.values()]).toEqual(["Ann", "Ben Smith", "Ben Jones"]);
+  });
+});
+
+describe("splitFamily", () => {
+  const aunt = { ...person(6, "Aunt", "1984-01-01"), extended: true };
+
+  it("separates immediate from extended, keeping the order it was given", () => {
+    const { immediate, extended } = splitFamily([ben, aunt, ann]);
+    expect(immediate).toEqual([ben, ann]);
+    expect(extended).toEqual([aunt]);
+  });
+
+  it("follows one household's own choice over the signed-in user's", () => {
+    const household = {
+      familyId: 2,
+      name: "Cabin",
+      personIds: [ann.id, aunt.id],
+      extendedIds: [ann.id],
+    };
+    const { immediate, extended } = splitFamily(asHouseholdSees([ben, aunt, ann], household));
+    expect(immediate.map(p => p.name)).toEqual(["Aunt"]);
+    expect(extended.map(p => p.name)).toEqual(["Ann"]);
   });
 });
