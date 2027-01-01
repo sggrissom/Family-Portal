@@ -5,9 +5,11 @@ then records her daughter's height. The same children should be one tap away
 as yesterday. Later she can find a clip of herself at that age, compare two
 cousins, or give her brother a copy of his childhood memories.
 
-Start with sections 1 and 2. Each checkbox can ship separately. Sections 3–5
-add ways to browse the existing record. Sections 6–7 propose a later handoff
-workflow. Recording a relative's history works even if they never sign up.
+Start with sections 1 and 2, which are settled; the delivery
+order is at the end of section 2. Sections 3–5 add ways to browse the existing record.
+Sections 6–7 propose a later handoff workflow. Sections 3–7 are direction only
+and each needs its own design session. Recording a relative's history works
+even if they never sign up.
 
 ## 1. Choose who appears by default
 
@@ -15,56 +17,99 @@ A person has one continuous history within a household. Mom at seven and Mom
 today share a profile. Dates, relationships and collection membership never
 require an “everyday” or “archive” choice.
 
+[Immediate family and extended family](../../GLOSSARY.md) are one choice per
+household, shared by all its members. The app never infers the group from age,
+generation, residence, a stated relation or changes to the tree. Changing it
+leaves ownership, permissions, relationships and records untouched.
+
 - [ ] Add an `Extended` flag to the household's [PersonFamily](../../backend/person_family.go)
   row. Version its packed representation, preserve the retired field when
-  decoding, and read older rows as immediate. Cover backup and restore.
-  Preserve existing choices when editing a relationship or ensuring a row.
-- [ ] Let a household admin review **Immediate family** and **Extended family**
-  together and move people between them. Offer a bulk review for existing
-  households. Default new linked people and relatives added from the extended
-  list to extended. Show the choice when adding a person. Never recalculate
-  it from age, generation, residence or changes to the tree.
-- [ ] Return the selection for the acting household in the roster API. Use the
-  primary household when none is specified. Keep the full authorized roster
-  available for search and editing. A user in two households can see the same
-  person in different groups. Changing groups leaves ownership, permissions,
-  relationship edges and stored records untouched.
+  decoding, and read older rows as immediate. Editing a relationship or
+  ensuring a row keeps the existing choice.
+- [ ] Mark each person in the roster API as immediate or extended for the
+  signed-in user, and keep returning the full authorized roster. The primary
+  household's choice wins for anyone on its roster. Anyone else is immediate
+  if any other household the user belongs to has them as immediate. The People
+  page also needs each household's own choice.
+- [ ] Carry the choice in the family archive's Records. A new person arrives
+  with the archived choice, a matched person keeps the household's current
+  one, and older archives import as immediate. Linked people stay out.
+- [ ] When merging two people, keep the surviving person's group. Take the
+  other's only in households where the survivor had no roster row.
+- [ ] Add a People page with Immediate and Extended sections that link to
+  profiles. Admins can move people there, one at a time or in bulk. It ships
+  before Home hides anyone, because Home's strip is the main way to reach a
+  profile today.
+- [ ] Show the choice when adding a person, preselected as extended when opened
+  from the extended list and immediate everywhere else. Contributors can set
+  it while adding; only admins can move existing people.
+- [ ] Ask when accepting a family link: “Show people they share on your Home?”,
+  preselected yes. Store the answer on the link and apply it to everyone shared
+  through it later. Individual people can still be moved.
+- [ ] Say “linked households” instead of “extended family” in
+  [the permissions doc](../permissions.md).
+
+On release everyone already recorded stays immediate. The People page offers
+the review; Home does not prompt for it.
 
 Test an adult daughter who is immediate in her parents' household and extended
 in her brother's. Reclassifying her in one leaves the other unchanged. Verify
-that a linked viewer cannot edit her profile by making her immediate.
+that a linked viewer cannot edit her profile by making her immediate. Accept a
+link as a grandparent, have a grandchild shared afterwards, and find them on
+Home.
 
 ## 2. Keep Home and entry fast
 
-- [ ] Apply the household selection in [GetDashboard](../../backend/dashboard.go)
-  and the separate memory requests made by the [dashboard](../../frontend/pages/dashboard/dashboard.tsx).
-  Select eligible candidates before ranking, counting or limiting results.
-  Avoid building a full timeline for everyone just to discard most of it.
-  Preserve the full roster for other callers.
-- [ ] Use the same defaults in web and iOS pickers. Show immediate people
-  first, with **More family** and search across eligible relatives. Preserve
-  existing tags on edit, including hidden selections. Opening Add measurement
-  from an extended relative's profile preselects that person if writable.
-  Keep read-only relatives available for comparisons only where authorized.
+- [ ] Filter [GetDashboard](../../backend/dashboard.go) on the server, selecting
+  eligible records before ranking, counting or limiting. Avoid building a full
+  timeline for everyone just to discard most of it. Keep returning all people,
+  each marked, so names on group photos still resolve.
+- [ ] Let the [dashboard](../../frontend/pages/dashboard/dashboard.tsx) request
+  Home-only results from `GetMemories`. Explore uses the same call and stays
+  unfiltered.
+- [ ] Show only immediate people in Home's strip, ending with a **More family**
+  link to the People page. If nobody is immediate, replace the strip with a
+  “Choose who appears here” card for admins and the plain link for others.
+- [ ] Use the same defaults in web and iOS pickers: immediate people first, with
+  **More family** and search for the rest. Preserve existing tags on edit,
+  including hidden selections. Adding from an extended person's profile
+  preselects them if writable. Remember only immediate people as the last
+  person picked.
 - [ ] Document the additive API changes in [the mobile contract](../mobile-api.md).
-  Check older clients, widgets, cached rosters and household switching.
-  Invalidate affected dashboard and picker data when a choice changes.
+  Check widgets, cached rosters and dashboards after a choice changes. Until
+  updated, older iOS versions show everyone in the strip and unfiltered
+  featured memories.
 
-| Surface | Proposed default |
+| Surface | Default |
 | --- | --- |
-| Home bubbles, birthdays, prompts, seasons and recent milestones | Immediate people only |
-| Featured memories, recent photos and On This Day | Include records featuring an immediate person at any age. Keep untagged household uploads eligible for recent photos. Preserve existing date precision rules. |
-| Measurements, milestones, interviews, activities, photo and clip tagging | Immediate people with a searchable expansion, subject to each action's permissions |
-| People, media library, search, profiles and collections | All permitted records with optional filters |
-| Same Age | Start with immediate people and offer a relative picker |
-| Explore | Allow discoveries across generations with a clear path to the source |
+| Home strip, birthdays, prompts | Immediate people only |
+| Recent, On This Day | Records with any immediate person on them at any age. A photo or video with nobody tagged belongs to the people of the moments, performances and events it is attached to, and shows if there are none. Preserve existing date precision rules. |
+| Recently added, featured memory | Records with any immediate person on them at any age. Photos and videos with nobody tagged are left out. |
+| Seasons on Home | Seasons where any routine has an immediate dancer, or with no dancers yet. All seasons stay under Activities. |
+| Entry and tagging pickers | Immediate people with a searchable expansion, subject to each action's permissions |
+| Same Age, growth chart | Immediate people first, extended people one tap away |
+| History, Search, photo library | Nothing hidden; immediate people first in person filters |
+| Profiles, Explore | All permitted records |
 
 Test with six children, a hundred relatives and a batch of old photos. A photo
 of Mom with her brother qualifies for Home. A photo of her brother alone stays
 discoverable in the library. A cousin's recent entry cannot displace a child's
-entry before the limit is applied. If the immediate list is empty, show a way
-to choose people. For large imports, group recent additions by batch if they
-crowd out individual events. Keep each item on its own historical timeline.
+entry before the limit is applied. A member whose own household is empty still
+sees the children of the household they help with. Someone who marks a relative
+extended in their primary household stops seeing them on Home even if another
+household has them as immediate.
+
+Deliver in this order; items that do not depend on each other can run together:
+
+1. People page with the stored choice
+2. The choice when adding a person, the link question, and merge and archive
+   support
+3. Home filtering, then its memories
+4. Web pickers, then Same Age, the growth chart and person filters
+5. iOS, in its own repository
+
+Grouping recent additions by batch is left out. Recently added is already
+capped; revisit it if a real import crowds Home.
 
 ## 3. Browse relatives without requiring exact dates
 
