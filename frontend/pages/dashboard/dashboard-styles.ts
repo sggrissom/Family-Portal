@@ -404,6 +404,7 @@ block(`
 .family-strip-family {
   flex-shrink: 0;
   align-self: center;
+  min-width: min-content;
   max-width: 72px;
   padding-left: 10px;
   border-left: 1px solid var(--border);
