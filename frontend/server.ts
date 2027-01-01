@@ -251,6 +251,11 @@ export interface FamilyLinkIdRequest {
     id: number
 }
 
+export interface AcceptFamilyLinkRequest {
+    id: number
+    showOnHome: boolean | null
+}
+
 export interface FamilyLinkActionResponse {
     success: boolean
     error: string
@@ -3781,7 +3786,7 @@ export async function CreateFamilyLink(data: CreateFamilyLinkRequest): Promise<r
     return await rpc.call<CreateFamilyLinkResponse>('CreateFamilyLink', JSON.stringify(data));
 }
 
-export async function AcceptFamilyLink(data: FamilyLinkIdRequest): Promise<rpc.Response<FamilyLinkActionResponse>> {
+export async function AcceptFamilyLink(data: AcceptFamilyLinkRequest): Promise<rpc.Response<FamilyLinkActionResponse>> {
     return await rpc.call<FamilyLinkActionResponse>('AcceptFamilyLink', JSON.stringify(data));
 }
 
