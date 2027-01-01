@@ -103,7 +103,7 @@ export function invitingAge(months: number): boolean {
 }
 
 export function ageHeading(ageMonths: number): string {
-  return ageMonths <= 0 ? "Everyone as newborns" : `Everyone at ${ageTitle(ageMonths)}`;
+  return ageMonths <= 0 ? "Family as newborns" : `Family at ${ageTitle(ageMonths)}`;
 }
 
 // Newborn through day 27, otherwise the nearest age on the age grid.

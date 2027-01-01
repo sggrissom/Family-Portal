@@ -92,6 +92,7 @@ test("Same Age starts with immediate people and adds the rest in one tap", async
   const more = page.getByRole("button", { name: "More family" });
 
   await page.goto("/same-age?age=12m&view=details");
+  await expect(page.getByRole("heading", { name: "Family at 1 year" })).toBeVisible();
   await expect(rows).toHaveText([/Ada took a step/]);
   await expect(ages.locator("option", { hasText: "1 year ·" })).toHaveText(
     "1 year · 1 with records"
