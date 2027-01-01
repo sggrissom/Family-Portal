@@ -23,6 +23,7 @@ const person = (
   birthTime: "",
   birthPlace: "",
   relationship: "",
+  extended: false,
 });
 
 const growth = (

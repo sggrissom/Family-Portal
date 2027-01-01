@@ -31,6 +31,7 @@ const person = (id: number, name: string, birthday: string): server.Person => ({
   birthTime: "",
   birthPlace: "",
   relationship: "",
+  extended: false,
 });
 
 const dad = person(1, "Dad", "1980-01-01");
