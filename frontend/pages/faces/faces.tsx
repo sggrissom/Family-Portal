@@ -4,6 +4,7 @@ import * as rpc from "vlens/rpc";
 import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView, ensureAuthInFetch } from "../../lib/authHelpers";
+import { PersonSelect } from "../../components/PersonPicker";
 import { FaceCrop } from "../../components/FaceCrop";
 import { videoFrameOf } from "../../lib/faceCrop";
 import { viewPhotoRoute } from "../../lib/photoSequence";
@@ -340,21 +341,14 @@ const FaceGroupCard = ({ state, card, people, familyName }: FaceGroupCardProps) 
           </button>
         )}
         <div className="face-group-assign">
-          <select
-            aria-label="Who is this?"
-            value={chosen}
-            onChange={e => {
-              state.chosen[card.key] = Number(e.currentTarget.value);
-              vlens.scheduleRedraw();
-            }}
-          >
-            <option value={0}>{suggested ? "Someone else…" : "Who is this?"}</option>
-            {people.map(p => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <PersonSelect
+            pickerKey={`face-group-${card.key}`}
+            label="Who is this?"
+            placeholder={suggested ? "Someone else…" : "Who is this?"}
+            people={people}
+            chosen={chosen}
+            onChoose={personId => (state.chosen[card.key] = personId)}
+          />
           <button
             className="btn btn-secondary"
             disabled={chosen === 0 || ids.length === 0}
