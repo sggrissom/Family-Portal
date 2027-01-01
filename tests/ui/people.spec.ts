@@ -292,3 +292,51 @@ test("Home shows immediate people and leads to the rest", async ({ browser, page
     await other.close();
   });
 });
+
+test("a long household name stays clear of the photos on Home", async ({ page }) => {
+  const signup = await page.request.post("/api/signup", {
+    data: {
+      name: "Strip Parent",
+      email: `ui-strip-${Date.now()}@family-portal.invalid`,
+      password: "ui-portal-password",
+      confirmPassword: "ui-portal-password",
+      familyCode: "",
+      initialPersonName: "Strip Parent",
+      initialPersonGender: 1,
+      initialPersonBirthdate: "1986-03-09",
+    },
+  });
+  expect(await signup.json()).toMatchObject({ success: true });
+  await page.request.post("/rpc/AddPerson", {
+    data: { name: "Gran", gender: 2, birthdate: "1950-05-05", isPregnancy: false },
+  });
+  await page.route("**/rpc/GetDashboard", async route => {
+    const response = await route.fetch();
+    const home = await response.json();
+    home.people.find((p: { name: string }) => p.name === "Gran").familyId = -1;
+    home.families = [
+      { id: home.people.find((p: { name: string }) => p.name !== "Gran").familyId, name: "Us" },
+      { id: -1, name: "Whitfield Grandparents" },
+    ];
+    await route.fulfill({ response, json: home });
+  });
+
+  for (const width of [1100, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/dashboard");
+    const label = page.getByText("Whitfield Grandparents");
+    await expect(label).toBeVisible();
+    const gaps = await label.evaluate(element => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      const avatar = (beside: Element | null) =>
+        beside!.querySelector(".family-strip-avatar")!.getBoundingClientRect();
+      const { left, right } = text.getBoundingClientRect();
+      return [
+        left - avatar(element.previousElementSibling).right,
+        avatar(element.nextElementSibling).left - right,
+      ];
+    });
+    expect(Math.min(...gaps), `gaps at ${width}px: ${gaps}`).toBeGreaterThan(8);
+  }
+});

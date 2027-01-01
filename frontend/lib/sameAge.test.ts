@@ -170,9 +170,9 @@ describe("portrait comparisons", () => {
   });
 
   it("names the age being shown", () => {
-    expect(ageHeading(0)).toBe("Everyone as newborns");
-    expect(ageHeading(6)).toBe("Everyone at 6 months");
-    expect(ageHeading(12)).toBe("Everyone at 1 year");
+    expect(ageHeading(0)).toBe("Family as newborns");
+    expect(ageHeading(6)).toBe("Family at 6 months");
+    expect(ageHeading(12)).toBe("Family at 1 year");
   });
 
   it("orders people oldest first regardless of who has records", () => {

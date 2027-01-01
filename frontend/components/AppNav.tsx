@@ -34,6 +34,7 @@ interface NavState {
   accountOpen: boolean;
   sheetOpen: boolean;
   selectedPersonId: number | null;
+  personPicked: boolean;
   faceCount: number | null;
   facesEnabled: boolean;
   dialog: ModalDialogState;
@@ -50,6 +51,7 @@ const useNav = vlens.declareHook((): NavState => {
     accountOpen: false,
     sheetOpen: false,
     selectedPersonId: null,
+    personPicked: false,
     faceCount: null,
     facesEnabled: false,
     dialog: newModalDialog(),
@@ -310,6 +312,7 @@ async function openSheet(state: NavState) {
   closeAccount(state);
   state.sheetOpen = true;
   resetPicker(SHEET_PICKER);
+  state.personPicked = false;
   state.selectedPersonId = defaultPerson(familyPeople ?? []);
   vlens.scheduleRedraw();
 
@@ -328,12 +331,12 @@ async function openSheet(state: NavState) {
     auth.getAuth()?.familyId ?? 0,
     { includeUnborn: true }
   );
-  if (state.sheetOpen) {
-    resetPicker(SHEET_PICKER);
-    state.selectedPersonId = defaultPerson(familyPeople);
-  }
+  const picked = state.selectedPersonId;
+  const keepPicked =
+    state.personPicked && (picked === null || familyPeople.some(p => p.id === picked));
+  if (!keepPicked) state.selectedPersonId = defaultPerson(familyPeople);
   vlens.scheduleRedraw();
-  scrollSelectedChipIntoView();
+  if (!keepPicked) scrollSelectedChipIntoView();
 }
 
 function closeSheet(state: NavState) {
@@ -375,6 +378,7 @@ function photosPicked(state: NavState, event: Event) {
 }
 
 function choosePerson(state: NavState, personId: number) {
+  state.personPicked = true;
   state.selectedPersonId = state.selectedPersonId === personId ? null : personId;
   rememberPerson(familyPeople?.find(p => p.id === state.selectedPersonId) ?? null);
   vlens.scheduleRedraw();

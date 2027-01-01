@@ -1007,7 +1007,7 @@ Each household chooses which people appear by default: **immediate** people do,
 from relationships.
 
 Every `Person` in `ListPeople`, `GetDashboard`, `GetFamilyTimeline`,
-`GetPerson`, `AddPerson`, `UpdatePerson`, `GetFamilyInterviews`,
+`GetPerson`, `AddPerson`, `UpdatePerson`, `MergePeople`, `GetFamilyInterviews`,
 `GetFaceReview` and `GetPhotoFaces`, and every choice in `ListVideoClips`,
 carries `extended`, already resolved for the signed-in user. The primary
 household's choice wins for anyone on its roster; anyone else is immediate if
@@ -1126,8 +1126,10 @@ unparseable or empty `today` falls back to the server's UTC day.
   predates the field omits it: treat absent as `false`.
 - **What belongs on Home.** The server has already applied the household's
   choice, before counting or limiting. `recent` and `onThisDay` hold records
-  with at least one immediate person on them, plus photos and videos with
-  nobody tagged, so a group photo can include extended people. Every nudge
+  with at least one immediate person on them, so a group photo can include
+  extended people. A photo or video with nobody tagged is judged by the people
+  of the moments, performances and events it is attached to, and is shown when
+  there are none. Every nudge
   about a person is about an immediate one, and `faces` counts only photos that
   belong on Home, so it can be lower than the count on the review screen.
   `seasons` leaves out a season whose routines have dancers but no immediate
@@ -1161,8 +1163,8 @@ unparseable or empty `today` falls back to the server's UTC day.
 - Home's featured memory comes from `memories`, and "recently added" from
   `recentlyAdded`, which is empty unless asked for.
 - `home: true` applies the household's choice to both lists, by the same rule
-  as `GetDashboard`'s `recent`, before picking and limiting. That includes
-  photos with nobody tagged, whose `personIds` is `[]`.
+  as `GetDashboard`'s `recent`, before picking and limiting. Photos with nobody
+  tagged are never memories of their own, with or without `home`.
 - Leave `home` out, or send `false`, everywhere else, such as Explore: the
   results then include extended people, as they did before the field existed.
   A server that predates the field ignores it and returns everyone.

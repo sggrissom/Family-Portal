@@ -750,6 +750,7 @@ func MergePeople(ctx *vbeam.Context, req MergePeopleRequest) (resp MergePeopleRe
 	deletePersonRostersTx(ctx.Tx, req.SourcePersonId)
 	vbolt.Delete(ctx.Tx, PeopleBkt, req.SourcePersonId)
 	vbolt.SetTargetSingleTerm(ctx.Tx, PersonIndex, req.SourcePersonId, -1)
+	targetPerson.Extended = !ImmediatePeople(ctx.Tx, user)[targetPerson.Id]
 
 	vbolt.TxCommit(ctx.Tx)
 	for _, m := range milestones {

@@ -121,6 +121,70 @@ test("adding from an extended relative's profile preselects them", async ({ page
   ).toHaveAttribute("aria-pressed", "true");
 });
 
+test("the Add sheet keeps what was picked while it refreshes", async ({ page }) => {
+  await signUp(page);
+  const ray = await addPerson(page, "Ray Lindqvist");
+  const june = await addPerson(page, "June Lindqvist");
+  await makeExtended(page, [ray, june]);
+  await page.goto("/dashboard");
+
+  let holding = false;
+  let release = () => {};
+  await page.route("**/rpc/ListPeople", async route => {
+    if (holding) await new Promise<void>(resolve => (release = resolve));
+    await route.continue();
+  });
+  const add = page.getByRole("button", { name: "Add", exact: true }).first();
+  const sheet = page.getByRole("dialog", { name: "Add" });
+  const more = sheet.getByRole("button", { name: "More family" });
+  const results = sheet.getByRole("group", { name: "More family" });
+  const search = sheet.getByRole("searchbox", { name: "Search by name" });
+  const refreshed = async () => {
+    const response = page.waitForResponse("**/rpc/ListPeople");
+    release();
+    await (await response).finished();
+    await page.evaluate(
+      () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+    );
+  };
+
+  await add.click();
+  await expect(more).toBeVisible();
+  await sheet.getByRole("button", { name: "Close" }).click();
+
+  holding = true;
+  await add.click();
+  await more.click();
+  await search.fill("june");
+  await results.getByRole("button", { name: "June Lindqvist" }).click();
+  await refreshed();
+  await expect(search).toHaveValue("june");
+  await expect(results.getByRole("button", { name: "June Lindqvist" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await add.click();
+  await expect(search).toHaveCount(0);
+  await expect(sheet.locator("[aria-pressed=true]")).toHaveCount(0);
+  await refreshed();
+
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await page.goto(`/profile/${ray}`);
+  holding = false;
+  await add.click();
+  const rayChip = sheet.getByRole("button", { name: "Ray" });
+  await expect(rayChip).toHaveAttribute("aria-pressed", "true");
+  await sheet.getByRole("button", { name: "Close" }).click();
+
+  holding = true;
+  await add.click();
+  await rayChip.click();
+  await refreshed();
+  await expect(rayChip).toHaveAttribute("aria-pressed", "false");
+});
+
 test("editing a routine keeps an extended dancer in view", async ({ page }) => {
   await signUp(page);
   const ray = await addPerson(page, "Ray Lindqvist");

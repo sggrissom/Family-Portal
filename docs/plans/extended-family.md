@@ -83,7 +83,8 @@ Home.
 | Surface | Default |
 | --- | --- |
 | Home strip, birthdays, prompts | Immediate people only |
-| Recent, recently added, featured memory, On This Day | Records with any immediate person on them at any age, plus photos and videos with nobody tagged. Preserve existing date precision rules. |
+| Recent, On This Day | Records with any immediate person on them at any age. A photo or video with nobody tagged belongs to the people of the moments, performances and events it is attached to, and shows if there are none. Preserve existing date precision rules. |
+| Recently added, featured memory | Records with any immediate person on them at any age. Photos and videos with nobody tagged are left out. |
 | Seasons on Home | Seasons where any routine has an immediate dancer, or with no dancers yet. All seasons stay under Activities. |
 | Entry and tagging pickers | Immediate people with a searchable expansion, subject to each action's permissions |
 | Same Age, growth chart | Immediate people first, extended people one tap away |

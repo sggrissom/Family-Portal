@@ -369,7 +369,7 @@ func (l photoListing) passes(image Image) bool {
 			return false
 		}
 	}
-	return l.homeFor == nil || BelongsOnHome(l.homeFor, taggedPersonIds(l.tx, image.Id))
+	return l.homeFor == nil || photoBelongsOnHome(l.tx, l.homeFor, image.Id)
 }
 
 func (l photoListing) inWindow(image Image) bool {

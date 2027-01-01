@@ -236,6 +236,101 @@ func TestFacesToReviewCountsOnlyPhotosThatBelongOnHome(t *testing.T) {
 	})
 }
 
+func TestAnUntaggedPhotoBelongsToThePeopleOfWhatItIsAttachedTo(t *testing.T) {
+	fx := setupResultsFixture(t)
+	moveTo(t, fx.owner, fx.familyId, true, fx.bob.Id)
+
+	routineOf := func(name string, people ...int) Entry {
+		return fx.createEntry(t, fx.season.Id, CreateEntryRequest{Name: name, Format: "group", PersonIds: people})
+	}
+	recital := fx.createEvent(t, fx.season.Id, "Recital", "", "2026-09-19")
+	bobsTurn := fx.createAppearance(t, recital.Id, routineOf("Solo", fx.bob.Id).Id, "")
+	showcase := fx.createEvent(t, fx.season.Id, "Showcase", "", "2026-09-20")
+	fx.createAppearance(t, showcase.Id, routineOf("Opening", fx.bob.Id).Id, "")
+	duet := fx.createAppearance(t, showcase.Id, routineOf("Duet", fx.bob.Id, fx.alice.Id).Id, "")
+	notCast := fx.createAppearance(t, recital.Id, routineOf("Finale").Id, "")
+	upcoming := fx.createEvent(t, fx.season.Id, "Gala", "", "2026-09-21")
+
+	toMoment := func(person Person) func(*vbolt.Tx, Image) error {
+		return func(tx *vbolt.Tx, photo Image) error {
+			moment, err := AddMilestoneTx(tx, AddMilestoneRequest{
+				PersonId: person.Id, Description: "Bowed", Category: "first", RecordTime: onDay("2026-09-20"),
+			}, fx.familyId)
+			if err != nil {
+				return err
+			}
+			return addPhotoToMilestone(tx, moment.Id, photo.Id, fx.familyId)
+		}
+	}
+	toEvent := func(event Event) func(*vbolt.Tx, Image) error {
+		return func(tx *vbolt.Tx, photo Image) error {
+			return setEventPhotosTx(tx, event, append(GetEventPhotoIds(tx, event.Id), photo.Id))
+		}
+	}
+	toPerformance := func(appearance Appearance) func(*vbolt.Tx, Image) error {
+		return func(tx *vbolt.Tx, photo Image) error {
+			return setAppearancePhotosTx(tx, appearance, append(GetAppearancePhotoIds(tx, appearance.Id), photo.Id))
+		}
+	}
+	type attach = func(*vbolt.Tx, Image) error
+
+	shown := map[int]bool{}
+	names := map[int]string{}
+	belonging := 0
+	for i, c := range []struct {
+		name     string
+		tagged   []Person
+		attachTo []attach
+		shown    bool
+	}{
+		{"attached to nothing", nil, nil, true},
+		{"Bob's moment", nil, []attach{toMoment(fx.bob)}, false},
+		{"Alice's moment", nil, []attach{toMoment(fx.alice)}, true},
+		{"Bob's performance", nil, []attach{toPerformance(bobsTurn)}, false},
+		{"Bob and Alice's performance", nil, []attach{toPerformance(duet)}, true},
+		{"a performance with no dancers", nil, []attach{toPerformance(notCast)}, true},
+		{"an event only Bob dances in", nil, []attach{toEvent(recital)}, false},
+		{"an event Alice dances in too", nil, []attach{toEvent(showcase)}, true},
+		{"an event with no dancers yet", nil, []attach{toEvent(upcoming)}, true},
+		{"Bob's moment and Alice's", nil, []attach{toMoment(fx.bob), toMoment(fx.alice)}, true},
+		{"Alice tagged at Bob's event", []Person{fx.alice}, []attach{toEvent(recital)}, true},
+		{"Bob tagged in Alice's moment", []Person{fx.bob}, []attach{toMoment(fx.alice)}, false},
+	} {
+		for _, date := range []string{"2026-09-20", fmt.Sprintf("%d-09-27", 2025-i)} {
+			photo := fx.photoOf(t, date, c.tagged...)
+			vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+				for _, attachPhoto := range c.attachTo {
+					if err := attachPhoto(tx, photo); err != nil {
+						t.Fatalf("%s: %v", c.name, err)
+					}
+				}
+				writeFace(tx, &PhotoFace{Id: vbolt.NextIntId(tx, PhotoFaceBkt), PhotoId: photo.Id, FamilyId: fx.familyId})
+				vbolt.TxCommit(tx)
+			})
+			names[photo.Id], shown[photo.Id] = c.name+" on "+date, c.shown
+			if c.shown {
+				belonging++
+			}
+		}
+	}
+
+	resp := fx.home(t, fx.owner)
+	got := recentPhotoIds(resp)
+	for _, year := range resp.OnThisDay {
+		got = append(got, photoIdsOf(year.Photos)...)
+	}
+	for id, name := range names {
+		if onHome := slices.Contains(got, id); onHome != shown[id] {
+			t.Errorf("%s: on Home = %v, want %v", name, onHome, shown[id])
+		}
+	}
+	vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+		if got := photosWithFacesToReview(tx, fx.owner, ImmediatePeople(tx, fx.owner)); got != belonging {
+			t.Errorf("photos with faces to review = %d, want the %d that belong on Home", got, belonging)
+		}
+	})
+}
+
 func TestOnlySomeoneWhoCanMovePeopleIsAskedToChoose(t *testing.T) {
 	fx := setupResultsFixture(t)
 	helper := fx.member(t, "helper@example.com", AccessContribute).owner
