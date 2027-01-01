@@ -55,6 +55,15 @@ func asRows[T any](rows []T) []any {
 var archiveReaders = map[string]func(tx *vbolt.Tx, familyId int) []any{
 	"families": func(tx *vbolt.Tx, familyId int) []any { return []any{GetFamily(tx, familyId)} },
 	"people":   func(tx *vbolt.Tx, familyId int) []any { return asRows(GetFamilyOwnPeople(tx, familyId)) },
+	"person_family": func(tx *vbolt.Tx, familyId int) []any {
+		var out []any
+		for _, person := range GetFamilyOwnPeople(tx, familyId) {
+			if row, found := FindPersonFamily(tx, person.Id, familyId); found {
+				out = append(out, row)
+			}
+		}
+		return out
+	},
 	"relation": func(tx *vbolt.Tx, familyId int) []any {
 		return asRows(relationsAmong(tx, GetFamilyOwnPeople(tx, familyId)))
 	},

@@ -731,7 +731,10 @@ func MergePeople(ctx *vbeam.Context, req MergePeopleRequest) (resp MergePeopleRe
 	}
 
 	for _, row := range GetPersonFamilies(ctx.Tx, req.SourcePersonId) {
-		EnsurePersonFamilyTx(ctx.Tx, req.TargetPersonId, row.FamilyId)
+		if _, found := FindPersonFamily(ctx.Tx, req.TargetPersonId, row.FamilyId); !found {
+			EnsurePersonFamilyTx(ctx.Tx, req.TargetPersonId, row.FamilyId)
+			setPersonFamilyExtendedTx(ctx.Tx, req.TargetPersonId, row.FamilyId, row.Extended)
+		}
 	}
 
 	resp.MergedEntries, resp.MergedResults = movePersonActivitiesTx(ctx.Tx, req.SourcePersonId, req.TargetPersonId)
@@ -744,6 +747,7 @@ func MergePeople(ctx *vbeam.Context, req MergePeopleRequest) (resp MergePeopleRe
 	deletePersonRostersTx(ctx.Tx, req.SourcePersonId)
 	vbolt.Delete(ctx.Tx, PeopleBkt, req.SourcePersonId)
 	vbolt.SetTargetSingleTerm(ctx.Tx, PersonIndex, req.SourcePersonId, -1)
+	targetPerson.Extended = !ImmediatePeople(ctx.Tx, user)[targetPerson.Id]
 
 	vbolt.TxCommit(ctx.Tx)
 	for _, m := range milestones {

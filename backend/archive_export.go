@@ -282,7 +282,7 @@ func buildExportData(tx *vbolt.Tx, familyId int) (archiveRecords, error) {
 
 	people := GetFamilyOwnPeople(tx, familyId)
 	recorderOf := exportRecorders(tx)
-	exportData.People = exportPeople(people)
+	exportData.People = exportPeople(tx, familyId, people)
 	heights, weights := exportMeasurements(tx, familyId, people, recorderOf)
 
 	exportMilestones := buildMilestoneExport(tx, familyId, people, tagIdToName, recorderOf)
