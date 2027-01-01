@@ -25,6 +25,7 @@ type ImportPerson struct {
 	ProfileCropY     float64 `json:"ProfileCropY,omitempty"`
 	ProfileCropScale float64 `json:"ProfileCropScale,omitempty"`
 	IsPregnancy      bool    `json:"IsPregnancy,omitempty"`
+	Extended         bool    `json:"Extended,omitempty"`
 }
 
 type ImportHeight struct {
@@ -246,6 +247,7 @@ func importPeople(tx *vbolt.Tx, importPeople []ImportPerson, familyId int, l *ar
 
 		vbolt.Write(tx, PeopleBkt, person.Id, &person)
 		updatePersonIndex(tx, person)
+		setPersonFamilyExtendedTx(tx, person.Id, familyId, importPerson.Extended)
 
 		l.people[importPerson.Id] = person.Id
 		imported++
@@ -429,7 +431,11 @@ func abs(x float64) float64 {
 	return x
 }
 
-func exportPeople(people []Person) []ImportPerson {
+func exportPeople(tx *vbolt.Tx, familyId int, people []Person) []ImportPerson {
+	extended := make(map[int]bool)
+	for _, row := range GetFamilyRoster(tx, familyId) {
+		extended[row.PersonId] = row.Extended
+	}
 	out := make([]ImportPerson, len(people))
 	for i, person := range people {
 		out[i] = ImportPerson{
@@ -448,6 +454,7 @@ func exportPeople(people []Person) []ImportPerson {
 			ProfileCropY:     person.ProfileCropY,
 			ProfileCropScale: person.ProfileCropScale,
 			IsPregnancy:      person.IsPregnancy,
+			Extended:         extended[person.Id],
 		}
 	}
 	return out
