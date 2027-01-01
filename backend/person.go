@@ -181,6 +181,9 @@ type Person struct {
 	BirthTime        string     `json:"birthTime"`
 	BirthPlace       string     `json:"birthPlace"`
 	Relationship     string     `json:"relationship,omitempty"`
+	// Extended is the signed-in user's view from ImmediatePeople, never stored
+	// here. Only the roster and the person procs fill it in.
+	Extended bool `json:"extended"`
 }
 
 func packFloat32Slice(data *[]float32, buf *vpack.Buffer) {

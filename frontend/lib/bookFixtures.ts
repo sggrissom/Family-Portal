@@ -62,6 +62,7 @@ function person(name: string, profilePhotoId = 0, id = 1, birthday = BIRTHDAY): 
     birthTime: "",
     birthPlace: "",
     relationship: "",
+    extended: false,
   };
 }
 

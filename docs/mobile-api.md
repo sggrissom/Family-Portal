@@ -1000,6 +1000,39 @@ the caller cannot see are omitted, so a client can treat every `fromId` and
 `toId` as resolvable against the people in the same response. A client syncing
 through `GetFamilyTimeline` alone gets the graph without a second call.
 
+### Immediate and extended family
+
+Each household chooses which people appear by default: **immediate** people do,
+**extended** people don't. The choice never limits access and never follows
+from relationships.
+
+Every `Person` in `ListPeople`, `GetDashboard`, `GetFamilyTimeline`,
+`GetPerson` and `UpdatePerson` carries `extended`, already resolved for the
+signed-in user. The primary household's choice wins for anyone on its roster;
+anyone else is immediate if any other household the user belongs to has them as
+immediate. These responses still return everyone. A server that predates the
+field omits it: treat absent as `false`. Elsewhere, such as the people on a
+photo, `extended` isn't filled in; look the person up in the roster by id.
+
+**`ListHouseholdPeople`** `{}` → `{households: [{familyId, name, personIds,
+extendedIds}]}` gives each household's own choice, for every household the user
+belongs to, primary first. `personIds` is the whole roster, people shared in by
+linked households included, and `extendedIds` is a subset of it.
+
+**`SetPeopleExtended`** `{familyId, personIds, extended}` → `{household}`
+
+- Moves one person or many into extended (`true`) or immediate (`false`) family
+  in one household, and returns that household as `ListHouseholdPeople` would.
+  `familyId` 0 means the primary household.
+- Needs **admin** in that household. That covers people a linked household has
+  shared into it, and changes nothing in the household that shared them.
+- All or nothing: an id that isn't on the household's roster fails the call
+  with "That person is not on this family's roster". People already in the
+  requested group are fine to send.
+- The roster's `extended` can stay as it was after a successful call, when the
+  user's primary household says otherwise. Reload the roster, and cached
+  dashboards, rather than deriving it.
+
 ### Pregnancy
 
 `isPregnancy` is on `AddPersonRequest` and `UpdatePersonRequest`, and
