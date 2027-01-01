@@ -1,5 +1,6 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { enableVideoFor } from "./admin";
+import { signupHeaders } from "./signup";
 
 // A two-day dance weekend. Every name, place and event here is made up.
 export const weekend = {
@@ -161,6 +162,7 @@ async function call<T>(request: APIRequestContext, proc: string, data: object): 
 export async function recordWeekend(page: Page, request: APIRequestContext, tag: string) {
   const email = `ui-${tag}-${Date.now()}@family-portal.invalid`;
   const signup = await page.request.post("/api/signup", {
+    headers: signupHeaders(),
     data: {
       name: "Dana Linwood",
       email,

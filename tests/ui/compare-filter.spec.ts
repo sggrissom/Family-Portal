@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
+import { signupHeaders } from "./signup";
 
 let pageErrors: string[] = [];
-let clients = 0;
 
 test.beforeEach(({ page }) => {
   pageErrors = [];
@@ -29,9 +29,8 @@ const onDay = (from: string) => ({
 // A cousin, Cleo, who is extended, and a daughter, Ada, who is not. Cleo is
 // added first, so only the choice can put Ada ahead of her.
 async function familyWithACousin(page: Page) {
-  clients++;
   const signup = await page.request.post("/api/signup", {
-    headers: { "X-Forwarded-For": `10.${test.info().workerIndex}.14.${clients}` },
+    headers: signupHeaders(),
     data: {
       name: "Compare Parent",
       email: `ui-compare-${Date.now()}@family-portal.invalid`,

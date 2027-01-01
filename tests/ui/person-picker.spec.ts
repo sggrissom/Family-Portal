@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
+import { signupHeaders } from "./signup";
 
 let pageErrors: string[] = [];
-let clients = 0;
 
 test.beforeEach(({ page }) => {
   pageErrors = [];
@@ -20,9 +20,8 @@ async function call(page: Page, proc: string, data: object) {
 
 // Signup is limited per address, and the limit is shared with the other specs.
 async function signUp(page: Page) {
-  clients++;
   const signup = await page.request.post("/api/signup", {
-    headers: { "X-Forwarded-For": `10.${test.info().workerIndex}.11.${clients}` },
+    headers: signupHeaders(),
     data: {
       name: "Picker Parent",
       email: `ui-picker-${Date.now()}@family-portal.invalid`,

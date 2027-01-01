@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { signupHeaders } from "./signup";
 
 let pageErrors: string[] = [];
 let clients = 0;
@@ -24,6 +25,7 @@ async function rpc(on: Page, proc: string, data: object) {
 
 async function signUp(on: Page, name: string) {
   const signup = await on.request.post("/api/signup", {
+    headers: signupHeaders(),
     data: {
       name,
       email: `ui-link-${name.toLowerCase()}-${Date.now()}@family-portal.invalid`,
