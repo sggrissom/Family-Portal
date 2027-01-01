@@ -17,10 +17,11 @@ import {
   whenSubmit,
 } from "../../lib/whenField";
 import { RecordWhenControl } from "../../components/RecordWhenControl";
-import { readLastPerson, returnPath, takeReturnPath, writeLastPerson } from "../../lib/addFlow";
+import { rememberPerson, returnPath, startingPerson, takeReturnPath } from "../../lib/addFlow";
 import { NoFamilyMembersPage } from "../../components/NoFamilyMembersPage";
 import { PagedPhotoPicker, PhotoPicker } from "../../components/PhotoPicker";
-import { PersonChips, scrollSelectedChipIntoView } from "../../components/PersonChips";
+import { scrollSelectedChipIntoView } from "../../components/PersonChips";
+import { PersonPicker } from "../../components/PersonPicker";
 import { parseAgeFromText } from "../../lib/ageInText";
 import {
   MilestonePhotoUploads,
@@ -156,11 +157,8 @@ export function view(route: string, prefix: string, data: AddMilestoneData): pre
     );
   }
 
-  const fromRoute = getIdFromRoute(route);
-  const initial = [fromRoute, readLastPerson()].find(
-    id => id !== null && data.people.some(p => p.id === id)
-  );
-  const form = useAddMilestoneForm(initial ?? null);
+  const initial = startingPerson(getIdFromRoute(route), data.people);
+  const form = useAddMilestoneForm(initial);
   setWhenAnchors(
     form.when,
     data.people.filter(p => p.id === form.personId)
@@ -177,7 +175,7 @@ export function view(route: string, prefix: string, data: AddMilestoneData): pre
   );
 }
 
-async function onSubmitMilestone(form: AddMilestoneForm, event: Event) {
+async function onSubmitMilestone(form: AddMilestoneForm, people: server.Person[], event: Event) {
   event.preventDefault();
   if (form.saving || form.uploading) return;
 
@@ -218,7 +216,8 @@ async function onSubmitMilestone(form: AddMilestoneForm, event: Event) {
     return;
   }
 
-  writeLastPerson(personId);
+  const person = people.find(p => p.id === personId);
+  if (person) rememberPerson(person);
   takeReturnPath("");
   navigate(`/profile/${personId}`);
 }
@@ -271,7 +270,8 @@ const AddMilestonePage = ({ form, people, tags }: AddMilestonePageProps) => {
     <div className="entry-card">
       <h1 className="entry-title">{copy.milestone.title}</h1>
 
-      <PersonChips
+      <PersonPicker
+        pickerKey="moment-person"
         people={people}
         selected={form.personId !== null ? [form.personId] : []}
         onToggle={vlens.cachePartial(choosePerson, form)}
@@ -281,7 +281,7 @@ const AddMilestonePage = ({ form, people, tags }: AddMilestonePageProps) => {
 
       <form
         className="entry-form"
-        onSubmit={vlens.cachePartial(onSubmitMilestone, form)}
+        onSubmit={vlens.cachePartial(onSubmitMilestone, form, people)}
         noValidate
       >
         <FormError message={form.error} />

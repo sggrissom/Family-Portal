@@ -57,7 +57,8 @@ seed leaves an archived bucket empty.
 Everything a person entered or decided:
 
 - **people**, with profile photo and crop, pregnancy status, relationship and
-  birth details
+  birth details, and whether the family has them as immediate or extended. An
+  archive without that choice imports everyone as immediate
 - **measurements**, with the unit they were entered in
 - **relations** and **tags**
 - **moments**, with their note, tags and photos
@@ -112,7 +113,7 @@ them again.
 | memberships (`family_membership`) | account state. Whoever imports is a member of the target family already |
 | the family's **video setting** | account state. Only an admin turns video on, so an import mustn't. Restored families get video when an admin turns it on |
 | chat | conversation between accounts, not family records |
-| family links, person-family links, the family page, recap links and the clip files rendered for them | sharing state, set up again on the target site |
+| family links, people shared in through a link and their relationship to the family, the family page, recap links and the clip files rendered for them | sharing state, set up again on the target site |
 | tag suggestions and their bookkeeping | regenerated as photos are analysed |
 | appearance sync mutations and tombstones | bookkeeping for offline clients |
 | in-flight video uploads and archive imports | not finished media or family data |
@@ -201,7 +202,8 @@ An import always merges into the chosen family. There is one merge behaviour
 - **People** match on the same name, birthday and gender among the family's
   own people (not ones shared in through a link). A matched person is linked,
   and details the family is missing, such as birth details, are filled in from
-  the archive. Everyone else is created.
+  the archive. A matched person stays immediate or extended as the family has
+  them now. Everyone else is created with the archive's choice.
 - **Photos and videos** already in the family, by the SHA-256 of the
   original, are linked rather than created again. An Everything archive
   imported after a Records file therefore only adds the media and its links.

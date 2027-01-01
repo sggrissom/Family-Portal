@@ -59,6 +59,13 @@ type FamilyLinkIdRequest struct {
 	Id int `json:"id"`
 }
 
+// AcceptFamilyLinkRequest answers "Show people they share on your Home?".
+// Leaving the answer out keeps the link's current one, which starts as yes.
+type AcceptFamilyLinkRequest struct {
+	Id         int   `json:"id"`
+	ShowOnHome *bool `json:"showOnHome,omitempty"`
+}
+
 type UpdateFamilyLinkRequest struct {
 	Id     int        `json:"id"`
 	Kind   string     `json:"kind,omitempty"`
@@ -171,7 +178,7 @@ func CreateFamilyLink(ctx *vbeam.Context, req CreateFamilyLinkRequest) (resp Cre
 	return
 }
 
-func AcceptFamilyLink(ctx *vbeam.Context, req FamilyLinkIdRequest) (resp FamilyLinkActionResponse, err error) {
+func AcceptFamilyLink(ctx *vbeam.Context, req AcceptFamilyLinkRequest) (resp FamilyLinkActionResponse, err error) {
 	user, authErr := GetAuthUser(ctx)
 	if authErr != nil {
 		err = ErrAuthFailure
@@ -193,6 +200,9 @@ func AcceptFamilyLink(ctx *vbeam.Context, req FamilyLinkIdRequest) (resp FamilyL
 
 	vbeam.UseWriteTx(ctx)
 	link.Status = LinkAccepted
+	if req.ShowOnHome != nil {
+		link.ArriveExtended = !*req.ShowOnHome
+	}
 	writeFamilyLinkTx(ctx.Tx, link)
 	view := linkView(ctx.Tx, link, link.ToFamilyId)
 	vbolt.TxCommit(ctx.Tx)
@@ -397,13 +407,14 @@ func SharePersonWithFamily(ctx *vbeam.Context, req SharePersonRequest) (resp Per
 		resp.Error = "That is already this person's own family"
 		return
 	}
-	if !CanShareIntoFamily(ctx.Tx, person.FamilyId, req.FamilyId) {
+	link, linked := findSharingLink(ctx.Tx, person.FamilyId, req.FamilyId)
+	if !linked {
 		resp.Error = "Those families are not linked, or the link does not share people"
 		return
 	}
 
 	vbeam.UseWriteTx(ctx)
-	row := EnsurePersonFamilyTx(ctx.Tx, person.Id, req.FamilyId)
+	row := sharePersonThroughLinkTx(ctx.Tx, person.Id, link)
 	if relationship := normalizeLinkKind(req.Kind); relationship != "" && row.Relationship != relationship {
 		row.Relationship = relationship
 		vbolt.Write(ctx.Tx, PersonFamilyBkt, row.Id, &row)

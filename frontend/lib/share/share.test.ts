@@ -37,6 +37,7 @@ function person(id: number, name: string, birthday: string, gender = 1): server.
     relationship: "",
     birthTime: "",
     birthPlace: "",
+    extended: false,
   };
 }
 

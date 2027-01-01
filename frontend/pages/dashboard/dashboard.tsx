@@ -1,4 +1,4 @@
-import { Baby, Cake, ChevronLeft, ChevronRight, Mic } from "lucide-preact";
+import { Baby, Cake, ChevronLeft, ChevronRight, Mic, Users } from "lucide-preact";
 import { Icon } from "../../components/Icon";
 import * as preact from "preact";
 import * as vlens from "vlens";
@@ -11,7 +11,7 @@ import { ProfileImage } from "../../components/ResponsiveImage";
 import { DaySummaryList } from "../../components/DaySummaryList";
 import { initial } from "../../components/PersonChips";
 import { usePhotoStatus } from "../../hooks/usePhotoStatus";
-import { chipLabels, chipOrder } from "../../lib/familyGroups";
+import { chipLabels, chipOrder, splitFamily } from "../../lib/familyGroups";
 import { compactAge, dueSummary } from "../../lib/familyStrip";
 import { dayKey, dayLabel, summarizeDays } from "../../lib/daySummary";
 import { getCategoryIcon } from "../../lib/milestoneHelpers";
@@ -48,6 +48,7 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
       kinds: [],
       personId: 0,
       recentlyAdded: true,
+      home: true,
     }),
   ]);
   if (!dashboard) return [null, err];
@@ -181,8 +182,10 @@ const HomePage = ({
 }) => {
   const people = data.people || [];
   const familyId = user.familyId;
-  const strip = chipOrder(people, data.relations || [], familyId, { includeUnborn: true });
-  const names = chipLabels(people);
+  const { immediate } = splitFamily(
+    chipOrder(people, data.relations || [], familyId, { includeUnborn: true })
+  );
+  const names = chipLabels(immediate);
   const peopleById = new Map(people.map(p => [p.id, p]));
   const dismissed = readDismissed();
   const nudges = (data.nudges || []).filter(n => !dismissed.includes(n.key));
@@ -196,7 +199,7 @@ const HomePage = ({
       growth: data.recent.growth || [],
       milestones: data.recent.milestones || [],
     },
-    people,
+    immediate,
     { from: data.recent.from, to: data.today }
   );
 
@@ -206,7 +209,26 @@ const HomePage = ({
         {auth.isNewAccount() ? "Welcome" : "Welcome back"}, {user.name}!
       </h1>
 
-      <FamilyStrip people={strip} names={names} families={data.families ?? []} />
+      {immediate.length > 0 || people.length === 0 ? (
+        <FamilyStrip
+          people={immediate}
+          names={names}
+          families={data.families ?? []}
+          hasMore={people.length > 0}
+        />
+      ) : data.canChoosePeople ? (
+        <a href="/people" className="home-choose">
+          <Icon symbol={Users} />
+          <span>
+            <strong>{copy.home.choosePeople}</strong>
+            <span>{copy.home.choosePeopleNote}</span>
+          </span>
+        </a>
+      ) : (
+        <a href="/people" className="home-more-family">
+          {copy.home.moreFamily}
+        </a>
+      )}
 
       {timely.length > 0 && (
         <div className="home-nudges">
@@ -339,10 +361,12 @@ const FamilyStrip = ({
   people,
   names,
   families,
+  hasMore,
 }: {
   people: server.Person[];
   names: Map<number, string>;
   families: server.FamilyLabel[];
+  hasMore: boolean;
 }) => {
   const photoStatus = usePhotoStatus();
   const today = new Date();
@@ -399,6 +423,14 @@ const FamilyStrip = ({
               +
             </span>
             <span className="family-strip-name">{copy.home.addPerson}</span>
+          </a>
+        )}
+        {hasMore && (
+          <a href="/people" className="family-strip-person family-strip-more">
+            <span className="family-strip-avatar" aria-hidden="true">
+              <Icon symbol={Users} />
+            </span>
+            <span className="family-strip-name">{copy.home.moreFamily}</span>
           </a>
         )}
       </nav>

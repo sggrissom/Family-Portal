@@ -35,14 +35,20 @@ export function parseViewParam(value: string | null): SameAgeView {
   return value === "details" ? "details" : "portraits";
 }
 
+export function parseFamilyParam(value: string | null): boolean {
+  return value === "all";
+}
+
 export function sameAgePath(
   ageMonths: number | null,
   fromPersonId: number,
-  view: SameAgeView = "portraits"
+  view: SameAgeView = "portraits",
+  everyone = false
 ): string {
   const params = new URLSearchParams();
   if (ageMonths !== null && ageMonths >= 0) params.set("age", `${ageMonths}m`);
   if (fromPersonId > 0) params.set("from", String(fromPersonId));
+  if (everyone) params.set("family", "all");
   if (view === "details") params.set("view", view);
   const query = params.toString();
   return query ? `/same-age?${query}` : "/same-age";
@@ -97,7 +103,7 @@ export function invitingAge(months: number): boolean {
 }
 
 export function ageHeading(ageMonths: number): string {
-  return ageMonths <= 0 ? "Everyone as newborns" : `Everyone at ${ageTitle(ageMonths)}`;
+  return ageMonths <= 0 ? "Family as newborns" : `Family at ${ageTitle(ageMonths)}`;
 }
 
 // Newborn through day 27, otherwise the nearest age on the age grid.

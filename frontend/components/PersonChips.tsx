@@ -11,12 +11,22 @@ interface PersonChipsProps {
   onToggle: (personId: number) => void;
   label: string;
   disabled?: boolean;
+  nameOf?: (person: server.Person) => string;
+  wrap?: boolean;
 }
 
-export const PersonChips = ({ people, selected, onToggle, label, disabled }: PersonChipsProps) => {
+export const PersonChips = ({
+  people,
+  selected,
+  onToggle,
+  label,
+  disabled,
+  nameOf,
+  wrap,
+}: PersonChipsProps) => {
   const labels = chipLabels(people);
   return (
-    <div className="person-chips" role="group" aria-label={label}>
+    <div className={wrap ? "person-chips wrap" : "person-chips"} role="group" aria-label={label}>
       {people.map(person => {
         const isSelected = selected.includes(person.id);
         return (
@@ -41,7 +51,7 @@ export const PersonChips = ({ people, selected, onToggle, label, disabled }: Per
                 initial(person.name)
               )}
             </span>
-            {labels.get(person.id)}
+            {nameOf ? nameOf(person) : labels.get(person.id)}
           </button>
         );
       })}

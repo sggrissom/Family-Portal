@@ -49,6 +49,7 @@ describe("activeSection", () => {
     expect(activeSection("/history")).toBe("explore");
     expect(activeSection("/competition/3")).toBe("explore");
     expect(activeSection("/chat")).toBe("explore");
+    expect(activeSection("/people")).toBe("explore");
   });
 
   it("keeps Home and Search their own", () => {

@@ -9,6 +9,12 @@ export function getIdFromRoute(route: string, position: number = 2): number | nu
   return isNaN(id) ? null : id;
 }
 
+export const ADD_EXTENDED_ROUTE = "/add-person?group=extended";
+
+export function addsExtended(route: string): boolean {
+  return new URLSearchParams(route.split("?")[1] ?? "").get("group") === "extended";
+}
+
 export function personSubtitle(person: server.Person): string {
   const age = person.age ? `Age ${person.age}` : "";
   if (!person.relationship) {

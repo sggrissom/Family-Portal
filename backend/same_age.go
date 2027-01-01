@@ -75,6 +75,8 @@ type GetSameAgeRequest struct {
 	AgeMonths    *int   `json:"ageMonths"`
 	FromPersonId int    `json:"fromPersonId"`
 	Today        string `json:"today"`
+	// ImmediateOnly leaves out extended people other than FromPersonId.
+	ImmediateOnly bool `json:"immediateOnly,omitempty"`
 }
 
 type SameAgeRow struct {
@@ -105,7 +107,10 @@ type GetSameAgeResponse struct {
 	AgeMonths     int             `json:"ageMonths"`
 	FromPersonId  int             `json:"fromPersonId"`
 	MaxAgeMonths  int             `json:"maxAgeMonths"`
-	Rows          []SameAgeRow    `json:"rows"`
+	// MoreFamilyCount is how many people ImmediateOnly leaves out, whether or
+	// not it was asked for.
+	MoreFamilyCount int          `json:"moreFamilyCount"`
+	Rows            []SameAgeRow `json:"rows"`
 }
 
 var ErrInvalidAge = errors.New("Age must be between 0 and 100 years")
@@ -133,6 +138,13 @@ func GetSameAge(ctx *vbeam.Context, req GetSameAgeRequest) (resp GetSameAgeRespo
 			continue
 		}
 		candidates = append(candidates, item)
+	}
+	immediate := sameAgeImmediate(candidates, req.FromPersonId)
+	resp.MoreFamilyCount = len(candidates) - len(immediate)
+	if req.ImmediateOnly {
+		candidates = immediate
+	}
+	for _, item := range candidates {
 		resp.MaxAgeMonths = max(resp.MaxAgeMonths, monthsBetween(item.Person.Birthday, today))
 	}
 
@@ -193,6 +205,23 @@ func GetSameAge(ctx *vbeam.Context, req GetSameAgeRequest) (resp GetSameAgeRespo
 
 	sortSameAgeRows(resp.Rows, resp.FromPersonId)
 	return
+}
+
+// sameAgeImmediate keeps the immediate people and the one the comparison was
+// opened for, or everyone when nobody immediate can be compared.
+func sameAgeImmediate(candidates []FamilyTimelineItem, fromPersonId int) []FamilyTimelineItem {
+	var kept []FamilyTimelineItem
+	anyImmediate := false
+	for _, item := range candidates {
+		if !item.Person.Extended || item.Person.Id == fromPersonId {
+			kept = append(kept, item)
+			anyImmediate = anyImmediate || !item.Person.Extended
+		}
+	}
+	if !anyImmediate {
+		return candidates
+	}
+	return kept
 }
 
 func sameAgeDefaults(ctx *vbeam.Context, user User, candidates []FamilyTimelineItem, req GetSameAgeRequest, today time.Time) (fromPersonId int, ageMonths int) {

@@ -19,6 +19,7 @@ import { cellHeadline, eventStatus } from "../../lib/activityResults";
 import { ActivityKindTheater, ActivityLabels, activityKindIcon, labelsFor } from "./labels";
 import { DateBlock } from "./performance-card";
 import { chipOrder } from "../../lib/familyGroups";
+import { FamilyPicker, resetPicker } from "../../components/PersonPicker";
 import "./activities-styles";
 import "./season-styles";
 
@@ -837,35 +838,43 @@ const EntryFormFields = ({
       {rosterChoices(data, state.entryForm.personIds).length === 0 ? (
         <p className="form-hint">No people to add yet.</p>
       ) : (
-        <div className="roster-picker">
-          {rosterChoices(data, state.entryForm.personIds).map(person => (
-            <div key={person.id}>
-              <label className="roster-option">
-                <input
-                  type="checkbox"
-                  checked={state.entryForm.personIds.includes(person.id)}
-                  onChange={vlens.cachePartial(onToggleRosterMember, state, person.id)}
-                  disabled={state.saving}
-                />
-                <span>{person.name}</span>
-              </label>
-              {state.entryForm.personIds.includes(person.id) &&
-                (labels.roster === "Cast and crew" || state.entryForm.roles[person.id]) && (
-                  <input
-                    type="text"
-                    aria-label={`Role for ${person.name}`}
-                    placeholder="Role (optional)"
-                    value={state.entryForm.roles[person.id] ?? ""}
-                    disabled={state.saving}
-                    onInput={e => {
-                      state.entryForm.roles[person.id] = e.currentTarget.value;
-                      vlens.scheduleRedraw();
-                    }}
-                  />
-                )}
+        <FamilyPicker
+          pickerKey={ROSTER_PICKER}
+          people={rosterChoices(data, state.entryForm.personIds)}
+          selected={state.entryForm.personIds}
+          disabled={state.saving}
+          list={shown => (
+            <div className="roster-picker">
+              {shown.map(person => (
+                <div key={person.id}>
+                  <label className="roster-option">
+                    <input
+                      type="checkbox"
+                      checked={state.entryForm.personIds.includes(person.id)}
+                      onChange={vlens.cachePartial(onToggleRosterMember, state, person.id)}
+                      disabled={state.saving}
+                    />
+                    <span>{person.name}</span>
+                  </label>
+                  {state.entryForm.personIds.includes(person.id) &&
+                    (labels.roster === "Cast and crew" || state.entryForm.roles[person.id]) && (
+                      <input
+                        type="text"
+                        aria-label={`Role for ${person.name}`}
+                        placeholder="Role (optional)"
+                        value={state.entryForm.roles[person.id] ?? ""}
+                        disabled={state.saving}
+                        onInput={e => {
+                          state.entryForm.roles[person.id] = e.currentTarget.value;
+                          vlens.scheduleRedraw();
+                        }}
+                      />
+                    )}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          )}
+        />
       )}
     </div>
 
@@ -1020,6 +1029,8 @@ async function onDeleteEvent(state: SeasonState, event: server.Event, labels: Ac
   vlens.scheduleRedraw();
 }
 
+const ROSTER_PICKER = "routine-roster";
+
 function rosterChoices(data: SeasonPageData, personIds: number[]): server.Person[] {
   const listed = new Set(data.rosterChoices.map(p => p.id));
   const extra = data.people.filter(p => personIds.includes(p.id) && !listed.has(p.id));
@@ -1043,12 +1054,14 @@ function onShowEntryForm(state: SeasonState, addRun: boolean) {
   state.addingEntry = true;
   state.editingEntryId = 0;
   state.entryForm = { ...blankEntryForm(), addRun };
+  resetPicker(ROSTER_PICKER);
   vlens.scheduleRedraw();
 }
 
 function onStartEditEntry(state: SeasonState, entryView: server.EntryView) {
   state.addingEntry = false;
   state.editingEntryId = entryView.entry.id;
+  resetPicker(ROSTER_PICKER);
   state.entryForm = {
     ...blankEntryForm(),
     name: entryView.entry.name,

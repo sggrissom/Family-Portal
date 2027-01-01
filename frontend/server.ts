@@ -251,6 +251,11 @@ export interface FamilyLinkIdRequest {
     id: number
 }
 
+export interface AcceptFamilyLinkRequest {
+    id: number
+    showOnHome: boolean | null
+}
+
 export interface FamilyLinkActionResponse {
     success: boolean
     error: string
@@ -298,6 +303,7 @@ export interface AddPersonRequest {
     birthdate: string
     isPregnancy: boolean
     familyId: number
+    extended: boolean
     birthTime: string | null
     birthPlace: string | null
     birthWeight: CheckupValue | null
@@ -336,6 +342,20 @@ export interface UpdatePersonRequest {
     birthPlace: string | null
     birthWeight: CheckupValue | null
     birthLength: CheckupValue | null
+}
+
+export interface ListHouseholdPeopleResponse {
+    households: HouseholdPeople[]
+}
+
+export interface SetPeopleExtendedRequest {
+    familyId: number
+    personIds: number[]
+    extended: boolean
+}
+
+export interface SetPeopleExtendedResponse {
+    household: HouseholdPeople
 }
 
 export interface SetProfilePhotoRequest {
@@ -1553,6 +1573,7 @@ export interface GetDashboardRequest {
 export interface GetDashboardResponse {
     today: string
     people: Person[]
+    canChoosePeople: boolean
     relations: Relation[]
     families: FamilyLabel[]
     nudges: DashboardNudge[]
@@ -1577,6 +1598,7 @@ export interface GetMemoriesRequest {
     kinds: string[]
     personId: number
     recentlyAdded: boolean
+    home: boolean
 }
 
 export interface GetMemoriesResponse {
@@ -1590,6 +1612,7 @@ export interface GetSameAgeRequest {
     ageMonths: number | null
     fromPersonId: number
     today: string
+    immediateOnly: boolean
 }
 
 export interface GetSameAgeResponse {
@@ -1599,6 +1622,7 @@ export interface GetSameAgeResponse {
     ageMonths: number
     fromPersonId: number
     maxAgeMonths: number
+    moreFamilyCount: number
     rows: SameAgeRow[]
 }
 
@@ -2296,6 +2320,14 @@ export interface Person {
     birthTime: string
     birthPlace: string
     relationship: string
+    extended: boolean
+}
+
+export interface HouseholdPeople {
+    familyId: number
+    name: string
+    personIds: number[]
+    extendedIds: number[]
 }
 
 export interface GrowthData {
@@ -3011,6 +3043,7 @@ export interface ClipPersonChoice {
     id: number
     name: string
     inCast: boolean
+    extended: boolean
 }
 
 export interface Focus {
@@ -3048,6 +3081,7 @@ export interface ImportPerson {
     ProfileCropY: number
     ProfileCropScale: number
     IsPregnancy: boolean
+    Extended: boolean
 }
 
 export interface PersonMatch {
@@ -3756,7 +3790,7 @@ export async function CreateFamilyLink(data: CreateFamilyLinkRequest): Promise<r
     return await rpc.call<CreateFamilyLinkResponse>('CreateFamilyLink', JSON.stringify(data));
 }
 
-export async function AcceptFamilyLink(data: FamilyLinkIdRequest): Promise<rpc.Response<FamilyLinkActionResponse>> {
+export async function AcceptFamilyLink(data: AcceptFamilyLinkRequest): Promise<rpc.Response<FamilyLinkActionResponse>> {
     return await rpc.call<FamilyLinkActionResponse>('AcceptFamilyLink', JSON.stringify(data));
 }
 
@@ -3814,6 +3848,14 @@ export async function DeletePerson(data: PersonDeletionRequest): Promise<rpc.Res
 
 export async function GetFamilyTimeline(data: GetFamilyTimelineRequest): Promise<rpc.Response<GetFamilyTimelineResponse>> {
     return await rpc.call<GetFamilyTimelineResponse>('GetFamilyTimeline', JSON.stringify(data));
+}
+
+export async function ListHouseholdPeople(data: Empty): Promise<rpc.Response<ListHouseholdPeopleResponse>> {
+    return await rpc.call<ListHouseholdPeopleResponse>('ListHouseholdPeople', JSON.stringify(data));
+}
+
+export async function SetPeopleExtended(data: SetPeopleExtendedRequest): Promise<rpc.Response<SetPeopleExtendedResponse>> {
+    return await rpc.call<SetPeopleExtendedResponse>('SetPeopleExtended', JSON.stringify(data));
 }
 
 export async function GetPersonRelations(data: GetPersonRelationsRequest): Promise<rpc.Response<GetPersonRelationsResponse>> {

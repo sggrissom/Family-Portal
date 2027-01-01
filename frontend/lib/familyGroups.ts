@@ -153,10 +153,11 @@ export function chipOrder(
     ...(includeUnborn ? people.filter(p => p.isPregnancy) : []),
     ...[...generations, ...unlinked].flatMap(g => g.people).filter(p => !p.isPregnancy),
   ];
-  return [
+  const ownFirst = [
     ...ordered.filter(p => p.familyId === familyId),
     ...ordered.filter(p => p.familyId !== familyId),
   ];
+  return immediateFirst(ownFirst);
 }
 
 export function chipLabels(people: server.Person[]): Map<number, string> {
@@ -164,4 +165,30 @@ export function chipLabels(people: server.Person[]): Map<number, string> {
   const counts = new Map<string, number>();
   people.forEach(p => counts.set(first(p), (counts.get(first(p)) ?? 0) + 1));
   return new Map(people.map(p => [p.id, counts.get(first(p))! > 1 ? p.name : first(p)]));
+}
+
+export function splitFamily(people: server.Person[]): {
+  immediate: server.Person[];
+  extended: server.Person[];
+} {
+  return {
+    immediate: people.filter(p => !p.extended),
+    extended: people.filter(p => p.extended),
+  };
+}
+
+export function immediateFirst(people: server.Person[]): server.Person[] {
+  const { immediate, extended } = splitFamily(people);
+  return [...immediate, ...extended];
+}
+
+// asHouseholdSees narrows people to one household's roster, each marked with
+// that household's own choice instead of what the signed-in user sees.
+export function asHouseholdSees(
+  people: server.Person[],
+  household: server.HouseholdPeople
+): server.Person[] {
+  return people
+    .filter(p => household.personIds.includes(p.id))
+    .map(p => ({ ...p, extended: household.extendedIds.includes(p.id) }));
 }

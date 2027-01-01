@@ -208,9 +208,10 @@ type ListVideoClipsRequest struct {
 }
 
 type ClipPersonChoice struct {
-	Id     int    `json:"id"`
-	Name   string `json:"name"`
-	InCast bool   `json:"inCast"`
+	Id       int    `json:"id"`
+	Name     string `json:"name"`
+	InCast   bool   `json:"inCast"`
+	Extended bool   `json:"extended"`
 }
 
 type ListVideoClipsResponse struct {
@@ -218,9 +219,9 @@ type ListVideoClipsResponse struct {
 	People []ClipPersonChoice `json:"people"`
 }
 
-func videoCastIds(tx *vbolt.Tx, videoId int) map[int]bool {
+func performanceCastIds(tx *vbolt.Tx, photoId int) map[int]bool {
 	var joinIds []int
-	vbolt.ReadTermTargets(tx, AppearancePhotoByPhotoIndex, videoId, &joinIds, vbolt.Window{})
+	vbolt.ReadTermTargets(tx, AppearancePhotoByPhotoIndex, photoId, &joinIds, vbolt.Window{})
 	cast := map[int]bool{}
 	for _, joinId := range joinIds {
 		var join AppearancePhoto
@@ -234,11 +235,14 @@ func videoCastIds(tx *vbolt.Tx, videoId int) map[int]bool {
 	return cast
 }
 
-func clipPersonChoices(tx *vbolt.Tx, video Image) []ClipPersonChoice {
-	cast := videoCastIds(tx, video.Id)
+func clipPersonChoices(tx *vbolt.Tx, user User, video Image) []ClipPersonChoice {
+	cast := performanceCastIds(tx, video.Id)
+	immediate := ImmediatePeople(tx, user)
 	choices := []ClipPersonChoice{}
 	for _, person := range GetFamilyPeople(tx, video.FamilyId) {
-		choices = append(choices, ClipPersonChoice{Id: person.Id, Name: person.Name, InCast: cast[person.Id]})
+		choices = append(choices, ClipPersonChoice{
+			Id: person.Id, Name: person.Name, InCast: cast[person.Id], Extended: !immediate[person.Id],
+		})
 	}
 	sort.SliceStable(choices, func(i, j int) bool {
 		if choices[i].InCast != choices[j].InCast {
@@ -263,7 +267,7 @@ func ListVideoClips(ctx *vbeam.Context, req ListVideoClipsRequest) (resp ListVid
 		return
 	}
 	resp.Clips = GetVideoClips(ctx.Tx, video.Id)
-	resp.People = clipPersonChoices(ctx.Tx, video)
+	resp.People = clipPersonChoices(ctx.Tx, user, video)
 	names := map[int]string{}
 	for i := range resp.Clips {
 		id := resp.Clips[i].CreatedBy

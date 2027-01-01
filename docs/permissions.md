@@ -78,7 +78,7 @@ procedure, the photo handler, the family's user list, and the chat socket.
 
 ---
 
-## 3. Family links — the extended family
+## 3. Family links — linked households
 
 A `FamilyLink` is a row saying "family *From* shows things to family *To*":
 
@@ -90,6 +90,7 @@ A `FamilyLink` is a row saying "family *From* shows things to family *To*":
 | `Access` | always `AccessView` (clamped) |
 | `Scopes` | bitmask of `People / Milestones / Photos / Growth / Activities` |
 | `Status` | `Pending` → `Accepted` → `Revoked` |
+| `ArriveExtended` | the receiving household's answer about Home: whether people shared from now on join its extended family |
 
 ### It takes two keys, not one
 
@@ -125,6 +126,21 @@ A→B and B→C does not give C anything of A's. The loop in
 `canAccessPersonViaLink` only ever considers direct links into families the
 user is a member of, and `CanShareIntoFamily` refuses to forward someone else's
 person onward. `TestNoTransitiveAccessLeak`.
+
+### The receiving household decides who is on its Home
+
+Accepting asks "Show people they share on your Home?", preselected yes. The
+answer picks the group a person joins when a share first puts them on the
+receiving roster: yes makes them immediate, no extended. It never changes
+access. Links
+accepted before the question, and clients that send no answer, count as yes.
+
+Only an admin of the receiving household can answer. `UpdateFamilyLink`, the
+sharing side's call, leaves the answer alone. Sharing someone who is already on
+the roster keeps their group, and the receiving household can move anyone with
+`SetPeopleExtended`. `TestLinkAnswerDecidesTheGroupOfPeopleSharedLater`,
+`TestOnlyTheReceivingHouseholdAnswers`,
+`TestSharingAgainKeepsTheHouseholdsChoice`.
 
 ### Pending and revoked grant nothing
 
@@ -175,7 +191,8 @@ To connect the households:
 2. Someone with admin in your family calls `CreateFamilyLink` with that code and
    ticks the scopes — say People, Milestones, Photos. This writes
    `From: yours, To: hers, Status: Pending`.
-3. Your MIL accepts (`AcceptFamilyLink`, admin in the receiving family).
+3. Your MIL accepts (`AcceptFamilyLink`, admin in the receiving family) and says
+   whether the people you share appear on her Home.
 4. You then share specific people: `SharePersonWithFamily` for your wife, and
    for each grandchild you want her to see. Each call adds a `PersonFamily` row
    putting that person on *her* family's roster, optionally with a
@@ -246,6 +263,8 @@ path, a linked family can never be chosen as an acting family for a write.
 | Tags | `getVisibleTags` via `sharedInFamilies` | yes |
 | Chat (REST + WebSocket) | `CanAccessFamily`, `CanFamilyAccess` | **no — household only** |
 | Members, invite code, links | `ResolveActingFamily(…, AccessAdmin)` | no |
+| Who is immediate or extended (`SetPeopleExtended`) | `ResolveActingFamily(…, AccessAdmin)` | no — each household sets its own |
+| The same choice while adding a person (`AddPerson`) | `ResolveActingFamily(…, AccessContribute)` | no |
 | Export / import | `GetFamilyOwnPeople` | no — own people only |
 
 Chat being household-only is a design decision, not an oversight: the link

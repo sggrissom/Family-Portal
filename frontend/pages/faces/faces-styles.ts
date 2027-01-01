@@ -203,14 +203,8 @@ block(`
 block(`
 .face-group-assign {
   display: flex;
+  align-items: flex-start;
   gap: 0.5rem;
-}
-`);
-
-block(`
-.face-group-assign select {
-  flex: 1;
-  min-width: 8rem;
 }
 `);
 

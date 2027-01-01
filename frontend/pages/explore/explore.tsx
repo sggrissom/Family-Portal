@@ -7,6 +7,7 @@ import {
   MessageCircle,
   Mic,
   Trophy,
+  Users,
 } from "lucide-preact";
 import type { LucideIcon } from "lucide-preact";
 import * as preact from "preact";
@@ -38,6 +39,7 @@ const FEATURES: { key: Destination; href: string; icon: LucideIcon }[] = [
   { key: "interviews", href: "/interviews", icon: Mic },
   { key: "books", href: "/books", icon: BookOpen },
   { key: "sameAge", href: "/same-age", icon: Baby },
+  { key: "people", href: "/people", icon: Users },
   { key: "chat", href: "/chat", icon: MessageCircle },
 ];
 
@@ -65,6 +67,7 @@ function memoryRequest(fields: Partial<server.GetMemoriesRequest>): server.GetMe
     kinds: [],
     personId: 0,
     recentlyAdded: false,
+    home: false,
     ...fields,
   };
 }
@@ -95,6 +98,7 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
       ageMonths: null,
       fromPersonId: 0,
       today,
+      immediateOnly: false,
     }),
   ]);
 
@@ -120,6 +124,7 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
             ageMonths: age.ageMonths,
             fromPersonId: 0,
             today,
+            immediateOnly: false,
           }),
     person
       ? server.GetMemories(memoryRequest({ personId: person.id, limit: 24 }))
@@ -194,7 +199,12 @@ const FeatureDirectory = () => (
 const SameAgePreview = ({ sameAge }: { sameAge: server.GetSameAgeResponse }) => {
   const rows = portraitOrder(pictured(sameAge));
   const names = chipLabels(rows.map(r => r.person));
-  const href = sameAgePath(sameAge.ageMonths, 0);
+  const href = sameAgePath(
+    sameAge.ageMonths,
+    0,
+    "portraits",
+    rows.some(r => r.person.extended)
+  );
   return (
     <section className="explore-preview">
       <div className="explore-preview-head">

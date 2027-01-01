@@ -661,9 +661,9 @@ that fit, or deleting it, works as usual.
 **`ListVideoClips`** `{videoId}` → `{clips, people}`
 
 - Needs view access to the video. Clips come in start order, ties by `id`.
-- `people` are the choices for tagging: `{id, name, inCast}` for everyone in
-  the video's family. When the video is attached to a performance, that
-  performance's cast comes first with `inCast` true, then the rest of the
+- `people` are the choices for tagging: `{id, name, inCast, extended}` for
+  everyone in the video's family. When the video is attached to a performance,
+  that performance's cast comes first with `inCast` true, then the rest of the
   family, each part by name.
 - A missing video, a photo, or one in another family is `ErrClipNotFound`.
 
@@ -1000,6 +1000,59 @@ the caller cannot see are omitted, so a client can treat every `fromId` and
 `toId` as resolvable against the people in the same response. A client syncing
 through `GetFamilyTimeline` alone gets the graph without a second call.
 
+### Immediate and extended family
+
+Each household chooses which people appear by default: **immediate** people do,
+**extended** people don't. The choice never limits access and never follows
+from relationships.
+
+Every `Person` in `ListPeople`, `GetDashboard`, `GetFamilyTimeline`,
+`GetPerson`, `AddPerson`, `UpdatePerson`, `MergePeople`, `GetFamilyInterviews`,
+`GetFaceReview` and `GetPhotoFaces`, and every choice in `ListVideoClips`,
+carries `extended`, already resolved for the signed-in user. The primary
+household's choice wins for anyone on its roster; anyone else is immediate if
+any other household the user belongs to has them as immediate. These responses
+still return everyone. A server that predates the field omits it: treat absent
+as `false`. Elsewhere, such as the people on a photo, `extended` isn't filled
+in; look the person up in the roster by id.
+
+**`ListHouseholdPeople`** `{}` → `{households: [{familyId, name, personIds,
+extendedIds}]}` gives each household's own choice, for every household the user
+belongs to, primary first. `personIds` is the whole roster, people shared in by
+linked households included, and `extendedIds` is a subset of it.
+
+**`AddPerson`** takes an optional `extended`: the new person's group in the
+household they are added to. Absent means `false`, immediate, so older clients
+keep working. Anyone who can add a person (**contribute**) can set it, but
+moving them afterwards needs `SetPeopleExtended`. Preselect extended when the
+form is opened from the extended list and immediate everywhere else, and never
+change it because of the relation being stated. `UpdatePerson` doesn't take it.
+
+**`SetPeopleExtended`** `{familyId, personIds, extended}` → `{household}`
+
+- Moves one person or many into extended (`true`) or immediate (`false`) family
+  in one household, and returns that household as `ListHouseholdPeople` would.
+  `familyId` 0 means the primary household.
+- Needs **admin** in that household. That covers people a linked household has
+  shared into it, and changes nothing in the household that shared them.
+- All or nothing: an id that isn't on the household's roster fails the call
+  with "That person is not on this family's roster". People already in the
+  requested group are fine to send.
+- The roster's `extended` can stay as it was after a successful call, when the
+  user's primary household says otherwise. Reload the roster, and cached
+  dashboards, rather than deriving it.
+
+**`AcceptFamilyLink`** `{id, showOnHome}` → `{success, error, link}`
+
+- `showOnHome` answers "Show people they share on your Home?"; preselect yes.
+  People shared through the link later arrive immediate (`true`) or extended
+  (`false`) in the receiving household. Nobody already on its roster moves.
+- Optional. Without it a newly accepted link counts as yes, and accepting a link
+  again keeps the earlier answer.
+- Needs **admin** in the receiving household, so the sharing household can't
+  answer. No response returns the answer; each person's group is in
+  `ListHouseholdPeople`.
+
 ### Pregnancy
 
 `isPregnancy` is on `AddPersonRequest` and `UpdatePersonRequest`, and
@@ -1053,7 +1106,7 @@ unparseable or empty `today` falls back to the server's UTC day.
 ```json
 {
   "today": "2026-09-27",
-  "people": [Person], "relations": [Relation],
+  "people": [Person], "relations": [Relation], "canChoosePeople": true,
   "nudges": [{"kind": "birthday", "key": "birthday:4:2026", "text": "Mia turns 10 tomorrow", "personId": 4, "count": 0}],
   "seasons": [{"season": SeasonSummary, "activityName": "Dance", "event": EventSummary | null, "eventTiming": "now", "canAddResults": true}],
   "onThisDay": [{"yearsAgo": 1, "photos": [Image], "milestones": [Milestone]}],
@@ -1063,6 +1116,25 @@ unparseable or empty `today` falls back to the server's UTC day.
 
 - `today` echoes the day answered for. A cached dashboard whose `today` is not
   the device's today is stale in the ways that matter: birthdays and open events.
+- `people` is the full roster, each marked with `extended`, so names on group
+  photos resolve. Show only immediate people in Home's strip and in anything a
+  client derives from the roster for Home, such as birthdays, and end the strip
+  with a "More family" link to the People screen.
+- If nobody is immediate, show a "Choose who appears here" card in place of the
+  strip when `canChoosePeople` is true (the caller is an admin of a household
+  with people in it), and the plain "More family" link otherwise. A server that
+  predates the field omits it: treat absent as `false`.
+- **What belongs on Home.** The server has already applied the household's
+  choice, before counting or limiting. `recent` and `onThisDay` hold records
+  with at least one immediate person on them, so a group photo can include
+  extended people. A photo or video with nobody tagged is judged by the people
+  of the moments, performances and events it is attached to, and is shown when
+  there are none. Every nudge
+  about a person is about an immediate one, and `faces` counts only photos that
+  belong on Home, so it can be lower than the count on the review screen.
+  `seasons` leaves out a season whose routines have dancers but no immediate
+  one; it is still under Activities. Nothing is hidden from the photo library,
+  History or Search. Refetch after `SetPeopleExtended`.
 - `nudges` are ordered by priority. `kind` is `"measure"`, `"birthday"` or
   `"faces"` today; render `text` for any kind, including ones added later.
   `key` is stable per occurrence (`measure:<personId>:<lastDay>`,
@@ -1070,7 +1142,7 @@ unparseable or empty `today` falls back to the server's UTC day.
   `faces:<count>`), which is what a client remembers when a nudge is dismissed.
   The birthday-day banner has its own key so dismissing an advance reminder
   does not hide the celebration. Dismissals are per device.
-- `seasons` are the seasons in progress today, oldest start first. `event` is
+- `seasons` are the seasons in progress today that belong on Home, oldest start first. `event` is
   the one running today, else the next, else the last, with `eventTiming`
   `"now"`, `"next"` or `"last"`; it is `null` for a season with no events.
   `canAddResults` is true when the caller can contribute and the event is in
@@ -1079,6 +1151,24 @@ unparseable or empty `today` falls back to the server's UTC day.
   days of today's date that year; years with nothing are left out.
 - `recent` covers the last 14 days including today; `from` is its first day.
   Photos are capped at 120.
+
+### `GetMemories`
+
+```json
+{"today": "2026-09-27", "seed": 7, "seen": ["m12"], "limit": 12, "kinds": [], "personId": 0, "recentlyAdded": true, "home": true}
+```
+
+→ `{"memories": [Memory], "recentlyAdded": [Memory]}`
+
+- Home's featured memory comes from `memories`, and "recently added" from
+  `recentlyAdded`, which is empty unless asked for.
+- `home: true` applies the household's choice to both lists, by the same rule
+  as `GetDashboard`'s `recent`, before picking and limiting. Photos with nobody
+  tagged are never memories of their own, with or without `home`.
+- Leave `home` out, or send `false`, everywhere else, such as Explore: the
+  results then include extended people, as they did before the field existed.
+  A server that predates the field ignores it and returns everyone.
+- Refetch Home's memories after `SetPeopleExtended`.
 
 ### `ListOpenEvents`
 
@@ -1097,12 +1187,12 @@ add sheet offers the first two as Result shortcuts.
 ### `GetSameAge`
 
 ```json
-{"ageMonths": 40, "fromPersonId": 7, "today": "2026-09-27"}
+{"ageMonths": 40, "fromPersonId": 7, "today": "2026-09-27", "immediateOnly": true}
 ```
 
 ```json
 {
-  "ageMonths": 40, "fromPersonId": 7, "maxAgeMonths": 120,
+  "ageMonths": 40, "fromPersonId": 7, "maxAgeMonths": 120, "peopleCount": 4, "moreFamilyCount": 2,
   "rows": [{"person": Person, "date": "2019-12-04T00:00:00Z", "height": GrowthData | null, "weight": GrowthData | null, "milestones": [Milestone], "photoIds": [1, 2]}]
 }
 ```
@@ -1114,6 +1204,17 @@ add sheet offers the first two as Result shortcuts.
   oldest age anyone has reached, which is as far as stepping older goes.
 - One row per person who has reached the age, anchor first, linked households
   included. Pregnancies and people without a birthday are never rows.
+- `immediateOnly: true` compares immediate people, plus `fromPersonId` even
+  when they are extended. It applies to the rows, `peopleCount`,
+  `maxAgeMonths`, the default person and age, and the `availableAges` and
+  `portraitAges` that `includeAvailableAges` asks for. If nobody immediate can
+  be compared, everyone is. Leave it out, or send `false`, to compare everyone,
+  as before the field existed.
+- `moreFamilyCount` is how many people `immediateOnly` leaves out, the same
+  whether or not it was sent. Offer **More family** when it is above zero. When
+  switching, ask for the ages again and send the `fromPersonId` the screen was
+  opened with, not the one the response settled on, which may be an extended
+  person nobody chose.
 - Photos and milestones count within half an age step either side of the day
   the person reached the age; height and weight are the nearest within a
   whole step. The step is a month under two, three months to six, six after.

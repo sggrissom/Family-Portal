@@ -1,5 +1,6 @@
 import * as vlens from "vlens";
 import * as server from "../server";
+import { immediateFirst } from "../lib/familyGroups";
 import { filterQuery, parseFilterQuery, serverFilters } from "../lib/photoFilterQuery";
 
 export interface PhotoFilterState {
@@ -151,7 +152,7 @@ export const usePhotoFilter = () => {
     try {
       const [result, error] = await server.ListPeople({});
       if (result && !error) {
-        state.people = result.people || [];
+        state.people = immediateFirst(result.people || []);
         state.peopleLoaded = true;
       }
     } catch (error) {

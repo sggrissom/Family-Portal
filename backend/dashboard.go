@@ -75,14 +75,17 @@ type DashboardRecent struct {
 }
 
 type GetDashboardResponse struct {
-	Today     string            `json:"today"`
-	People    []Person          `json:"people"`
-	Relations []Relation        `json:"relations"`
-	Families  []FamilyLabel     `json:"families"`
-	Nudges    []DashboardNudge  `json:"nudges"`
-	Seasons   []DashboardSeason `json:"seasons"`
-	OnThisDay []DashboardYear   `json:"onThisDay"`
-	Recent    DashboardRecent   `json:"recent"`
+	Today  string   `json:"today"`
+	People []Person `json:"people"`
+	// CanChoosePeople is whether the user may move anyone between immediate
+	// and extended family.
+	CanChoosePeople bool              `json:"canChoosePeople"`
+	Relations       []Relation        `json:"relations"`
+	Families        []FamilyLabel     `json:"families"`
+	Nudges          []DashboardNudge  `json:"nudges"`
+	Seasons         []DashboardSeason `json:"seasons"`
+	OnThisDay       []DashboardYear   `json:"onThisDay"`
+	Recent          DashboardRecent   `json:"recent"`
 }
 
 func dashboardToday(requested string) time.Time {
@@ -114,35 +117,67 @@ func GetDashboard(ctx *vbeam.Context, req GetDashboardRequest) (resp GetDashboar
 	resp.People = people.People
 	resp.Relations = people.Relations
 	resp.Families = people.Families
+	resp.CanChoosePeople = canChoosePeople(ctx.Tx, user)
 
-	timeline, err := GetFamilyTimeline(ctx, GetFamilyTimelineRequest{SkipPhotos: true})
-	if err != nil {
-		return
-	}
+	immediate := ImmediatePeople(ctx.Tx, user)
+	items := homeItems(ctx.Tx, user, resp.People, immediate)
 
-	resp.Recent, err = dashboardRecent(ctx, today, timeline.People)
-	if err != nil {
-		return
-	}
-	resp.OnThisDay = onThisDay(ctx.Tx, user, today, timeline.People)
-	resp.Seasons = seasonsInProgress(ctx.Tx, user, today)
-	resp.Nudges = dashboardNudges(ctx.Tx, user, today, timeline.People)
+	resp.Recent = dashboardRecent(ctx.Tx, user, today, items, immediate)
+	resp.OnThisDay = onThisDay(ctx.Tx, user, today, items, immediate)
+	resp.Seasons = seasonsInProgress(ctx.Tx, user, today, immediate)
+	resp.Nudges = dashboardNudges(ctx.Tx, user, today, items, immediate)
 	return
 }
 
-func dashboardRecent(ctx *vbeam.Context, today time.Time, items []FamilyTimelineItem) (recent DashboardRecent, err error) {
-	from := dayOf(today.AddDate(0, 0, -(dashboardRecentDays - 1)))
-	to := dayOf(today)
-	recent.From = from
-	recent.Milestones = []Milestone{}
-	recent.Growth = []GrowthData{}
+// homeItems loads the dated records of immediate people only. Photos are left
+// to the listings, which read a date window at a time.
+func homeItems(tx *vbolt.Tx, user User, people []Person, immediate map[int]bool) (items []FamilyTimelineItem) {
+	for _, person := range people {
+		if !BelongsOnHome(immediate, []int{person.Id}) {
+			continue
+		}
+		item := FamilyTimelineItem{Person: person}
+		if CanAccessPerson(tx, user, person, ScopeMilestones, AccessView) {
+			item.Milestones = GetPersonMilestonesTx(tx, person.Id)
+		}
+		if CanAccessPerson(tx, user, person, ScopeGrowth, AccessView) {
+			item.GrowthData = GetPersonGrowthDataTx(tx, person.Id)
+		}
+		items = append(items, item)
+	}
+	return
+}
 
+func exactMilestonesBetween(tx *vbolt.Tx, items []FamilyTimelineItem, from, to string) []Milestone {
+	milestones := []Milestone{}
 	for _, item := range items {
 		for _, milestone := range item.Milestones {
 			if day := dayOf(milestone.MilestoneDate); milestone.RecordTime.ExactDay() && day >= from && day <= to {
-				recent.Milestones = append(recent.Milestones, milestone)
+				milestone.PhotoIds = GetMilestonePhotoIds(tx, milestone.Id)
+				milestone.TagIds = GetMilestoneTagIds(tx, milestone.Id)
+				milestones = append(milestones, milestone)
 			}
 		}
+	}
+	return milestones
+}
+
+func homePhotosBetween(tx *vbolt.Tx, user User, immediate map[int]bool, from, to string, limit int) []Image {
+	listing := newPhotoListing(tx, user, nil, nil, "", from, to)
+	listing.exactOnly = true
+	listing.homeFor = immediate
+	photos, _, _ := browsePhotos(listing, listing.newest, limit, false)
+	return photos
+}
+
+func dashboardRecent(tx *vbolt.Tx, user User, today time.Time, items []FamilyTimelineItem, immediate map[int]bool) (recent DashboardRecent) {
+	from := dayOf(today.AddDate(0, 0, -(dashboardRecentDays - 1)))
+	to := dayOf(today)
+	recent.From = from
+	recent.Milestones = exactMilestonesBetween(tx, items, from, to)
+	recent.Growth = []GrowthData{}
+
+	for _, item := range items {
 		for _, growth := range item.GrowthData {
 			if day := dayOf(growth.MeasurementDate); day >= from && day <= to {
 				recent.Growth = append(recent.Growth, growth)
@@ -150,37 +185,23 @@ func dashboardRecent(ctx *vbeam.Context, today time.Time, items []FamilyTimeline
 		}
 	}
 
-	recent.Interviews = interviewsOfAnswers(ctx.Tx, recent.Milestones)
+	recent.Interviews = interviewsOfAnswers(tx, recent.Milestones)
 
-	photos, err := ListFamilyPhotos(ctx, ListFamilyPhotosRequest{
-		DateFrom: from, DateTo: to, Limit: dashboardRecentPhotos, ExactDatesOnly: true,
-	})
-	recent.Photos = photos.Photos
+	recent.Photos = photosWithPeople(tx, homePhotosBetween(tx, user, immediate, from, to, dashboardRecentPhotos), nil)
 	return
 }
 
-func onThisDay(tx *vbolt.Tx, user User, today time.Time, items []FamilyTimelineItem) (years []DashboardYear) {
+func onThisDay(tx *vbolt.Tx, user User, today time.Time, items []FamilyTimelineItem, immediate map[int]bool) (years []DashboardYear) {
 	years = []DashboardYear{}
 	for yearsAgo := 1; yearsAgo <= onThisDayMaxYears; yearsAgo++ {
 		day := today.AddDate(-yearsAgo, 0, 0)
 		from := dayOf(day.AddDate(0, 0, -onThisDaySpreadDays))
 		to := dayOf(day.AddDate(0, 0, onThisDaySpreadDays))
 
-		year := DashboardYear{YearsAgo: yearsAgo, Photos: []Image{}, Milestones: []Milestone{}}
-		for _, item := range items {
-			for _, milestone := range item.Milestones {
-				if d := dayOf(milestone.MilestoneDate); milestone.RecordTime.ExactDay() && d >= from && d <= to {
-					year.Milestones = append(year.Milestones, milestone)
-				}
-			}
-		}
-
+		year := DashboardYear{YearsAgo: yearsAgo, Photos: []Image{}, Milestones: exactMilestonesBetween(tx, items, from, to)}
 		year.Interviews = interviewsOfAnswers(tx, year.Milestones)
 
-		listing := newPhotoListing(tx, user, nil, nil, "", from, to)
-		listing.exactOnly = true
-		photos, _, _ := browsePhotos(listing, listing.newest, onThisDayPhotos, false)
-		year.Photos = append(year.Photos, photos...)
+		year.Photos = append(year.Photos, homePhotosBetween(tx, user, immediate, from, to, onThisDayPhotos)...)
 
 		if len(year.Photos) > 0 || len(year.Milestones) > 0 {
 			years = append(years, year)
@@ -237,12 +258,19 @@ func inResultWindow(event Event, today time.Time) bool {
 	return dayWithin(today, event.StartDate, eventEnd(event).AddDate(0, 0, resultWindowDays))
 }
 
-func seasonsInProgress(tx *vbolt.Tx, user User, today time.Time) []DashboardSeason {
+func seasonDancers(tx *vbolt.Tx, seasonId int) (personIds []int) {
+	for _, entry := range GetSeasonEntries(tx, seasonId) {
+		personIds = append(personIds, GetEntryPersonIds(tx, entry.Id)...)
+	}
+	return
+}
+
+func seasonsInProgress(tx *vbolt.Tx, user User, today time.Time, immediate map[int]bool) []DashboardSeason {
 	seasons := []DashboardSeason{}
 	for _, familyId := range familiesVisibleTo(tx, user) {
 		canContribute := CanAccessFamily(tx, user, familyId, AccessContribute)
 		for _, season := range GetFamilySeasons(tx, familyId) {
-			if !dayWithin(today, season.StartDate, season.EndDate) {
+			if !dayWithin(today, season.StartDate, season.EndDate) || !BelongsOnHome(immediate, seasonDancers(tx, season.Id)) {
 				continue
 			}
 			entry := DashboardSeason{
@@ -418,7 +446,7 @@ func faceNudge(photoCount int) (rankedNudge, bool) {
 	}, 1}, true
 }
 
-func photosWithFacesToReview(tx *vbolt.Tx, user User) int {
+func photosWithFacesToReview(tx *vbolt.Tx, user User, immediate map[int]bool) int {
 	photos := make(map[int]bool)
 	for _, familyId := range familiesVisibleTo(tx, user) {
 		if !CanAccessFamily(tx, user, familyId, AccessContribute) {
@@ -430,14 +458,20 @@ func photosWithFacesToReview(tx *vbolt.Tx, user User) int {
 			}
 		}
 	}
-	return len(photos)
+	count := 0
+	for photoId := range photos {
+		if photoBelongsOnHome(tx, immediate, photoId) {
+			count++
+		}
+	}
+	return count
 }
 
-func dashboardNudges(tx *vbolt.Tx, user User, today time.Time, items []FamilyTimelineItem) []DashboardNudge {
+func dashboardNudges(tx *vbolt.Tx, user User, today time.Time, items []FamilyTimelineItem, immediate map[int]bool) []DashboardNudge {
 	var nudges []rankedNudge
 
 	if cfg.EnableFaceTagging {
-		if nudge, ok := faceNudge(photosWithFacesToReview(tx, user)); ok {
+		if nudge, ok := faceNudge(photosWithFacesToReview(tx, user, immediate)); ok {
 			nudges = append(nudges, nudge)
 		}
 	}

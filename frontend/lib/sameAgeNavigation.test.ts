@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import type { GetSameAgeResponse } from "../server";
 import { nearbyRecordedAge } from "./sameAge";
-import { sameAgeNavigation, selectSameAge } from "./sameAgeNavigation";
+import { sameAgeNavigation, selectFamily, selectSameAge } from "./sameAgeNavigation";
 
 const response = (ageMonths: number): GetSameAgeResponse => ({
   ageMonths,
   fromPersonId: 7,
   maxAgeMonths: 400,
   peopleCount: 2,
+  moreFamilyCount: 1,
   rows: [],
   portraitAges: [],
   availableAges: [6, 12, 18].map(ageMonths => ({ ageMonths, peopleCount: 2 })),
@@ -45,7 +46,10 @@ describe("Same Age navigation", () => {
       url,
       redraw
     );
-    expect(load.mock.calls).toEqual([[12], [18]]);
+    expect(load.mock.calls).toEqual([
+      [12, false],
+      [18, false],
+    ]);
     expect(state.selectedAge).toBe(18);
     expect(state.loading).toBe(true);
     second.resolve([{ ...response(18), availableAges: [] }, ""]);
@@ -90,5 +94,34 @@ describe("Same Age navigation", () => {
     await selectSameAge(state, 12, async () => [response(12), ""], vi.fn(), vi.fn());
     expect(state.error).toBe("");
     expect(state.data.ageMonths).toBe(12);
+  });
+
+  it("adds more family at the same age and replaces the ages on offer", async () => {
+    const state = sameAgeNavigation(response(6));
+    const everyone = { ...response(6), availableAges: [{ ageMonths: 24, peopleCount: 3 }] };
+    const load = vi.fn().mockResolvedValue([everyone, ""]);
+    await selectFamily(state, true, load, vi.fn(), vi.fn());
+    expect(load.mock.calls).toEqual([[6, true]]);
+    expect(state.everyone).toBe(true);
+    expect(state.data.availableAges).toEqual(everyone.availableAges);
+
+    await selectSameAge(state, 24, load, vi.fn(), vi.fn());
+    expect(load).toHaveBeenLastCalledWith(24, false);
+  });
+
+  it("still loads the new ages when the age changes before more family arrives", async () => {
+    const state = sameAgeNavigation(response(6));
+    const first = deferred();
+    const everyone = { ...response(12), availableAges: [{ ageMonths: 24, peopleCount: 3 }] };
+    const load = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValueOnce([everyone, ""]);
+    const one = selectFamily(state, true, load, vi.fn(), vi.fn());
+    await selectSameAge(state, 12, load, vi.fn(), vi.fn());
+    first.resolve([response(6), ""]);
+    await one;
+    expect(load.mock.calls).toEqual([
+      [6, true],
+      [12, true],
+    ]);
+    expect(state.data).toEqual(everyone);
   });
 });

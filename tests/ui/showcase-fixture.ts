@@ -1,5 +1,6 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { enableVideoFor } from "./admin";
+import { signupHeaders } from "./signup";
 
 // A spring musical with three children. Every name, place and title here is made up.
 export const production = {
@@ -80,6 +81,7 @@ export async function recordProduction(
 ) {
   const email = `ui-showcase-${Date.now()}@family-portal.invalid`;
   const signup = await page.request.post("/api/signup", {
+    headers: signupHeaders(),
     data: {
       name: "Dana Linwood",
       email,

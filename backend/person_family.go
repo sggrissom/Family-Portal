@@ -15,10 +15,13 @@ type PersonFamily struct {
 	FamilyId     int       `json:"familyId"`
 	Relationship string    `json:"relationship,omitempty"`
 	AddedAt      time.Time `json:"addedAt"`
+	// Extended is this household's choice to keep the person off Home and out
+	// of the first row of pickers.
+	Extended bool `json:"extended"`
 }
 
 func PackPersonFamily(self *PersonFamily, buf *vpack.Buffer) {
-	vpack.Version(1, buf)
+	version := vpack.Version(2, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.PersonId, buf)
 	vpack.Int(&self.FamilyId, buf)
@@ -27,6 +30,9 @@ func PackPersonFamily(self *PersonFamily, buf *vpack.Buffer) {
 	vpack.IntEnum(&legacyRole, buf)
 	vpack.String(&self.Relationship, buf)
 	vpack.Time(&self.AddedAt, buf)
+	if version >= 2 {
+		vpack.Bool(&self.Extended, buf)
+	}
 }
 
 var PersonFamilyBkt = vbolt.Bucket(&cfg.Info, "person_family", vpack.FInt, PackPersonFamily)
@@ -102,6 +108,15 @@ func SetPersonFamilyRelationshipTx(tx *vbolt.Tx, personId int, familyId int, rel
 	row.Relationship = relationship
 	vbolt.Write(tx, PersonFamilyBkt, row.Id, &row)
 	return row
+}
+
+func setPersonFamilyExtendedTx(tx *vbolt.Tx, personId int, familyId int, extended bool) {
+	row, found := FindPersonFamily(tx, personId, familyId)
+	if !found || row.Extended == extended {
+		return
+	}
+	row.Extended = extended
+	vbolt.Write(tx, PersonFamilyBkt, row.Id, &row)
 }
 
 func RemovePersonFromFamilyTx(tx *vbolt.Tx, personId int, familyId int) error {

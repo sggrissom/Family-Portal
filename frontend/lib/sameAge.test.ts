@@ -13,6 +13,7 @@ import {
   prevAge,
   sameAgePath,
   ageHeading,
+  parseFamilyParam,
   parseViewParam,
   portraitOrder,
   sameAgeForPhoto,
@@ -161,10 +162,17 @@ describe("portrait comparisons", () => {
     expect(parseViewParam("other")).toBe("portraits");
   });
 
+  it("keeps More family in the URL only when it is on", () => {
+    expect(sameAgePath(6, 0, "portraits", true)).toBe("/same-age?age=6m&family=all");
+    expect(sameAgePath(6, 0, "portraits", false)).toBe("/same-age?age=6m");
+    expect(parseFamilyParam("all")).toBe(true);
+    expect(parseFamilyParam(null)).toBe(false);
+  });
+
   it("names the age being shown", () => {
-    expect(ageHeading(0)).toBe("Everyone as newborns");
-    expect(ageHeading(6)).toBe("Everyone at 6 months");
-    expect(ageHeading(12)).toBe("Everyone at 1 year");
+    expect(ageHeading(0)).toBe("Family as newborns");
+    expect(ageHeading(6)).toBe("Family at 6 months");
+    expect(ageHeading(12)).toBe("Family at 1 year");
   });
 
   it("orders people oldest first regardless of who has records", () => {

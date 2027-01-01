@@ -13,9 +13,9 @@ import {
   SERIES_COLORS,
   newChartZoom,
 } from "../../components/AgeChart";
-import { PersonChips } from "../../components/PersonChips";
+import { PersonPicker } from "../../components/PersonPicker";
 import { SegmentedControl } from "../../components/SegmentedControl";
-import { chipOrder } from "../../lib/familyGroups";
+import { chipOrder, splitFamily } from "../../lib/familyGroups";
 import { timelineRequest } from "../../lib/photoPages";
 import { Metric, chartPoints, percentileBand } from "../../lib/ageChart";
 import { isValidBirthday } from "../../lib/growthPercentiles";
@@ -73,11 +73,10 @@ const CHILD_MONTHS = 18 * 12;
 
 function defaultSelection(data: GrowthPageData): number[] {
   const now = localDateString(new Date());
-  const familyId = auth.getAuth()?.familyId ?? 0;
-  const kids = data.people.filter(
-    p => p.familyId === familyId && monthsOld(p.birthday, now) < CHILD_MONTHS
-  );
-  return (kids.length > 0 ? kids : data.people).map(p => p.id);
+  const { immediate } = splitFamily(data.people);
+  const people = immediate.length > 0 ? immediate : data.people;
+  const kids = people.filter(p => monthsOld(p.birthday, now) < CHILD_MONTHS);
+  return (kids.length > 0 ? kids : people).map(p => p.id);
 }
 
 function togglePerson(state: GrowthPageState, personId: number) {
@@ -147,7 +146,8 @@ const GrowthPage = ({ data }: { data: GrowthPageData }) => {
         <p className="growth-page-empty">{copy.growthPage.noData}</p>
       ) : (
         <>
-          <PersonChips
+          <PersonPicker
+            pickerKey="growth-chart"
             people={data.people}
             selected={selected}
             onToggle={vlens.cachePartial(togglePerson, state)}

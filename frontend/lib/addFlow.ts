@@ -1,4 +1,5 @@
 import { UnitPrefs, newUnitPrefs } from "./checkup";
+import type { Pickable } from "./personPicker";
 
 let handedOffPhotos: File[] = [];
 
@@ -38,23 +39,28 @@ export function takeReturnPath(fallback: string): string {
 
 const LAST_PERSON_KEY = "last-person-id";
 
-export function readLastPerson(): number | null {
+export function lastPersonAmong(people: Pickable[]): number | null {
   try {
     const id = parseInt(localStorage.getItem(LAST_PERSON_KEY) ?? "");
-    return isNaN(id) ? null : id;
+    return people.some(p => p.id === id && !p.extended) ? id : null;
   } catch {
     return null;
   }
 }
 
-export function writeLastPerson(id: number | null) {
+export function rememberPerson(person: Pickable | null) {
+  if (person?.extended) return;
   try {
-    if (id) {
-      localStorage.setItem(LAST_PERSON_KEY, String(id));
+    if (person) {
+      localStorage.setItem(LAST_PERSON_KEY, String(person.id));
     } else {
       localStorage.removeItem(LAST_PERSON_KEY);
     }
   } catch {}
+}
+
+export function startingPerson(fromRoute: number | null, people: Pickable[]): number | null {
+  return people.some(p => p.id === fromRoute) ? fromRoute : lastPersonAmong(people);
 }
 
 const UNIT_PREFS_KEY = "unit-prefs";
