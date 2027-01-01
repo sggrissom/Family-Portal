@@ -67,6 +67,12 @@ export const copy = {
     group: "Family group",
     groupHint: "Immediate family appear first. An admin can move people later.",
   },
+  familyLink: {
+    showOnHome: "Show people they share on your Home?",
+    yes: "Yes",
+    no: "No",
+    showOnHomeHint: "You can move individual people on the People page.",
+  },
   addSheet: {
     title: "Add",
     whoFor: "Who is this for?",

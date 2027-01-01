@@ -42,10 +42,13 @@ type FamilyLink struct {
 	Scopes       int         `json:"scopes"`
 	Status       LinkStatus  `json:"status"`
 	CreatedAt    time.Time   `json:"createdAt"`
+	// ArriveExtended is the receiving household's answer: people shared through
+	// the link from now on join its extended family.
+	ArriveExtended bool `json:"arriveExtended"`
 }
 
 func PackFamilyLink(self *FamilyLink, buf *vpack.Buffer) {
-	vpack.Version(1, buf)
+	version := vpack.Version(2, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FromFamilyId, buf)
 	vpack.Int(&self.ToFamilyId, buf)
@@ -54,6 +57,9 @@ func PackFamilyLink(self *FamilyLink, buf *vpack.Buffer) {
 	vpack.Int(&self.Scopes, buf)
 	vpack.IntEnum(&self.Status, buf)
 	vpack.Time(&self.CreatedAt, buf)
+	if version >= 2 {
+		vpack.Bool(&self.ArriveExtended, buf)
+	}
 }
 
 var FamilyLinkBkt = vbolt.Bucket(&cfg.Info, "family_link", vpack.FInt, PackFamilyLink)
@@ -127,18 +133,35 @@ func linkGrants(tx *vbolt.Tx, actingFamilyId int, familyId int, scope LinkScope)
 }
 
 func CanShareIntoFamily(tx *vbolt.Tx, ownerFamilyId int, targetFamilyId int) bool {
+	_, found := findSharingLink(tx, ownerFamilyId, targetFamilyId)
+	return found
+}
+
+func findSharingLink(tx *vbolt.Tx, ownerFamilyId int, targetFamilyId int) (FamilyLink, bool) {
 	if ownerFamilyId == 0 || targetFamilyId == 0 || ownerFamilyId == targetFamilyId {
-		return false
+		return FamilyLink{}, false
 	}
 	for _, link := range GetLinksFromFamily(tx, ownerFamilyId) {
 		if link.ToFamilyId != targetFamilyId || link.Status != LinkAccepted {
 			continue
 		}
 		if link.HasScope(ScopePeople) {
-			return true
+			return link, true
 		}
 	}
-	return false
+	return FamilyLink{}, false
+}
+
+func sharePersonThroughLinkTx(tx *vbolt.Tx, personId int, link FamilyLink) PersonFamily {
+	if row, found := FindPersonFamily(tx, personId, link.ToFamilyId); found {
+		return row
+	}
+	row := EnsurePersonFamilyTx(tx, personId, link.ToFamilyId)
+	if link.ArriveExtended {
+		row.Extended = true
+		vbolt.Write(tx, PersonFamilyBkt, row.Id, &row)
+	}
+	return row
 }
 
 func createFamilyLinkTx(tx *vbolt.Tx, fromFamilyId int, toFamilyId int, kind string, access AccessLevel, scopes int) FamilyLink {

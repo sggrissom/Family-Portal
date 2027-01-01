@@ -233,12 +233,26 @@ test("Home shows immediate people and leads to the rest", async ({ browser, page
   const { people } = await rpc("ListPeople", {});
   const idOf = (name: string) => people.find((p: { name: string }) => p.name === name).id;
 
+  await rpc("AddMilestone", {
+    personId: idOf("June"),
+    description: "Never trust a quiet toddler",
+    category: "quote",
+    recordTime: {
+      version: 1,
+      meaning: "occurrence",
+      basis: "calendar",
+      precision: "day",
+      from: "2015-06-01",
+    },
+  });
+
   const strip = page.getByRole("navigation", { name: "Family" });
   const main = page.getByRole("main");
   await test.step("everyone is on Home to begin with", async () => {
     await page.goto("/dashboard");
     await expect(strip.getByRole("link", { name: /June/ })).toBeVisible();
     await expect(main).toContainText(/June turned/);
+    await expect(main).toContainText("Never trust a quiet toddler");
   });
 
   await test.step("an extended person and their birthday leave Home", async () => {
@@ -247,9 +261,15 @@ test("Home shows immediate people and leads to the rest", async ({ browser, page
     await expect(strip.getByRole("link", { name: /Parent/ })).toBeVisible();
     await expect(strip.getByRole("link").last()).toHaveText("More family");
     await expect(main).not.toContainText("June");
+    await expect(main).not.toContainText("Never trust a quiet toddler");
     await strip.getByRole("link", { name: "More family" }).click();
     await expect(page).toHaveURL(/\/people$/);
     await expect(group(page, "Extended family")).toContainText("June");
+  });
+
+  await test.step("Explore still has what they said", async () => {
+    await page.goto("/explore");
+    await expect(main).toContainText("Never trust a quiet toddler");
   });
 
   await test.step("with nobody immediate, an admin is asked to choose", async () => {
