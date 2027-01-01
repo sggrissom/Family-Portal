@@ -8,10 +8,12 @@ import { copy } from "../../lib/copy";
 import { ageYearsAt } from "../../lib/interviews";
 import { ProfileImage } from "../../components/ResponsiveImage";
 import { initial } from "../../components/PersonChips";
+import { FamilyPicker } from "../../components/PersonPicker";
 import "./interview-styles";
 import { PageHeader } from "../../components/PageHeader";
 
 const t = copy.interview.family;
+const NOBODY: number[] = [];
 
 export async function fetch(route: string, prefix: string) {
   return server.GetFamilyInterviews({ today: localDateString(new Date()) });
@@ -24,8 +26,12 @@ export function view(
 ): preact.ComponentChild {
   if (!requireAuthInView()) return;
   const people = data.people ?? [];
-  const children = people.filter(r => r.child || r.count > 0 || r.inProgress.id > 0);
-  const others = people.filter(r => !children.includes(r));
+  const choices = people.map(row => ({
+    id: row.person.id,
+    name: row.person.name,
+    extended: row.person.extended,
+    row,
+  }));
 
   return (
     <div>
@@ -49,27 +55,44 @@ export function view(
 
         {people.length === 0 && <p className="iv-hint">{t.empty}</p>}
 
-        <ul className="iv-family">
-          {children.map(row => (
-            <PersonRow key={row.person.id} row={row} />
-          ))}
-        </ul>
-
-        {others.length > 0 && (
-          <details className="iv-others">
-            <summary>{t.others}</summary>
-            <ul className="iv-family">
-              {others.map(row => (
-                <PersonRow key={row.person.id} row={row} />
-              ))}
-            </ul>
-          </details>
-        )}
+        <FamilyPicker
+          pickerKey="interview-person"
+          people={choices}
+          selected={NOBODY}
+          list={(shown, place) => {
+            const rows = shown.map(choice => choice.row);
+            return place === "first" ? <FirstRows rows={rows} /> : <Rows rows={rows} />;
+          }}
+        />
       </main>
       <Footer />
     </div>
   );
 }
+
+const Rows = ({ rows }: { rows: server.FamilyInterviewRow[] }) => (
+  <ul className="iv-family">
+    {rows.map(row => (
+      <PersonRow key={row.person.id} row={row} />
+    ))}
+  </ul>
+);
+
+const FirstRows = ({ rows }: { rows: server.FamilyInterviewRow[] }) => {
+  const children = rows.filter(r => r.child || r.count > 0 || r.inProgress.id > 0);
+  const others = rows.filter(r => !children.includes(r));
+  return (
+    <>
+      <Rows rows={children} />
+      {others.length > 0 && (
+        <details className="iv-others">
+          <summary>{t.others}</summary>
+          <Rows rows={others} />
+        </details>
+      )}
+    </>
+  );
+};
 
 const PersonRow = ({ row }: { row: server.FamilyInterviewRow }) => {
   const p = row.person;

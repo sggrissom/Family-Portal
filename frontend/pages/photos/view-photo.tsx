@@ -14,6 +14,7 @@ import { VideoPlayer } from "../../components/VideoPlayer";
 import { VideoClips, playerBounds, syncClips, trackPlayhead, useVideoClips } from "./video-clips";
 import { uploadUrl } from "../../lib/videoUpload";
 import { CropSelector } from "../../components/CropSelector";
+import { PersonSelect } from "../../components/PersonPicker";
 import { FaceCrop } from "../../components/FaceCrop";
 import { videoFrameOf } from "../../lib/faceCrop";
 import { usePhotoStatus } from "../../hooks/usePhotoStatus";
@@ -335,18 +336,14 @@ const PhotoFaces = ({
               </div>
             ) : (
               <div className="photo-face-info">
-                <select
-                  aria-label="Who is this?"
-                  value={0}
-                  onChange={e => handleAssignFace(photo, face, Number(e.currentTarget.value))}
-                >
-                  <option value={0}>Who is this?</option>
-                  {faces.people.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                <PersonSelect
+                  pickerKey={`photo-face-${face.id}`}
+                  label="Who is this?"
+                  placeholder="Who is this?"
+                  people={faces.people}
+                  chosen={0}
+                  onChoose={personId => handleAssignFace(photo, face, personId)}
+                />
                 <button
                   className="photo-face-dismiss"
                   onClick={() => handleDismissFace(photo, face)}
