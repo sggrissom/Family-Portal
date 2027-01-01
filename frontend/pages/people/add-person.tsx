@@ -7,7 +7,8 @@ import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { FamilySelect } from "../../components/FamilySelect";
-import { RELATION_OPTIONS } from "../../lib/routeHelpers";
+import { RELATION_OPTIONS, addsExtended } from "../../lib/routeHelpers";
+import { copy } from "../../lib/copy";
 import {
   CoAnchorState,
   CoAnchorSuggestion,
@@ -28,6 +29,7 @@ type Data = {
 };
 
 type AddPersonForm = {
+  loaded: Data | null;
   name: string;
   relationIndex: number;
   anchorId: number;
@@ -36,6 +38,7 @@ type AddPersonForm = {
   isPregnancy: boolean;
   birth: BirthForm;
   familyId: number;
+  extended: boolean;
   coAnchors: CoAnchorState;
   partnerChildren: CoAnchorState;
   error: string;
@@ -45,6 +48,7 @@ type AddPersonForm = {
 
 const useAddPersonForm = vlens.declareHook(
   (): AddPersonForm => ({
+    loaded: null,
     name: "",
     relationIndex: -1,
     anchorId: 0,
@@ -53,6 +57,7 @@ const useAddPersonForm = vlens.declareHook(
     isPregnancy: false,
     birth: newBirthForm(),
     familyId: 0,
+    extended: false,
     coAnchors: { key: "", ids: [] },
     partnerChildren: { key: "", ids: [] },
     error: "",
@@ -80,6 +85,10 @@ export function view(route: string, prefix: string, data: Data): preact.Componen
   }
 
   const form = useAddPersonForm();
+  if (form.loaded !== data) {
+    form.loaded = data;
+    form.extended = addsExtended(route);
+  }
   if (form.anchorId === 0) {
     const familyId = targetFamilyId(form);
     const inFamily = data.people.filter(p => p.familyId === familyId);
@@ -163,6 +172,7 @@ async function onAddPersonClicked(form: AddPersonForm, event: Event) {
       birthdate: form.birthdate,
       isPregnancy: form.isPregnancy,
       familyId: targetFamilyId(form),
+      extended: form.extended,
       stated: relation ? relation.value : server.StatedNone,
       anchorId: relation ? form.anchorId : 0,
       additionalAnchorIds: relation ? form.coAnchors.ids : [],
@@ -186,7 +196,7 @@ async function onAddPersonClicked(form: AddPersonForm, event: Event) {
       form.birth = newBirthForm();
       form.familyId = 0;
 
-      navigate("/dashboard");
+      navigate(form.extended ? "/people" : "/dashboard");
     } else {
       form.error = err || "Failed to add family member";
     }
@@ -232,11 +242,7 @@ const AddPersonPage = ({
         <p>Add a new person to your family</p>
       </div>
 
-      {form.success && (
-        <div className="success-message">
-          Family member added successfully! Redirecting to dashboard...
-        </div>
-      )}
+      {form.success && <div className="success-message">Family member added successfully!</div>}
 
       <FormError message={form.error} />
 
@@ -344,6 +350,23 @@ const AddPersonPage = ({
             </p>
           </div>
         )}
+
+        <div className="form-group">
+          <label htmlFor="familyGroup">{copy.people.group}</label>
+          <select
+            id="familyGroup"
+            value={form.extended ? "extended" : "immediate"}
+            onInput={event => {
+              form.extended = (event.currentTarget as HTMLSelectElement).value === "extended";
+              vlens.scheduleRedraw();
+            }}
+            disabled={form.loading}
+          >
+            <option value="immediate">{copy.people.immediate}</option>
+            <option value="extended">{copy.people.extended}</option>
+          </select>
+          <small>{copy.people.groupHint}</small>
+        </div>
 
         <div className="form-group">
           <label htmlFor="gender">Gender</label>
