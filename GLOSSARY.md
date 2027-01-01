@@ -22,6 +22,20 @@ _Avoid_: Date (when it may be approximate), timestamp
 The person whose age a record time is given in.
 _Avoid_: Age person, reference person
 
+### People
+
+**Immediate family**:
+The people a household has chosen to show by default, on Home and first in pickers. It is the household's choice, shared by all its members, and never follows from age, generation, residence or the family tree: an adult daughter can be immediate and a brother extended.
+_Avoid_: Close family, nuclear family, everyday people
+
+**Extended family**:
+Everyone else the household keeps a record of or has been shown. Their records are just as complete and findable; they are only not shown by default. The same person can be immediate in one household and extended in another.
+_Avoid_: Archived people, hidden people, linked household (a different thing)
+
+**Linked household**:
+Another household that has agreed to show this one some of its people, read-only.
+_Avoid_: Extended family, connected family
+
 ### Archive
 
 **Family archive**:
