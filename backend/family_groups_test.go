@@ -321,3 +321,46 @@ func listedExtended(t *testing.T, user User) map[string]bool {
 	}
 	return extended
 }
+
+func TestTaggingChoicesSayWhoIsExtended(t *testing.T) {
+	fx := setupResultsFixture(t)
+	video := fx.addReadyVideo(t, "party.mov", 60_000)
+	photo := fx.addPhoto(t, fx.familyId, "party.jpg")
+	if _, err := callAs(t, fx, SetPeopleExtended, SetPeopleExtendedRequest{
+		FamilyId: fx.familyId, PersonIds: []int{fx.carol.Id}, Extended: true,
+	}); err != nil {
+		t.Fatalf("SetPeopleExtended() error = %v", err)
+	}
+
+	clips, err := callAs(t, fx, ListVideoClips, ListVideoClipsRequest{VideoId: video.Id})
+	if err != nil {
+		t.Fatalf("ListVideoClips() error = %v", err)
+	}
+	faces, err := callAs(t, fx, GetPhotoFaces, GetPhotoFacesRequest{PhotoId: photo.Id})
+	if err != nil {
+		t.Fatalf("GetPhotoFaces() error = %v", err)
+	}
+	review, err := callAs(t, fx, GetFaceReview, GetFaceReviewRequest{})
+	if err != nil {
+		t.Fatalf("GetFaceReview() error = %v", err)
+	}
+
+	choices := map[string]map[int]bool{"clip": {}, "photo faces": {}, "face review": {}}
+	for _, p := range clips.People {
+		choices["clip"][p.Id] = p.Extended
+	}
+	for _, p := range faces.People {
+		choices["photo faces"][p.Id] = p.Extended
+	}
+	for _, p := range review.Families[0].People {
+		choices["face review"][p.Id] = p.Extended
+	}
+	for where, extended := range choices {
+		if carol, listed := extended[fx.carol.Id]; !listed || !carol {
+			t.Errorf("%s choices: carol listed %v extended %v, want both", where, listed, carol)
+		}
+		if alice, listed := extended[fx.alice.Id]; !listed || alice {
+			t.Errorf("%s choices: alice listed %v extended %v, want listed and immediate", where, listed, alice)
+		}
+	}
+}

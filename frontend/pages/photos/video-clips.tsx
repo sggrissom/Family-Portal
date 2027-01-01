@@ -14,6 +14,7 @@ import {
 import * as server from "../../server";
 import * as auth from "../../lib/authCache";
 import { Icon } from "../../components/Icon";
+import { FamilyPicker, resetPicker } from "../../components/PersonPicker";
 import { formatDuration } from "../../lib/videoFiles";
 import {
   choosePoster,
@@ -159,7 +160,10 @@ async function copyLink(state: ClipsState, clip: server.VideoClip) {
   vlens.scheduleRedraw();
 }
 
+const CLIP_PICKER = "clip-people";
+
 function openEditor(state: ClipsState, draft: ClipDraft) {
+  resetPicker(CLIP_PICKER);
   state.draft = draft;
   state.selectedId = 0;
   state.playOnChange = false;
@@ -371,13 +375,9 @@ function togglePerson(state: ClipsState, personId: number) {
   vlens.scheduleRedraw();
 }
 
-type PersonOption = { id: number; name: string };
-
 const ClipPeopleChooser = ({ state, draft }: { state: ClipsState; draft: ClipDraft }) => {
   if (state.people.length === 0) return null;
-  const cast = state.people.filter(p => p.inCast);
-  const rest = state.people.filter(p => !p.inCast);
-  const option = (person: PersonOption) => (
+  const option = (person: server.ClipPersonChoice) => (
     <label key={person.id} className="clip-person">
       <input
         type="checkbox"
@@ -387,27 +387,37 @@ const ClipPeopleChooser = ({ state, draft }: { state: ClipsState; draft: ClipDra
       {person.name}
     </label>
   );
-  const options = (people: PersonOption[]) => (
+  const options = (people: server.ClipPersonChoice[]) => (
     <div className="clip-people-options">{people.map(option)}</div>
   );
-  const group = (heading: string, people: PersonOption[]) =>
+  const group = (heading: string, people: server.ClipPersonChoice[]) =>
     people.length > 0 && (
       <div className="clip-people-group" role="group" aria-label={heading}>
         <span className="clip-people-heading">{heading}</span>
         {options(people)}
       </div>
     );
+  const firstList = (people: server.ClipPersonChoice[]) => {
+    const cast = people.filter(p => p.inCast);
+    const rest = people.filter(p => !p.inCast);
+    return cast.length > 0 ? (
+      <>
+        {group("Cast", cast)}
+        {group("Rest of the family", rest)}
+      </>
+    ) : (
+      options(rest)
+    );
+  };
   return (
     <fieldset className="clip-people">
       <legend>People in this clip</legend>
-      {cast.length > 0 ? (
-        <>
-          {group("Cast", cast)}
-          {group("Rest of the family", rest)}
-        </>
-      ) : (
-        options(rest)
-      )}
+      <FamilyPicker
+        pickerKey={CLIP_PICKER}
+        people={state.people.map(p => ({ ...p, extended: p.extended && !p.inCast }))}
+        selected={draft.personIds}
+        list={(people, place) => (place === "first" ? firstList(people) : options(people))}
+      />
     </fieldset>
   );
 };

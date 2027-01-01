@@ -64,6 +64,11 @@ export const copy = {
     toExtended: "Move to extended",
     moveFailed: "Couldn't move them. Try again.",
   },
+  personPicker: {
+    more: "More family",
+    search: "Search by name",
+    nobody: (query: string) => `Nobody named “${query}”.`,
+  },
   addSheet: {
     title: "Add",
     whoFor: "Who is this for?",
