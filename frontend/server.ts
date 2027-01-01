@@ -303,6 +303,7 @@ export interface AddPersonRequest {
     birthdate: string
     isPregnancy: boolean
     familyId: number
+    extended: boolean
     birthTime: string | null
     birthPlace: string | null
     birthWeight: CheckupValue | null

@@ -74,7 +74,7 @@ test("an admin moves relatives to extended family, one and then several", async 
     await page.getByRole("button", { name: "Done" }).click();
     await page.reload();
     await expect(immediate.getByRole("link")).toHaveCount(1);
-    await expect(extended.getByRole("link")).toHaveCount(3);
+    await expect(extended.getByRole("listitem")).toHaveCount(3);
     await extended.getByRole("link", { name: /Uncle Ray/ }).click();
     await expect(page).toHaveURL(/\/profile\/\d+$/);
     await expect(page.getByRole("heading", { name: "Uncle Ray", level: 1 })).toBeVisible();
@@ -130,6 +130,70 @@ test("an admin of two households sets each one's choice", async ({ browser, page
   await page.getByRole("button", { name: "Done" }).click();
   await expect(immediate.getByRole("link", { name: /Daughter/ })).toBeVisible();
   await expect(extended.getByRole("link", { name: /Brother/ })).toBeVisible();
+});
+
+test("the add form starts from where it was opened", async ({ page }) => {
+  const choice = page.getByLabel("Family group");
+  const add = async (name: string, landsOn: RegExp) => {
+    await page.getByLabel("Name", { exact: true }).fill(name);
+    await page.getByLabel("Birthday").fill("1975-05-05");
+    await page.getByRole("button", { name: "Add Family Member" }).click();
+    await expect(page).toHaveURL(landsOn);
+  };
+  const openPeople = async () => {
+    await page.getByRole("link", { name: "Explore", exact: true }).first().click();
+    await page
+      .getByRole("navigation", { name: "Explore" })
+      .getByRole("link", { name: "People" })
+      .click();
+    await expect(page).toHaveURL(/\/people$/);
+  };
+  const immediate = group(page, "Immediate family");
+  const extended = group(page, "Extended family");
+
+  await page.goto("/create-account");
+  await page.getByLabel("Full Name").fill("Adding Parent");
+  await page.getByLabel("Email Address").fill(`ui-adding-${Date.now()}@family-portal.invalid`);
+  await page.getByLabel("Password", { exact: true }).fill("ui-portal-password");
+  await page.getByLabel("Confirm Password").fill("ui-portal-password");
+  await page.getByLabel("Birthday").fill("1988-02-01");
+  await page.getByRole("button", { name: "Create Account" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  await test.step("extended from the extended section, whatever the relation", async () => {
+    await openPeople();
+    await extended.getByRole("link", { name: "Add person" }).click();
+    await expect(choice.locator("option:checked")).toHaveText("Extended family");
+    await page.locator("#relation").selectOption({ label: "daughter" });
+    await expect(choice.locator("option:checked")).toHaveText("Extended family");
+    await add("Aunt June", /\/people$/);
+    await expect(extended).toContainText("Aunt June");
+  });
+
+  await test.step("immediate from Home, whatever the relation", async () => {
+    await page.getByRole("link", { name: "Home", exact: true }).first().click();
+    await page.getByRole("link", { name: "Add family member" }).click();
+    await expect(choice.locator("option:checked")).toHaveText("Immediate family");
+    await page.locator("#relation").selectOption({ label: "sister" });
+    await expect(choice.locator("option:checked")).toHaveText("Immediate family");
+    await add("Sister Ann", /\/dashboard$/);
+  });
+
+  await test.step("leaving the form doesn't carry the choice to the next one", async () => {
+    await openPeople();
+    await extended.getByRole("link", { name: "Add person" }).click();
+    await expect(choice.locator("option:checked")).toHaveText("Extended family");
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await page.getByRole("link", { name: "Add family member" }).click();
+    await expect(choice.locator("option:checked")).toHaveText("Immediate family");
+  });
+
+  await test.step("the choice can be changed while adding", async () => {
+    await choice.selectOption({ label: "Extended family" });
+    await add("Cousin Bea", /\/people$/);
+    await expect(immediate.getByRole("link", { name: /Adding Parent|Sister Ann/ })).toHaveCount(2);
+    await expect(extended.getByRole("link", { name: /Aunt June|Cousin Bea/ })).toHaveCount(2);
+  });
 });
 
 test("Home shows immediate people and leads to the rest", async ({ browser, page }) => {

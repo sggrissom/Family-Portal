@@ -1007,18 +1007,26 @@ Each household chooses which people appear by default: **immediate** people do,
 from relationships.
 
 Every `Person` in `ListPeople`, `GetDashboard`, `GetFamilyTimeline`,
-`GetPerson`, `UpdatePerson`, `GetFamilyInterviews`, `GetFaceReview` and
-`GetPhotoFaces`, and every choice in `ListVideoClips`, carries `extended`,
-already resolved for the signed-in user. The primary household's choice wins
-for anyone on its roster; anyone else is immediate if any other household the
-user belongs to has them as immediate. These responses still return everyone. A server that predates the
-field omits it: treat absent as `false`. Elsewhere, such as the people on a
-photo, `extended` isn't filled in; look the person up in the roster by id.
+`GetPerson`, `AddPerson`, `UpdatePerson`, `GetFamilyInterviews`,
+`GetFaceReview` and `GetPhotoFaces`, and every choice in `ListVideoClips`,
+carries `extended`, already resolved for the signed-in user. The primary
+household's choice wins for anyone on its roster; anyone else is immediate if
+any other household the user belongs to has them as immediate. These responses
+still return everyone. A server that predates the field omits it: treat absent
+as `false`. Elsewhere, such as the people on a photo, `extended` isn't filled
+in; look the person up in the roster by id.
 
 **`ListHouseholdPeople`** `{}` → `{households: [{familyId, name, personIds,
 extendedIds}]}` gives each household's own choice, for every household the user
 belongs to, primary first. `personIds` is the whole roster, people shared in by
 linked households included, and `extendedIds` is a subset of it.
+
+**`AddPerson`** takes an optional `extended`: the new person's group in the
+household they are added to. Absent means `false`, immediate, so older clients
+keep working. Anyone who can add a person (**contribute**) can set it, but
+moving them afterwards needs `SetPeopleExtended`. Preselect extended when the
+form is opened from the extended list and immediate everywhere else, and never
+change it because of the relation being stated. `UpdatePerson` doesn't take it.
 
 **`SetPeopleExtended`** `{familyId, personIds, extended}` → `{household}`
 

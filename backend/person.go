@@ -43,6 +43,7 @@ type AddPersonRequest struct {
 	Birthdate   string `json:"birthdate"`
 	IsPregnancy bool   `json:"isPregnancy"`
 	FamilyId    int    `json:"familyId,omitempty"`
+	Extended    bool   `json:"extended,omitempty"`
 	BirthDetails
 	UserId int `json:"-"`
 
@@ -304,6 +305,7 @@ func AddPersonTx(tx *vbolt.Tx, req AddPersonRequest, familyId int) (Person, erro
 	vbolt.Write(tx, PeopleBkt, person.Id, &person)
 
 	updatePersonIndex(tx, person)
+	setPersonFamilyExtendedTx(tx, person.Id, familyId, req.Extended)
 
 	return person, nil
 }
@@ -432,6 +434,7 @@ func AddPerson(ctx *vbeam.Context, req AddPersonRequest) (resp GetPersonResponse
 		}
 	}
 	person.Relationship = RelationLabel(ctx.Tx, viewerPerson(ctx.Tx, user), person)
+	person.Extended = !ImmediatePeople(ctx.Tx, user)[person.Id]
 
 	vbolt.TxCommit(ctx.Tx)
 
