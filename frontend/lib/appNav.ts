@@ -9,6 +9,7 @@ export type Destination =
   | "activities"
   | "interviews"
   | "chat"
+  | "people"
   | "search";
 
 const DESTINATION_PREFIXES: [string, Destination][] = [
@@ -35,6 +36,7 @@ const DESTINATION_PREFIXES: [string, Destination][] = [
   ["/interview", "interviews"],
   ["/interview-questions", "interviews"],
   ["/chat", "chat"],
+  ["/people", "people"],
   ["/search", "search"],
 ];
 

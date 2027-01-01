@@ -25,6 +25,8 @@ func RegisterPersonMethods(app *vbeam.Application) {
 	vbeam.RegisterProc(app, GetPersonDeletionSummary)
 	vbeam.RegisterProc(app, DeletePerson)
 	vbeam.RegisterProc(app, GetFamilyTimeline)
+	vbeam.RegisterProc(app, ListHouseholdPeople)
+	vbeam.RegisterProc(app, SetPeopleExtended)
 }
 
 type GenderType int
@@ -181,6 +183,9 @@ type Person struct {
 	BirthTime        string     `json:"birthTime"`
 	BirthPlace       string     `json:"birthPlace"`
 	Relationship     string     `json:"relationship,omitempty"`
+	// Extended is the signed-in user's view from ImmediatePeople, never stored
+	// here. Only the roster and the person procs fill it in.
+	Extended bool `json:"extended"`
 }
 
 func packFloat32Slice(data *[]float32, buf *vpack.Buffer) {
@@ -265,12 +270,14 @@ func GetFamilyOwnPeople(tx *vbolt.Tx, familyId int) (people []Person) {
 
 func GetVisiblePeople(tx *vbolt.Tx, user User) (people []Person) {
 	seen := make(map[int]bool)
+	immediate := ImmediatePeople(tx, user)
 	for _, familyId := range familiesVisibleTo(tx, user) {
 		for _, person := range GetFamilyPeople(tx, familyId) {
 			if seen[person.Id] {
 				continue
 			}
 			seen[person.Id] = true
+			person.Extended = !immediate[person.Id]
 			people = append(people, person)
 		}
 	}
@@ -482,6 +489,7 @@ func UpdatePerson(ctx *vbeam.Context, req UpdatePersonRequest) (resp GetPersonRe
 	vbolt.Write(ctx.Tx, PeopleBkt, person.Id, &person)
 	ReresolveAnchoredRecords(ctx.Tx, person.Id)
 	person.Relationship = RelationLabel(ctx.Tx, viewerPerson(ctx.Tx, user), person)
+	person.Extended = !ImmediatePeople(ctx.Tx, user)[person.Id]
 
 	resp.Person = person
 	resp.GrowthData = GetPersonGrowthDataTx(ctx.Tx, req.Id)
@@ -526,6 +534,7 @@ func GetPerson(ctx *vbeam.Context, req GetPersonRequest) (resp GetPersonResponse
 
 	resp.Person.Age = calculatePersonAge(resp.Person.Birthday, resp.Person.IsPregnancy)
 	resp.Person.Relationship = RelationLabel(ctx.Tx, viewerPerson(ctx.Tx, user), resp.Person)
+	resp.Person.Extended = !ImmediatePeople(ctx.Tx, user)[resp.Person.Id]
 
 	if CanAccessPerson(ctx.Tx, user, resp.Person, ScopeGrowth, AccessView) {
 		resp.GrowthData = GetPersonGrowthDataTx(ctx.Tx, req.Id)

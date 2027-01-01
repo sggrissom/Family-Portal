@@ -338,6 +338,20 @@ export interface UpdatePersonRequest {
     birthLength: CheckupValue | null
 }
 
+export interface ListHouseholdPeopleResponse {
+    households: HouseholdPeople[]
+}
+
+export interface SetPeopleExtendedRequest {
+    familyId: number
+    personIds: number[]
+    extended: boolean
+}
+
+export interface SetPeopleExtendedResponse {
+    household: HouseholdPeople
+}
+
 export interface SetProfilePhotoRequest {
     personId: number
     photoId: number
@@ -2296,6 +2310,14 @@ export interface Person {
     birthTime: string
     birthPlace: string
     relationship: string
+    extended: boolean
+}
+
+export interface HouseholdPeople {
+    familyId: number
+    name: string
+    personIds: number[]
+    extendedIds: number[]
 }
 
 export interface GrowthData {
@@ -3814,6 +3836,14 @@ export async function DeletePerson(data: PersonDeletionRequest): Promise<rpc.Res
 
 export async function GetFamilyTimeline(data: GetFamilyTimelineRequest): Promise<rpc.Response<GetFamilyTimelineResponse>> {
     return await rpc.call<GetFamilyTimelineResponse>('GetFamilyTimeline', JSON.stringify(data));
+}
+
+export async function ListHouseholdPeople(data: Empty): Promise<rpc.Response<ListHouseholdPeopleResponse>> {
+    return await rpc.call<ListHouseholdPeopleResponse>('ListHouseholdPeople', JSON.stringify(data));
+}
+
+export async function SetPeopleExtended(data: SetPeopleExtendedRequest): Promise<rpc.Response<SetPeopleExtendedResponse>> {
+    return await rpc.call<SetPeopleExtendedResponse>('SetPeopleExtended', JSON.stringify(data));
 }
 
 export async function GetPersonRelations(data: GetPersonRelationsRequest): Promise<rpc.Response<GetPersonRelationsResponse>> {

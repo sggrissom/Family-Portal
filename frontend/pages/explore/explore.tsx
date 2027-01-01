@@ -7,6 +7,7 @@ import {
   MessageCircle,
   Mic,
   Trophy,
+  Users,
 } from "lucide-preact";
 import type { LucideIcon } from "lucide-preact";
 import * as preact from "preact";
@@ -38,6 +39,7 @@ const FEATURES: { key: Destination; href: string; icon: LucideIcon }[] = [
   { key: "interviews", href: "/interviews", icon: Mic },
   { key: "books", href: "/books", icon: BookOpen },
   { key: "sameAge", href: "/same-age", icon: Baby },
+  { key: "people", href: "/people", icon: Users },
   { key: "chat", href: "/chat", icon: MessageCircle },
 ];
 

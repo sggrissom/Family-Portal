@@ -121,6 +121,7 @@ async function main() {
     guarded("/search", () => import("@app/pages/search/search")),
     guarded("/chat", () => import("@app/pages/chat/chat")),
     guarded("/settings", () => import("@app/pages/settings/settings")),
+    authed("/people", () => import("@app/pages/people/people")),
     guarded("/add-person", () => import("@app/pages/people/add-person")),
     guarded("/edit-person/", () => import("@app/pages/people/edit-person")),
     guarded("/add-growth", () => import("@app/pages/growth/add-growth")),
