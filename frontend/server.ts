@@ -1592,6 +1592,7 @@ export interface GetMemoriesRequest {
     kinds: string[]
     personId: number
     recentlyAdded: boolean
+    home: boolean
 }
 
 export interface GetMemoriesResponse {

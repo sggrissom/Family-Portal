@@ -1130,6 +1130,24 @@ unparseable or empty `today` falls back to the server's UTC day.
 - `recent` covers the last 14 days including today; `from` is its first day.
   Photos are capped at 120.
 
+### `GetMemories`
+
+```json
+{"today": "2026-09-27", "seed": 7, "seen": ["m12"], "limit": 12, "kinds": [], "personId": 0, "recentlyAdded": true, "home": true}
+```
+
+→ `{"memories": [Memory], "recentlyAdded": [Memory]}`
+
+- Home's featured memory comes from `memories`, and "recently added" from
+  `recentlyAdded`, which is empty unless asked for.
+- `home: true` applies the household's choice to both lists, by the same rule
+  as `GetDashboard`'s `recent`, before picking and limiting. That includes
+  photos with nobody tagged, whose `personIds` is `[]`.
+- Leave `home` out, or send `false`, everywhere else, such as Explore: the
+  results then include extended people, as they did before the field existed.
+  A server that predates the field ignores it and returns everyone.
+- Refetch Home's memories after `SetPeopleExtended`.
+
 ### `ListOpenEvents`
 
 ```json
