@@ -13,6 +13,7 @@ import {
   prevAge,
   sameAgePath,
   ageHeading,
+  parseFamilyParam,
   parseViewParam,
   portraitOrder,
   sameAgeForPhoto,
@@ -159,6 +160,13 @@ describe("portrait comparisons", () => {
     expect(parseViewParam("details")).toBe("details");
     expect(parseViewParam(null)).toBe("portraits");
     expect(parseViewParam("other")).toBe("portraits");
+  });
+
+  it("keeps More family in the URL only when it is on", () => {
+    expect(sameAgePath(6, 0, "portraits", true)).toBe("/same-age?age=6m&family=all");
+    expect(sameAgePath(6, 0, "portraits", false)).toBe("/same-age?age=6m");
+    expect(parseFamilyParam("all")).toBe(true);
+    expect(parseFamilyParam(null)).toBe(false);
   });
 
   it("names the age being shown", () => {

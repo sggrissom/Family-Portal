@@ -14,12 +14,14 @@ import {
   hasSameAgeRecords,
   nearbyRecordedAge,
   parseAgeParam,
+  parseFamilyParam,
   parseViewParam,
   sameAgePath,
   type SameAgeView,
 } from "../../lib/sameAge";
 import {
   sameAgeNavigation,
+  selectFamily,
   selectSameAge,
   type SameAgeNavigation,
 } from "../../lib/sameAgeNavigation";
@@ -30,14 +32,19 @@ function routeParams(route: string) {
   return new URLSearchParams(route.split("?")[1] ?? "");
 }
 
+function fromParam(params: URLSearchParams): number {
+  return parseInt(params.get("from") ?? "") || 0;
+}
+
 export async function fetch(route: string, prefix: string) {
   const params = routeParams(route);
   return server.GetSameAge({
     includeAvailableAges: true,
     details: parseViewParam(params.get("view")) === "details",
     ageMonths: parseAgeParam(params.get("age")),
-    fromPersonId: parseInt(params.get("from") ?? "") || 0,
+    fromPersonId: fromParam(params),
     today: localDateString(new Date()),
+    immediateOnly: !parseFamilyParam(params.get("family")),
   });
 }
 
@@ -49,12 +56,18 @@ export function view(
   data: server.GetSameAgeResponse
 ): preact.ComponentChild {
   if (!requireAuthInView()) return;
+  const params = routeParams(route);
 
   return (
     <div>
       <Header isHome={false} />
       <main id="app" className="same-age-container">
-        <SameAgePage data={data} view={parseViewParam(routeParams(route).get("view"))} />
+        <SameAgePage
+          data={data}
+          view={parseViewParam(params.get("view"))}
+          fromPersonId={fromParam(params)}
+          everyone={parseFamilyParam(params.get("family"))}
+        />
       </main>
       <Footer />
     </div>
@@ -65,22 +78,36 @@ function updateURL(state: SameAgeNavigation) {
   history.replaceState(
     history.state,
     "",
-    sameAgePath(state.selectedAge, state.data.fromPersonId, state.view)
+    sameAgePath(state.selectedAge, state.fromPersonId, state.view, state.everyone)
   );
+}
+
+function loadAge(state: SameAgeNavigation, ageMonths: number, includeAvailableAges: boolean) {
+  return server.GetSameAge({
+    includeAvailableAges,
+    details: false,
+    ageMonths,
+    fromPersonId: state.fromPersonId,
+    today: localDateString(new Date()),
+    immediateOnly: !state.everyone,
+  });
 }
 
 function goTo(state: SameAgeNavigation, age: number) {
   void selectSameAge(
     state,
     age,
-    ageMonths =>
-      server.GetSameAge({
-        includeAvailableAges: false,
-        details: false,
-        ageMonths,
-        fromPersonId: state.data.fromPersonId,
-        today: localDateString(new Date()),
-      }),
+    (ageMonths, discoverAges) => loadAge(state, ageMonths, discoverAges),
+    () => updateURL(state),
+    vlens.scheduleRedraw
+  );
+}
+
+function toggleFamily(state: SameAgeNavigation) {
+  void selectFamily(
+    state,
+    !state.everyone,
+    (ageMonths, discoverAges) => loadAge(state, ageMonths, discoverAges),
     () => updateURL(state),
     vlens.scheduleRedraw
   );
@@ -99,10 +126,12 @@ function pickAge(state: SameAgeNavigation, event: Event) {
 interface SameAgePageProps {
   data: server.GetSameAgeResponse;
   view: SameAgeView;
+  fromPersonId: number;
+  everyone: boolean;
 }
 
-export const SameAgePage = ({ data: initial, view }: SameAgePageProps) => {
-  const navigation = useNavigation(initial, view);
+export const SameAgePage = ({ data: initial, view, fromPersonId, everyone }: SameAgePageProps) => {
+  const navigation = useNavigation(initial, view, fromPersonId, everyone);
   const data = navigation.data;
   const selected = navigation.selectedAge;
   const portraits = navigation.view === "portraits";
@@ -176,6 +205,17 @@ export const SameAgePage = ({ data: initial, view }: SameAgePageProps) => {
           ▶
         </button>
       </div>
+      {data.moreFamilyCount > 0 && (
+        <div className="same-age-shortcuts">
+          <button
+            type="button"
+            aria-pressed={navigation.everyone}
+            onClick={vlens.cachePartial(toggleFamily, navigation)}
+          >
+            {copy.personPicker.more}
+          </button>
+        </div>
+      )}
       {selected === 0 && <p className="same-age-none same-age-help">{copy.sameAge.newbornHelp}</p>}
 
       <div className="same-age-load-status" role="status" aria-live="polite">
