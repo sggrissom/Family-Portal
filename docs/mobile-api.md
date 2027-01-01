@@ -1007,12 +1007,13 @@ Each household chooses which people appear by default: **immediate** people do,
 from relationships.
 
 Every `Person` in `ListPeople`, `GetDashboard`, `GetFamilyTimeline`,
-`GetPerson` and `UpdatePerson` carries `extended`, already resolved for the
-signed-in user. The primary household's choice wins for anyone on its roster;
-anyone else is immediate if any other household the user belongs to has them as
-immediate. These responses still return everyone. A server that predates the
-field omits it: treat absent as `false`. Elsewhere, such as the people on a
-photo, `extended` isn't filled in; look the person up in the roster by id.
+`GetPerson`, `UpdatePerson` and `MergePeople` carries `extended`, already
+resolved for the signed-in user. The primary household's choice wins for anyone
+on its roster; anyone else is immediate if any other household the user belongs
+to has them as immediate. These responses still return everyone. A server that
+predates the field omits it: treat absent as `false`. Elsewhere, such as the
+people on a photo, `extended` isn't filled in; look the person up in the roster
+by id.
 
 **`ListHouseholdPeople`** `{}` → `{households: [{familyId, name, personIds,
 extendedIds}]}` gives each household's own choice, for every household the user

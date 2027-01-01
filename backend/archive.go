@@ -38,6 +38,7 @@ const (
 var archiveBuckets = map[string]archiveBucket{
 	"families":                 archived(),
 	"people":                   archived(),
+	"person_family":            archived(),
 	"growth_data":              archived(),
 	"relation":                 archived(),
 	"tags":                     archived(),
@@ -89,7 +90,6 @@ var archiveBuckets = map[string]archiveBucket{
 	"family_membership":           excluded(reasonAccount),
 	"chat_messages":               excluded("chat is conversation, not family records"),
 	"family_link":                 excluded(reasonSharing),
-	"person_family":               excluded(reasonSharing),
 	"family_pages":                excluded(reasonSharing),
 	"family_pages_by_slug":        excluded(reasonSharing),
 	"recap_links":                 excluded(reasonSharing),
@@ -113,6 +113,9 @@ var archiveBuckets = map[string]archiveBucket{
 var archiveExcludedFields = map[string]string{
 	"families.VideoEnabled":   reasonAccount + ": only an admin turns video on",
 	"families.StorageQuotaGB": reasonAccount + ": only an admin sets the storage quota",
+
+	"person_family.Relationship": reasonSharing + ": it describes a person shared through a link",
+	"person_family.AddedAt":      reasonSharing + ": it's when this site put the person on the roster",
 }
 
 // archiveDerivedFields are fields of archived buckets that the site

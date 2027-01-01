@@ -3,6 +3,7 @@ package backend
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -320,4 +321,96 @@ func listedExtended(t *testing.T, user User) map[string]bool {
 		extended[person.Name] = person.Extended
 	}
 	return extended
+}
+
+func TestMergeKeepsTheSurvivorsGroup(t *testing.T) {
+	for _, c := range []struct {
+		name                          string
+		survivorExtended, dupExtended bool
+	}{
+		{"immediate survivor, extended duplicate", false, true},
+		{"extended survivor, immediate duplicate", true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			fx, cleanup := setupPersonFamilyFixture(t)
+			defer cleanup()
+			duplicate := addDuplicate(t, fx, fx.famB)
+			for _, familyId := range []int{fx.famA, fx.famB} {
+				moveTo(t, fx.both, familyId, c.survivorExtended, fx.shared.Id)
+				moveTo(t, fx.both, familyId, c.dupExtended, duplicate.Id)
+			}
+
+			if got := mergeInto(t, fx, duplicate, fx.shared).Extended; got != c.survivorExtended {
+				t.Errorf("returned survivor extended = %v, want %v", got, c.survivorExtended)
+			}
+
+			for familyId, extended := range householdGroups(t, fx.both, fx.shared.Id) {
+				if extended != c.survivorExtended {
+					t.Errorf("household %d has the survivor extended = %v, want %v", familyId, extended, c.survivorExtended)
+				}
+			}
+		})
+	}
+}
+
+func TestMergeTakesTheDuplicatesGroupWhereTheSurvivorWasMissing(t *testing.T) {
+	for _, extended := range []bool{true, false} {
+		fx, cleanup := setupPersonFamilyFixture(t)
+		duplicate := addDuplicate(t, fx, fx.famB)
+		vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+			if err := RemovePersonFromFamilyTx(tx, fx.shared.Id, fx.famB); err != nil {
+				t.Fatal(err)
+			}
+			vbolt.TxCommit(tx)
+		})
+		moveTo(t, fx.both, fx.famA, !extended, fx.shared.Id)
+		moveTo(t, fx.both, fx.famA, extended, duplicate.Id)
+		moveTo(t, fx.both, fx.famB, extended, duplicate.Id)
+
+		mergeInto(t, fx, duplicate, fx.shared)
+
+		want := map[int]bool{fx.famA: !extended, fx.famB: extended}
+		if got := householdGroups(t, fx.both, fx.shared.Id); !reflect.DeepEqual(got, want) {
+			t.Errorf("survivor extended by household = %v, want %v", got, want)
+		}
+		cleanup()
+	}
+}
+
+func addDuplicate(t *testing.T, fx personFamilyFixture, alsoOn int) (duplicate Person) {
+	t.Helper()
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		var err error
+		duplicate, err = AddPersonTx(tx, AddPersonRequest{Name: "Dana (dup)", Gender: 1, Birthdate: "1990-04-20"}, fx.famA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		EnsurePersonFamilyTx(tx, duplicate.Id, alsoOn)
+		vbolt.TxCommit(tx)
+	})
+	return
+}
+
+func mergeInto(t *testing.T, fx personFamilyFixture, duplicate, survivor Person) Person {
+	t.Helper()
+	resp, err := callMergePeople(t, fx.db, fx.both, MergePeopleRequest{
+		SourcePersonId: duplicate.Id, TargetPersonId: survivor.Id,
+	})
+	if err != nil {
+		t.Fatalf("MergePeople: %v", err)
+	}
+	return resp.TargetPerson
+}
+
+// householdGroups is whether each of the user's households has the person as
+// extended, leaving out households without them.
+func householdGroups(t *testing.T, user User, personId int) map[int]bool {
+	t.Helper()
+	groups := map[int]bool{}
+	for _, household := range households(t, user) {
+		if slices.Contains(household.PersonIds, personId) {
+			groups[household.FamilyId] = slices.Contains(household.ExtendedIds, personId)
+		}
+	}
+	return groups
 }
