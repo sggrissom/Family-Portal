@@ -3,6 +3,7 @@ import * as vlens from "vlens";
 import * as server from "../server";
 import { FamilySelect } from "./FamilySelect";
 import { ROLE_ADMIN, canAdmin } from "../lib/authCache";
+import { copy } from "../lib/copy";
 import "./family-links-styles";
 
 const SCOPE_LABELS: { key: keyof server.LinkScopes; label: string; hint: string }[] = [
@@ -28,6 +29,7 @@ type FamilyLinksState = {
   kind: string;
   scopes: server.LinkScopes;
   edits: Record<number, server.LinkScopes>;
+  showOnHome: Record<number, boolean>;
   error: string;
   busy: boolean;
 };
@@ -40,6 +42,7 @@ const useFamilyLinks = vlens.declareHook(
     kind: "",
     scopes: defaultScopes(),
     edits: {},
+    showOnHome: {},
     error: "",
     busy: false,
   })
@@ -86,12 +89,19 @@ async function onCreateLink(state: FamilyLinksState, event: Event) {
   vlens.scheduleRedraw();
 }
 
+function showsOnHome(state: FamilyLinksState, linkId: number): boolean {
+  return state.showOnHome[linkId] ?? true;
+}
+
 async function onAcceptLink(state: FamilyLinksState, linkId: number) {
   state.busy = true;
   state.error = "";
   vlens.scheduleRedraw();
 
-  const [resp, err] = await server.AcceptFamilyLink({ id: linkId });
+  const [resp, err] = await server.AcceptFamilyLink({
+    id: linkId,
+    showOnHome: showsOnHome(state, linkId),
+  });
   state.busy = false;
   if (resp && resp.success) {
     await refresh(state);
@@ -179,6 +189,30 @@ const ScopeCheckboxes = ({ idPrefix, scopes, disabled, onChange }: ScopeCheckbox
   </div>
 );
 
+const HomeQuestion = ({ state, linkId }: { state: FamilyLinksState; linkId: number }) => (
+  <fieldset className="family-link-question">
+    <legend>{copy.familyLink.showOnHome}</legend>
+    <div className="family-link-scopes">
+      {[true, false].map(answer => (
+        <label key={String(answer)}>
+          <input
+            type="radio"
+            name={`link-${linkId}-home`}
+            checked={showsOnHome(state, linkId) === answer}
+            disabled={state.busy}
+            onChange={() => {
+              state.showOnHome = { ...state.showOnHome, [linkId]: answer };
+              vlens.scheduleRedraw();
+            }}
+          />
+          <span>{answer ? copy.familyLink.yes : copy.familyLink.no}</span>
+        </label>
+      ))}
+    </div>
+    <p className="family-link-note">{copy.familyLink.showOnHomeHint}</p>
+  </fieldset>
+);
+
 interface FamilyLinkCardProps {
   state: FamilyLinksState;
   link: server.FamilyLinkView;
@@ -191,6 +225,7 @@ const FamilyLinkCard = ({ state, link }: FamilyLinkCardProps) => {
   const dirty = state.edits[link.id] !== undefined;
   const pending = link.status === server.LinkPending;
   const manageable = canAdmin(link.outgoing ? link.fromFamilyId : link.toFamilyId);
+  const acceptable = manageable && pending && !link.outgoing;
 
   return (
     <div className="family-link-card">
@@ -229,8 +264,10 @@ const FamilyLinkCard = ({ state, link }: FamilyLinkCardProps) => {
         <p className="family-link-note">They share: {scopeSummary(link.scopes)}.</p>
       )}
 
+      {acceptable && <HomeQuestion state={state} linkId={link.id} />}
+
       <div className="family-link-actions">
-        {manageable && pending && !link.outgoing && (
+        {acceptable && (
           <button
             type="button"
             className="btn btn-primary"
