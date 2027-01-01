@@ -9,6 +9,7 @@ import { requireAuthInView } from "../../lib/authHelpers";
 import { asHouseholdSees, chipOrder, splitFamily } from "../../lib/familyGroups";
 import { compactAge, dueSummary } from "../../lib/familyStrip";
 import { copy } from "../../lib/copy";
+import { ADD_EXTENDED_ROUTE } from "../../lib/routeHelpers";
 import { FamilySelect } from "../../components/FamilySelect";
 import { FormError } from "../../components/FormError";
 import { Icon } from "../../components/Icon";
@@ -124,6 +125,7 @@ export function view(route: string, prefix: string, data: PeopleData): preact.Co
               empty={copy.people.nobodyExtended}
               people={extended}
               state={state}
+              addHref={auth.canContributeAnywhere() ? ADD_EXTENDED_ROUTE : undefined}
             />
           </>
         )}
@@ -166,12 +168,14 @@ const Group = ({
   empty,
   people,
   state,
+  addHref,
 }: {
   id: string;
   title: string;
   empty: string;
   people: server.Person[];
   state: PeopleState;
+  addHref?: string;
 }) => {
   const ids = people.map(p => p.id);
   const allSelected = ids.every(personId => state.selected.includes(personId));
@@ -179,6 +183,11 @@ const Group = ({
     <section className="people-group" aria-labelledby={`people-${id}`}>
       <div className="people-group-head">
         <h2 id={`people-${id}`}>{title}</h2>
+        {!state.moving && addHref && (
+          <a className="btn btn-secondary btn-small" href={addHref}>
+            {copy.people.add}
+          </a>
+        )}
         {state.moving && people.length > 0 && (
           <button
             type="button"
