@@ -1,6 +1,8 @@
 package backend
 
 import (
+	"slices"
+
 	"go.hasen.dev/vbeam"
 	"go.hasen.dev/vbolt"
 )
@@ -25,6 +27,13 @@ func ImmediatePeople(tx *vbolt.Tx, user User) map[int]bool {
 		}
 	}
 	return immediate
+}
+
+// BelongsOnHome is the one rule for which records Home shows, given the user's
+// ImmediatePeople and everyone on the record: any immediate person is enough,
+// and so is nobody at all.
+func BelongsOnHome(immediate map[int]bool, personIds []int) bool {
+	return len(personIds) == 0 || slices.ContainsFunc(personIds, func(id int) bool { return immediate[id] })
 }
 
 // HouseholdPeople is one household's roster with its own choice, which can
@@ -67,6 +76,12 @@ func ListHouseholdPeople(ctx *vbeam.Context, req Empty) (resp ListHouseholdPeopl
 		resp.Households = append(resp.Households, householdPeople(ctx.Tx, familyId))
 	}
 	return
+}
+
+func canChoosePeople(tx *vbolt.Tx, user User) bool {
+	return slices.ContainsFunc(familiesVisibleTo(tx, user), func(familyId int) bool {
+		return CanAccessFamily(tx, user, familyId, AccessAdmin) && len(GetFamilyRoster(tx, familyId)) > 0
+	})
 }
 
 type SetPeopleExtendedRequest struct {

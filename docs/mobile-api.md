@@ -1087,7 +1087,7 @@ unparseable or empty `today` falls back to the server's UTC day.
 ```json
 {
   "today": "2026-09-27",
-  "people": [Person], "relations": [Relation],
+  "people": [Person], "relations": [Relation], "canChoosePeople": true,
   "nudges": [{"kind": "birthday", "key": "birthday:4:2026", "text": "Mia turns 10 tomorrow", "personId": 4, "count": 0}],
   "seasons": [{"season": SeasonSummary, "activityName": "Dance", "event": EventSummary | null, "eventTiming": "now", "canAddResults": true}],
   "onThisDay": [{"yearsAgo": 1, "photos": [Image], "milestones": [Milestone]}],
@@ -1097,6 +1097,23 @@ unparseable or empty `today` falls back to the server's UTC day.
 
 - `today` echoes the day answered for. A cached dashboard whose `today` is not
   the device's today is stale in the ways that matter: birthdays and open events.
+- `people` is the full roster, each marked with `extended`, so names on group
+  photos resolve. Show only immediate people in Home's strip and in anything a
+  client derives from the roster for Home, such as birthdays, and end the strip
+  with a "More family" link to the People screen.
+- If nobody is immediate, show a "Choose who appears here" card in place of the
+  strip when `canChoosePeople` is true (the caller is an admin of a household
+  with people in it), and the plain "More family" link otherwise. A server that
+  predates the field omits it: treat absent as `false`.
+- **What belongs on Home.** The server has already applied the household's
+  choice, before counting or limiting. `recent` and `onThisDay` hold records
+  with at least one immediate person on them, plus photos and videos with
+  nobody tagged, so a group photo can include extended people. Every nudge
+  about a person is about an immediate one, and `faces` counts only photos that
+  belong on Home, so it can be lower than the count on the review screen.
+  `seasons` leaves out a season whose routines have dancers but no immediate
+  one; it is still under Activities. Nothing is hidden from the photo library,
+  History or Search. Refetch after `SetPeopleExtended`.
 - `nudges` are ordered by priority. `kind` is `"measure"`, `"birthday"` or
   `"faces"` today; render `text` for any kind, including ones added later.
   `key` is stable per occurrence (`measure:<personId>:<lastDay>`,
@@ -1104,7 +1121,7 @@ unparseable or empty `today` falls back to the server's UTC day.
   `faces:<count>`), which is what a client remembers when a nudge is dismissed.
   The birthday-day banner has its own key so dismissing an advance reminder
   does not hide the celebration. Dismissals are per device.
-- `seasons` are the seasons in progress today, oldest start first. `event` is
+- `seasons` are the seasons in progress today that belong on Home, oldest start first. `event` is
   the one running today, else the next, else the last, with `eventTiming`
   `"now"`, `"next"` or `"last"`; it is `null` for a season with no events.
   `canAddResults` is true when the caller can contribute and the event is in
