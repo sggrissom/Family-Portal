@@ -97,6 +97,30 @@ block(`
 `);
 
 block(`
+.family-link-question {
+  border: 0;
+  margin: 0 0 0.75rem;
+  padding: 0;
+}
+`);
+
+block(`
+.family-link-question legend {
+  padding: 0;
+  margin-bottom: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+}
+`);
+
+block(`
+.family-link-question .family-link-note {
+  margin: 0.5rem 0 0;
+}
+`);
+
+block(`
 .family-link-actions {
   display: flex;
   flex-wrap: wrap;

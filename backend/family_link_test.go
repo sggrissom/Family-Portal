@@ -533,20 +533,20 @@ func TestLinkProcFlow(t *testing.T) {
 
 	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
 		ctx := &vbeam.Context{Tx: tx, Token: tokenA}
-		if _, procErr := AcceptFamilyLink(ctx, FamilyLinkIdRequest{Id: link.Id}); procErr == nil {
+		if _, procErr := AcceptFamilyLink(ctx, AcceptFamilyLinkRequest{Id: link.Id}); procErr == nil {
 			t.Error("the sharing family accepted its own offer")
 		}
 	})
 	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
 		ctx := &vbeam.Context{Tx: tx, Token: tokenB}
-		if _, procErr := AcceptFamilyLink(ctx, FamilyLinkIdRequest{Id: link.Id}); procErr == nil {
+		if _, procErr := AcceptFamilyLink(ctx, AcceptFamilyLinkRequest{Id: link.Id}); procErr == nil {
 			t.Error("an unrelated family accepted someone else's link")
 		}
 	})
 
 	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
 		ctx := &vbeam.Context{Tx: tx, Token: tokenD}
-		resp, procErr := AcceptFamilyLink(ctx, FamilyLinkIdRequest{Id: link.Id})
+		resp, procErr := AcceptFamilyLink(ctx, AcceptFamilyLinkRequest{Id: link.Id})
 		if procErr != nil || !resp.Success {
 			t.Fatalf("AcceptFamilyLink: %v %q", procErr, resp.Error)
 		}

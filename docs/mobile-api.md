@@ -1034,6 +1034,17 @@ linked households included, and `extendedIds` is a subset of it.
   user's primary household says otherwise. Reload the roster, and cached
   dashboards, rather than deriving it.
 
+**`AcceptFamilyLink`** `{id, showOnHome}` → `{success, error, link}`
+
+- `showOnHome` answers "Show people they share on your Home?"; preselect yes.
+  People shared through the link later arrive immediate (`true`) or extended
+  (`false`) in the receiving household. Nobody already on its roster moves.
+- Optional. Without it a newly accepted link counts as yes, and accepting a link
+  again keeps the earlier answer.
+- Needs **admin** in the receiving household, so the sharing household can't
+  answer. No response returns the answer; each person's group is in
+  `ListHouseholdPeople`.
+
 ### Pregnancy
 
 `isPregnancy` is on `AddPersonRequest` and `UpdatePersonRequest`, and
@@ -1130,6 +1141,24 @@ unparseable or empty `today` falls back to the server's UTC day.
   days of today's date that year; years with nothing are left out.
 - `recent` covers the last 14 days including today; `from` is its first day.
   Photos are capped at 120.
+
+### `GetMemories`
+
+```json
+{"today": "2026-09-27", "seed": 7, "seen": ["m12"], "limit": 12, "kinds": [], "personId": 0, "recentlyAdded": true, "home": true}
+```
+
+→ `{"memories": [Memory], "recentlyAdded": [Memory]}`
+
+- Home's featured memory comes from `memories`, and "recently added" from
+  `recentlyAdded`, which is empty unless asked for.
+- `home: true` applies the household's choice to both lists, by the same rule
+  as `GetDashboard`'s `recent`, before picking and limiting. That includes
+  photos with nobody tagged, whose `personIds` is `[]`.
+- Leave `home` out, or send `false`, everywhere else, such as Explore: the
+  results then include extended people, as they did before the field existed.
+  A server that predates the field ignores it and returns everyone.
+- Refetch Home's memories after `SetPeopleExtended`.
 
 ### `ListOpenEvents`
 

@@ -67,6 +67,7 @@ function memoryRequest(fields: Partial<server.GetMemoriesRequest>): server.GetMe
     kinds: [],
     personId: 0,
     recentlyAdded: false,
+    home: false,
     ...fields,
   };
 }

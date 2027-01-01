@@ -69,6 +69,12 @@ export const copy = {
     search: "Search by name",
     nobody: (query: string) => `Nobody named “${query}”.`,
   },
+  familyLink: {
+    showOnHome: "Show people they share on your Home?",
+    yes: "Yes",
+    no: "No",
+    showOnHomeHint: "You can move individual people on the People page.",
+  },
   addSheet: {
     title: "Add",
     whoFor: "Who is this for?",
