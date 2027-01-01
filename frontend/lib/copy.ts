@@ -64,6 +64,12 @@ export const copy = {
     toExtended: "Move to extended",
     moveFailed: "Couldn't move them. Try again.",
   },
+  familyLink: {
+    showOnHome: "Show people they share on your Home?",
+    yes: "Yes",
+    no: "No",
+    showOnHomeHint: "You can move individual people on the People page.",
+  },
   addSheet: {
     title: "Add",
     whoFor: "Who is this for?",

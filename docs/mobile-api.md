@@ -1033,6 +1033,17 @@ linked households included, and `extendedIds` is a subset of it.
   user's primary household says otherwise. Reload the roster, and cached
   dashboards, rather than deriving it.
 
+**`AcceptFamilyLink`** `{id, showOnHome}` → `{success, error, link}`
+
+- `showOnHome` answers "Show people they share on your Home?"; preselect yes.
+  People shared through the link later arrive immediate (`true`) or extended
+  (`false`) in the receiving household. Nobody already on its roster moves.
+- Optional. Without it a newly accepted link counts as yes, and accepting a link
+  again keeps the earlier answer.
+- Needs **admin** in the receiving household, so the sharing household can't
+  answer. No response returns the answer; each person's group is in
+  `ListHouseholdPeople`.
+
 ### Pregnancy
 
 `isPregnancy` is on `AddPersonRequest` and `UpdatePersonRequest`, and
