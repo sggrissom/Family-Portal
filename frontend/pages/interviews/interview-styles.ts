@@ -927,6 +927,18 @@ block(`
 `);
 
 block(`
+.iv-field .person-picker {
+  flex: 1 1 100%;
+}
+`);
+
+block(`
+.person-picker-list:has(> .iv-family) {
+  max-height: none;
+}
+`);
+
+block(`
 .iv-family-row {
   display: flex;
   flex-wrap: wrap;

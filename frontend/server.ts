@@ -3041,6 +3041,7 @@ export interface ClipPersonChoice {
     id: number
     name: string
     inCast: boolean
+    extended: boolean
 }
 
 export interface Focus {
