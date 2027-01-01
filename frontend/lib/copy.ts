@@ -63,6 +63,9 @@ export const copy = {
     toImmediate: "Move to immediate",
     toExtended: "Move to extended",
     moveFailed: "Couldn't move them. Try again.",
+    add: "Add person",
+    group: "Family group",
+    groupHint: "Immediate family appear first. An admin can move people later.",
   },
   addSheet: {
     title: "Add",
