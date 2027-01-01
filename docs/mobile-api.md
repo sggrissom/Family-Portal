@@ -661,9 +661,9 @@ that fit, or deleting it, works as usual.
 **`ListVideoClips`** `{videoId}` → `{clips, people}`
 
 - Needs view access to the video. Clips come in start order, ties by `id`.
-- `people` are the choices for tagging: `{id, name, inCast}` for everyone in
-  the video's family. When the video is attached to a performance, that
-  performance's cast comes first with `inCast` true, then the rest of the
+- `people` are the choices for tagging: `{id, name, inCast, extended}` for
+  everyone in the video's family. When the video is attached to a performance,
+  that performance's cast comes first with `inCast` true, then the rest of the
   family, each part by name.
 - A missing video, a photo, or one in another family is `ErrClipNotFound`.
 
@@ -1007,12 +1007,14 @@ Each household chooses which people appear by default: **immediate** people do,
 from relationships.
 
 Every `Person` in `ListPeople`, `GetDashboard`, `GetFamilyTimeline`,
-`GetPerson`, `AddPerson` and `UpdatePerson` carries `extended`, already resolved for the
-signed-in user. The primary household's choice wins for anyone on its roster;
-anyone else is immediate if any other household the user belongs to has them as
-immediate. These responses still return everyone. A server that predates the
-field omits it: treat absent as `false`. Elsewhere, such as the people on a
-photo, `extended` isn't filled in; look the person up in the roster by id.
+`GetPerson`, `AddPerson`, `UpdatePerson`, `GetFamilyInterviews`,
+`GetFaceReview` and `GetPhotoFaces`, and every choice in `ListVideoClips`,
+carries `extended`, already resolved for the signed-in user. The primary
+household's choice wins for anyone on its roster; anyone else is immediate if
+any other household the user belongs to has them as immediate. These responses
+still return everyone. A server that predates the field omits it: treat absent
+as `false`. Elsewhere, such as the people on a photo, `extended` isn't filled
+in; look the person up in the roster by id.
 
 **`ListHouseholdPeople`** `{}` → `{households: [{familyId, name, personIds,
 extendedIds}]}` gives each household's own choice, for every household the user

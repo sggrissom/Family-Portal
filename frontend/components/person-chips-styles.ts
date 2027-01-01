@@ -12,6 +12,20 @@ block(`
 `);
 
 block(`
+.person-chips.wrap {
+  flex-wrap: wrap;
+}
+`);
+
+block(`
+.person-chips.wrap .person-chip, .person-select .person-chip {
+  flex-shrink: 1;
+  max-width: 100%;
+  text-align: left;
+}
+`);
+
+block(`
 .person-chip {
   display: inline-flex;
   flex-shrink: 0;

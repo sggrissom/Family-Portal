@@ -14,7 +14,8 @@ import { copy } from "../../lib/copy";
 import { localDateString } from "../../lib/dateUtils";
 import { returnPath, takeHandedOffPhotos, takeReturnPath } from "../../lib/addFlow";
 import { NoFamilyMembersPage } from "../../components/NoFamilyMembersPage";
-import { PersonChips, scrollSelectedChipIntoView } from "../../components/PersonChips";
+import { scrollSelectedChipIntoView } from "../../components/PersonChips";
+import { PersonPicker } from "../../components/PersonPicker";
 import { peopleChanges, takenLabel, type QueuedPhoto } from "../../lib/photoUploadQueue";
 import "./add-photo-styles";
 import "../../components/entry-form-styles";
@@ -486,7 +487,8 @@ const AddPhotoPage = ({ form, people, tags, video }: AddPhotoPageProps) => {
       <form className="entry-form" onSubmit={vlens.cachePartial(onDone, form)} noValidate>
         <div className="entry-field">
           <span className="entry-label">{copy.photos.whoIsIn}</span>
-          <PersonChips
+          <PersonPicker
+            pickerKey="photo-people"
             people={people}
             selected={form.personIds}
             onToggle={vlens.cachePartial(togglePerson, form, people)}

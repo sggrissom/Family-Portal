@@ -15,6 +15,7 @@ import {
   importRequest,
   interviewTitle,
 } from "../../lib/interviews";
+import { PersonPicker } from "../../components/PersonPicker";
 import "./interview-styles";
 
 const t = copy.interview.importer;
@@ -65,7 +66,8 @@ export function view(
   const people = (data.people ?? []).map(r => r.person).filter(p => canContribute(p.familyId));
   if (!state.personId) {
     const asked = Number(new URLSearchParams(window.location.search).get("person"));
-    state.personId = people.find(p => p.id === asked)?.id ?? people[0]?.id ?? 0;
+    state.personId =
+      (people.find(p => p.id === asked) ?? people.find(p => !p.extended) ?? people[0])?.id ?? 0;
   }
   const person = people.find(p => p.id === state.personId);
 
@@ -98,22 +100,17 @@ const PasteStep = ({ state, people }: { state: ImportState; people: server.Perso
     </ul>
 
     <div className="iv-field">
-      <label htmlFor="importPerson">{t.who}</label>
-      <select
-        id="importPerson"
-        className="iv-select"
-        value={String(state.personId)}
-        onChange={e => {
-          state.personId = Number(e.currentTarget.value);
+      <span>{t.who}</span>
+      <PersonPicker
+        pickerKey="import-person"
+        label={t.who}
+        people={people}
+        selected={[state.personId]}
+        onToggle={personId => {
+          state.personId = personId;
           vlens.scheduleRedraw();
         }}
-      >
-        {people.map(p => (
-          <option key={p.id} value={String(p.id)}>
-            {p.name}
-          </option>
-        ))}
-      </select>
+      />
     </div>
 
     <div

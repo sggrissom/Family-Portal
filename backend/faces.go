@@ -610,6 +610,16 @@ type FaceReviewFamily struct {
 	People   []Person `json:"people"`
 }
 
+func faceNameChoices(tx *vbolt.Tx, user User, familyId int) []Person {
+	immediate := ImmediatePeople(tx, user)
+	people := append([]Person{}, GetFamilyOwnPeople(tx, familyId)...)
+	for i := range people {
+		people[i].Extended = !immediate[people[i].Id]
+	}
+	sort.Slice(people, func(i, j int) bool { return people[i].Name < people[j].Name })
+	return people
+}
+
 type GetFaceReviewRequest struct{}
 
 type GetFaceReviewResponse struct {
@@ -637,11 +647,7 @@ func GetFaceReview(ctx *vbeam.Context, req GetFaceReviewRequest) (resp GetFaceRe
 		if !CanAccessFamily(ctx.Tx, user, familyId, AccessContribute) {
 			continue
 		}
-		people := GetFamilyOwnPeople(ctx.Tx, familyId)
-		sort.Slice(people, func(i, j int) bool { return people[i].Name < people[j].Name })
-		if people == nil {
-			people = []Person{}
-		}
+		people := faceNameChoices(ctx.Tx, user, familyId)
 		resp.Families = append(resp.Families, FaceReviewFamily{
 			FamilyId: familyId,
 			Name:     GetFamily(ctx.Tx, familyId).Name,
@@ -752,11 +758,7 @@ func GetPhotoFaces(ctx *vbeam.Context, req GetPhotoFacesRequest) (resp GetPhotoF
 	}
 	sort.Slice(resp.Faces, func(i, j int) bool { return resp.Faces[i].Box.Left < resp.Faces[j].Box.Left })
 
-	people := GetFamilyOwnPeople(ctx.Tx, photo.FamilyId)
-	sort.Slice(people, func(i, j int) bool { return people[i].Name < people[j].Name })
-	if people != nil {
-		resp.People = people
-	}
+	resp.People = faceNameChoices(ctx.Tx, user, photo.FamilyId)
 	resp.CanLabel = true
 	return
 }

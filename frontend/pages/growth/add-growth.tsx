@@ -9,7 +9,8 @@ import { requireAuthInView } from "../../lib/authHelpers";
 import { getIdFromRoute } from "../../lib/routeHelpers";
 import { timelineRequest } from "../../lib/photoPages";
 import { NoFamilyMembersPage } from "../../components/NoFamilyMembersPage";
-import { PersonChips, scrollSelectedChipIntoView } from "../../components/PersonChips";
+import { scrollSelectedChipIntoView } from "../../components/PersonChips";
+import { PersonPicker } from "../../components/PersonPicker";
 import { RecordWhenControl } from "../../components/RecordWhenControl";
 import { HeightField, WeightField } from "../../components/MeasurementFields";
 import { chipOrder } from "../../lib/familyGroups";
@@ -29,11 +30,11 @@ import {
 import { ageInMonths, formatAgeAtMeasurement, isValidBirthday } from "../../lib/growthPercentiles";
 import {
   loadUnitPrefs,
-  readLastPerson,
+  rememberPerson,
   returnPath,
+  startingPerson,
   takeReturnPath,
   saveUnitPrefs,
-  writeLastPerson,
 } from "../../lib/addFlow";
 import { FormError } from "../../components/FormError";
 import "../../components/entry-form-styles";
@@ -95,11 +96,8 @@ export function view(route: string, prefix: string, data: AddGrowthData): preact
     );
   }
 
-  const fromRoute = getIdFromRoute(route);
-  const initial = [fromRoute, readLastPerson()].find(
-    id => id !== null && data.people.some(p => p.id === id)
-  );
-  const form = useCheckupForm(initial ?? null);
+  const initial = startingPerson(getIdFromRoute(route), data.people);
+  const form = useCheckupForm(initial);
   setWhenAnchors(
     form.when,
     data.people.filter(p => p.id === form.personId)
@@ -207,7 +205,7 @@ async function saveCheckup(form: CheckupForm, data: AddGrowthData, event: Event)
   }
 
   saveUnitPrefs(rememberUnits(loadUnitPrefs(), personId, values, form.entry));
-  writeLastPerson(personId);
+  if (person) rememberPerson(person);
   takeReturnPath("");
   navigate(`/view-growth/${resp.growthData.map(g => g.id).join(",")}`);
 }
@@ -230,7 +228,8 @@ const CheckupPage = ({ form, data }: { form: CheckupForm; data: AddGrowthData })
     <div className="entry-card">
       <h1 className="entry-title">{copy.measurement.title}</h1>
 
-      <PersonChips
+      <PersonPicker
+        pickerKey="measurement-person"
         people={data.people}
         selected={form.personId !== null ? [form.personId] : []}
         onToggle={vlens.cachePartial(choosePerson, form, data)}

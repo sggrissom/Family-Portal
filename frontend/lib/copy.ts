@@ -67,6 +67,11 @@ export const copy = {
     group: "Family group",
     groupHint: "Immediate family appear first. An admin can move people later.",
   },
+  personPicker: {
+    more: "More family",
+    search: "Search by name",
+    nobody: (query: string) => `Nobody named “${query}”.`,
+  },
   familyLink: {
     showOnHome: "Show people they share on your Home?",
     yes: "Yes",
