@@ -1,0 +1,323 @@
+package backend
+
+import (
+	"fmt"
+	"reflect"
+	"testing"
+	"time"
+
+	"go.hasen.dev/vbolt"
+	"go.hasen.dev/vpack"
+)
+
+func TestPeopleAreImmediateUntilAnAdminMovesThem(t *testing.T) {
+	fx, cleanup := setupPersonFamilyFixture(t)
+	defer cleanup()
+
+	if got := listedExtended(t, fx.both); got["Dana"] {
+		t.Fatal("a person nobody has moved is extended")
+	}
+	moveTo(t, fx.both, fx.famA, true, fx.shared.Id)
+	if got := listedExtended(t, fx.both); !got["Dana"] {
+		t.Error("Dana is still immediate after moving to extended")
+	}
+	moveTo(t, fx.both, fx.famA, false, fx.shared.Id)
+	if got := listedExtended(t, fx.both); got["Dana"] {
+		t.Error("Dana is still extended after moving back")
+	}
+}
+
+func TestOnlyAHouseholdsAdminsChangeItsChoice(t *testing.T) {
+	fx, cleanup := setupPersonFamilyFixture(t)
+	defer cleanup()
+
+	var contributor, viewer, outsider User
+	var onlyInA Person
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		contributor = AddUserTx(tx, CreateAccountRequest{Name: "Nanny", Email: "fg-nanny@example.com"}, nil)
+		viewer = AddUserTx(tx, CreateAccountRequest{Name: "Sitter", Email: "fg-sitter@example.com"}, nil)
+		outsider = AddUserTx(tx, CreateAccountRequest{Name: "Out", Email: "fg-out@example.com"}, nil)
+		EnsureMembershipTx(tx, contributor.Id, fx.famA, AccessContribute)
+		EnsureMembershipTx(tx, viewer.Id, fx.famA, AccessView)
+		var err error
+		if onlyInA, err = AddPersonTx(tx, AddPersonRequest{Name: "Theo", Birthdate: "2015-01-01"}, fx.famA); err != nil {
+			t.Fatal(err)
+		}
+		vbolt.TxCommit(tx)
+	})
+
+	// soloB is an admin of family B, which Dana is shared into from family A.
+	for name, user := range map[string]User{
+		"contributor": contributor, "viewer": viewer, "outsider": outsider, "linked household": fx.soloB,
+	} {
+		_, err := callProc(t, user, SetPeopleExtended, SetPeopleExtendedRequest{
+			FamilyId: fx.famA, PersonIds: []int{fx.shared.Id}, Extended: true,
+		})
+		if err != ErrFamilyAccessDenied {
+			t.Errorf("%s moving family A's person: err = %v, want access denied", name, err)
+		}
+	}
+
+	_, err := callProc(t, fx.both, SetPeopleExtended, SetPeopleExtendedRequest{
+		FamilyId: fx.famB, PersonIds: []int{fx.shared.Id, onlyInA.Id}, Extended: true,
+	})
+	if err != ErrPersonNotOnRoster {
+		t.Errorf("moving someone off the roster: err = %v, want ErrPersonNotOnRoster", err)
+	}
+
+	for _, user := range []User{fx.both, fx.soloB} {
+		for name, extended := range listedExtended(t, user) {
+			if extended {
+				t.Errorf("%s was moved by a refused call", name)
+			}
+		}
+	}
+}
+
+func TestAnAdultDaughterCanBeInADifferentGroupInEachHousehold(t *testing.T) {
+	fx, cleanup := setupPersonFamilyFixture(t)
+	defer cleanup()
+
+	moveTo(t, fx.both, fx.famB, true, fx.shared.Id)
+
+	want := []HouseholdPeople{
+		{FamilyId: fx.famA, Name: familyName(t, fx.famA), PersonIds: []int{fx.shared.Id}, ExtendedIds: []int{}},
+		{FamilyId: fx.famB, Name: familyName(t, fx.famB), PersonIds: []int{fx.shared.Id}, ExtendedIds: []int{fx.shared.Id}},
+	}
+	if got := households(t, fx.both); !reflect.DeepEqual(got, want) {
+		t.Errorf("households = %+v, want %+v", got, want)
+	}
+	if listedExtended(t, fx.both)["Dana"] {
+		t.Error("Dana is extended for someone whose primary household has her as immediate")
+	}
+	if !listedExtended(t, fx.soloB)["Dana"] {
+		t.Error("Dana is immediate for the household that moved her to extended")
+	}
+
+	moved := moveTo(t, fx.both, fx.famA, true, fx.shared.Id)
+	if !reflect.DeepEqual(moved.Household.ExtendedIds, []int{fx.shared.Id}) {
+		t.Errorf("response household = %+v, want Dana extended", moved.Household)
+	}
+	moveTo(t, fx.both, fx.famB, false, fx.shared.Id)
+	if !listedExtended(t, fx.both)["Dana"] {
+		t.Error("another household's choice overrode the primary household's")
+	}
+}
+
+func TestPeopleOffThePrimaryRosterAreImmediateIfAnyHouseholdSaysSo(t *testing.T) {
+	fx, cleanup := setupPersonFamilyFixture(t)
+	defer cleanup()
+
+	// The helper's own household is empty; they help in A and B.
+	var helper User
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		helper = AddUserTx(tx, CreateAccountRequest{Name: "Helper", Email: "fg-helper@example.com"}, nil)
+		EnsureMembershipTx(tx, helper.Id, fx.famA, AccessView)
+		EnsureMembershipTx(tx, helper.Id, fx.famB, AccessView)
+		vbolt.TxCommit(tx)
+	})
+
+	for _, c := range []struct{ inA, inB, want bool }{
+		{false, false, false},
+		{true, false, false},
+		{false, true, false},
+		{true, true, true},
+	} {
+		moveTo(t, fx.both, fx.famA, c.inA, fx.shared.Id)
+		moveTo(t, fx.both, fx.famB, c.inB, fx.shared.Id)
+		if got := listedExtended(t, helper)["Dana"]; got != c.want {
+			t.Errorf("extended in A %v, in B %v: helper sees extended = %v, want %v", c.inA, c.inB, got, c.want)
+		}
+	}
+}
+
+func TestTheChoiceSurvivesRelationshipEditsAndReSharing(t *testing.T) {
+	fx, cleanup := setupPersonFamilyFixture(t)
+	defer cleanup()
+
+	moveTo(t, fx.soloB, fx.famB, true, fx.shared.Id)
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		SetPersonFamilyRelationshipTx(tx, fx.shared.Id, fx.famB, "Daughter")
+		EnsurePersonFamilyTx(tx, fx.shared.Id, fx.famB)
+		BackfillPersonFamilies(tx)
+		vbolt.TxCommit(tx)
+	})
+	if !listedExtended(t, fx.soloB)["Dana"] {
+		t.Error("editing the relationship or ensuring the row reset the choice")
+	}
+}
+
+func TestRosterRowsFromBeforeTheChoiceReadAsImmediate(t *testing.T) {
+	added := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+	old := PersonFamily{Id: 3, PersonId: 8, FamilyId: 2, Relationship: "Aunt", AddedAt: added}
+	packV1 := func(self *PersonFamily, buf *vpack.Buffer) {
+		vpack.Version(1, buf)
+		vpack.Int(&self.Id, buf)
+		vpack.Int(&self.PersonId, buf)
+		vpack.Int(&self.FamilyId, buf)
+		retiredRole := 1
+		vpack.IntEnum(&retiredRole, buf)
+		vpack.String(&self.Relationship, buf)
+		vpack.Time(&self.AddedAt, buf)
+	}
+
+	got := vpack.FromBytes(vpack.ToBytes(&old, packV1), PackPersonFamily)
+	if got == nil || got.Extended || got.Id != 3 || got.PersonId != 8 || got.FamilyId != 2 ||
+		got.Relationship != "Aunt" || !got.AddedAt.Equal(added) {
+		t.Fatalf("version 1 row decoded as %+v", got)
+	}
+
+	got.Extended = true
+	again := vpack.FromBytes(vpack.ToBytes(got, PackPersonFamily), PackPersonFamily)
+	if again == nil || !again.Extended || again.Relationship != "Aunt" {
+		t.Errorf("round trip = %+v", again)
+	}
+}
+
+func TestMovingPeopleChangesNothingElse(t *testing.T) {
+	fx, cleanup := setupPersonFamilyFixture(t)
+	defer cleanup()
+
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		child, err := AddPersonTx(tx, AddPersonRequest{Name: "Theo", Birthdate: "2015-01-01"}, fx.famA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := applyStatedRelationTx(tx, fx.both, child.Id, StatedChild, []int{fx.shared.Id}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := AddMilestoneTx(tx, AddMilestoneRequest{
+			PersonId: fx.shared.Id, Description: "Graduated", Category: "achievement", RecordTime: onToday(),
+		}, fx.famA); err != nil {
+			t.Fatal(err)
+		}
+		vbolt.TxCommit(tx)
+	})
+
+	type seen struct {
+		Person    GetPersonResponse
+		Relations []Relation
+		CanWrite  bool
+		Names     []string
+	}
+	look := func(user User) (s seen) {
+		var err error
+		if s.Person, err = callProc(t, user, GetPerson, GetPersonRequest{Id: fx.shared.Id}); err != nil {
+			t.Fatal(err)
+		}
+		s.Person.Person.Extended = false
+		people, err := callProc(t, user, ListPeople, Empty{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Relations = people.Relations
+		for _, person := range people.People {
+			s.Names = append(s.Names, person.Name)
+		}
+		vbolt.WithReadTx(fx.db, func(tx *vbolt.Tx) {
+			s.CanWrite = CanAccessPerson(tx, user, GetPersonById(tx, fx.shared.Id), ScopePeople, AccessContribute)
+		})
+		return
+	}
+
+	before := look(fx.both)
+	if len(before.Person.Milestones) != 1 || len(before.Relations) != 1 || !before.CanWrite {
+		t.Fatalf("fixture is missing records: %+v", before)
+	}
+	moveTo(t, fx.both, fx.famA, true, fx.shared.Id)
+	if after := look(fx.both); !reflect.DeepEqual(after, before) {
+		t.Errorf("after moving = %+v, want %+v", after, before)
+	}
+
+	_, err := callProc(t, fx.soloB, UpdatePerson, UpdatePersonRequest{
+		Id: fx.shared.Id, Name: "Renamed", Birthdate: "1990-04-20",
+	})
+	if err == nil {
+		t.Error("a linked household that has Dana as immediate could edit her profile")
+	}
+}
+
+func TestMovingAHundredPeopleAtOnce(t *testing.T) {
+	fx, cleanup := setupPersonFamilyFixture(t)
+	defer cleanup()
+
+	var ids []int
+	vbolt.WithWriteTx(fx.db, func(tx *vbolt.Tx) {
+		for i := range 100 {
+			person, err := AddPersonTx(tx, AddPersonRequest{
+				Name: fmt.Sprintf("Relative %d", i), Birthdate: "1950-01-01",
+			}, fx.famA)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, person.Id)
+		}
+		vbolt.TxCommit(tx)
+	})
+
+	resp := moveTo(t, fx.both, fx.famA, true, ids...)
+	if len(resp.Household.PersonIds) != 101 || len(resp.Household.ExtendedIds) != 100 {
+		t.Errorf("household has %d people, %d extended; want 101 and 100",
+			len(resp.Household.PersonIds), len(resp.Household.ExtendedIds))
+	}
+	listed := listedExtended(t, fx.both)
+	if len(listed) != 101 || listed["Dana"] || !listed["Relative 0"] || !listed["Relative 99"] {
+		t.Errorf("roster after the move = %v", listed)
+	}
+}
+
+func TestAProfileSaysWhichGroupItsPersonIsIn(t *testing.T) {
+	fx, cleanup := setupPersonFamilyFixture(t)
+	defer cleanup()
+
+	moveTo(t, fx.both, fx.famA, true, fx.shared.Id)
+	got, err := callProc(t, fx.both, GetPerson, GetPersonRequest{Id: fx.shared.Id})
+	if err != nil || !got.Person.Extended {
+		t.Errorf("GetPerson extended = %v, err = %v; want true", got.Person.Extended, err)
+	}
+	saved, err := callProc(t, fx.both, UpdatePerson, UpdatePersonRequest{
+		Id: fx.shared.Id, Name: "Dana", Gender: 1, Birthdate: "1990-04-20",
+	})
+	if err != nil || !saved.Person.Extended {
+		t.Errorf("UpdatePerson extended = %v, err = %v; want true", saved.Person.Extended, err)
+	}
+}
+
+func households(t *testing.T, user User) []HouseholdPeople {
+	t.Helper()
+	resp, err := callProc(t, user, ListHouseholdPeople, Empty{})
+	if err != nil {
+		t.Fatalf("ListHouseholdPeople: %v", err)
+	}
+	return resp.Households
+}
+
+func familyName(t *testing.T, familyId int) (name string) {
+	t.Helper()
+	vbolt.WithReadTx(appDb, func(tx *vbolt.Tx) { name = GetFamily(tx, familyId).Name })
+	return
+}
+
+func moveTo(t *testing.T, user User, familyId int, extended bool, personIds ...int) SetPeopleExtendedResponse {
+	t.Helper()
+	resp, err := callProc(t, user, SetPeopleExtended, SetPeopleExtendedRequest{
+		FamilyId: familyId, PersonIds: personIds, Extended: extended,
+	})
+	if err != nil {
+		t.Fatalf("SetPeopleExtended: %v", err)
+	}
+	return resp
+}
+
+func listedExtended(t *testing.T, user User) map[string]bool {
+	t.Helper()
+	resp, err := callProc(t, user, ListPeople, Empty{})
+	if err != nil {
+		t.Fatalf("ListPeople: %v", err)
+	}
+	extended := map[string]bool{}
+	for _, person := range resp.People {
+		extended[person.Name] = person.Extended
+	}
+	return extended
+}
