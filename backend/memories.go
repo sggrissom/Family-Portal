@@ -45,6 +45,8 @@ type GetMemoriesRequest struct {
 	PersonId int      `json:"personId"`
 	// RecentlyAdded also lists older records entered in the last two weeks.
 	RecentlyAdded bool `json:"recentlyAdded"`
+	// Home keeps only what belongs on Home, before picking and limiting.
+	Home bool `json:"home"`
 }
 
 type Memory struct {
@@ -82,7 +84,11 @@ func GetMemories(ctx *vbeam.Context, req GetMemoriesRequest) (resp GetMemoriesRe
 	}
 
 	today := dashboardToday(req.Today)
-	candidates := memoryCandidates(ctx.Tx, user, req.Kinds, req.PersonId)
+	var homeFor map[int]bool
+	if req.Home {
+		homeFor = ImmediatePeople(ctx.Tx, user)
+	}
+	candidates := memoryCandidates(ctx.Tx, user, req.Kinds, req.PersonId, homeFor)
 	if req.PersonId != 0 {
 		candidates = filterMemories(candidates, func(c memoryCandidate) bool {
 			return containsInt(c.PersonIds, req.PersonId)
@@ -158,8 +164,10 @@ func memoryWeight(m Memory) float64 {
 
 // memoryCandidates reads only the records that can become one of kinds,
 // empty meaning all. Photo requests still read every visible moment, since
-// a photo a moment uses is not offered on its own.
-func memoryCandidates(tx *vbolt.Tx, user User, kinds []string, personId int) []memoryCandidate {
+// a photo a moment uses is not offered on its own. homeFor, when not nil, is
+// the user's ImmediatePeople and keeps only records that belong on Home.
+func memoryCandidates(tx *vbolt.Tx, user User, kinds []string, personId int, homeFor map[int]bool) []memoryCandidate {
+	belongs := func(personIds []int) bool { return homeFor == nil || BelongsOnHome(homeFor, personIds) }
 	wants := func(kind string) bool { return len(kinds) == 0 || slices.Contains(kinds, kind) }
 	wantPhotos := wants(MemoryPhoto)
 	people := GetVisiblePeople(tx, user)
@@ -171,7 +179,7 @@ func memoryCandidates(tx *vbolt.Tx, user User, kinds []string, personId int) []m
 			if !wantPhotos && personId != 0 && person.Id != personId {
 				continue
 			}
-			if !CanAccessPerson(tx, user, person, ScopeMilestones, AccessView) {
+			if !belongs([]int{person.Id}) || !CanAccessPerson(tx, user, person, ScopeMilestones, AccessView) {
 				continue
 			}
 			for _, m := range GetPersonMilestonesTx(tx, person.Id) {
@@ -208,10 +216,16 @@ func memoryCandidates(tx *vbolt.Tx, user User, kinds []string, personId int) []m
 	}
 
 	if wantPhotos {
-		memories = append(memories, photoMemories(tx, user, people, personId, inMilestones)...)
+		for _, memory := range photoMemories(tx, user, people, personId, inMilestones) {
+			if homeFor == nil || photoBelongsOnHome(tx, homeFor, memory.PhotoId) {
+				memories = append(memories, memory)
+			}
+		}
 	}
 	if wants(MemoryEvent) {
-		memories = append(memories, eventMemories(timelineAppearances(tx, user, people, func(time.Time) bool { return true }))...)
+		appearances := timelineAppearances(tx, user, people, func(time.Time) bool { return true })
+		appearances = slices.DeleteFunc(appearances, func(a TimelineAppearance) bool { return !belongs(a.PersonIds) })
+		memories = append(memories, eventMemories(appearances)...)
 	}
 
 	candidates := make([]memoryCandidate, len(memories))

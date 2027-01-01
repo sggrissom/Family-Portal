@@ -48,6 +48,7 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
       kinds: [],
       personId: 0,
       recentlyAdded: true,
+      home: true,
     }),
   ]);
   if (!dashboard) return [null, err];
