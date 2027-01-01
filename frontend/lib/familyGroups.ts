@@ -165,3 +165,24 @@ export function chipLabels(people: server.Person[]): Map<number, string> {
   people.forEach(p => counts.set(first(p), (counts.get(first(p)) ?? 0) + 1));
   return new Map(people.map(p => [p.id, counts.get(first(p))! > 1 ? p.name : first(p)]));
 }
+
+export function splitFamily(people: server.Person[]): {
+  immediate: server.Person[];
+  extended: server.Person[];
+} {
+  return {
+    immediate: people.filter(p => !p.extended),
+    extended: people.filter(p => p.extended),
+  };
+}
+
+// asHouseholdSees narrows people to one household's roster, each marked with
+// that household's own choice instead of what the signed-in user sees.
+export function asHouseholdSees(
+  people: server.Person[],
+  household: server.HouseholdPeople
+): server.Person[] {
+  return people
+    .filter(p => household.personIds.includes(p.id))
+    .map(p => ({ ...p, extended: household.extendedIds.includes(p.id) }));
+}

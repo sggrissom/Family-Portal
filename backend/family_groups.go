@@ -1,0 +1,114 @@
+package backend
+
+import (
+	"go.hasen.dev/vbeam"
+	"go.hasen.dev/vbolt"
+)
+
+// ImmediatePeople is the one rule for who the user sees by default. The primary
+// household's choice wins for anyone on its roster; anyone else is immediate if
+// any other household the user belongs to has them as immediate. Whoever is
+// missing is extended, or not on any of the user's rosters.
+func ImmediatePeople(tx *vbolt.Tx, user User) map[int]bool {
+	immediate := make(map[int]bool)
+	settled := make(map[int]bool)
+	for _, familyId := range familiesVisibleTo(tx, user) {
+		for _, row := range GetFamilyRoster(tx, familyId) {
+			if familyId == user.FamilyId {
+				settled[row.PersonId] = true
+			} else if settled[row.PersonId] {
+				continue
+			}
+			if !row.Extended {
+				immediate[row.PersonId] = true
+			}
+		}
+	}
+	return immediate
+}
+
+// HouseholdPeople is one household's roster with its own choice, which can
+// differ from what the signed-in user sees.
+type HouseholdPeople struct {
+	FamilyId    int    `json:"familyId"`
+	Name        string `json:"name"`
+	PersonIds   []int  `json:"personIds"`
+	ExtendedIds []int  `json:"extendedIds"`
+}
+
+type ListHouseholdPeopleResponse struct {
+	Households []HouseholdPeople `json:"households"`
+}
+
+func householdPeople(tx *vbolt.Tx, familyId int) HouseholdPeople {
+	household := HouseholdPeople{
+		FamilyId: familyId, Name: GetFamily(tx, familyId).Name,
+		PersonIds: []int{}, ExtendedIds: []int{},
+	}
+	for _, row := range GetFamilyRoster(tx, familyId) {
+		household.PersonIds = append(household.PersonIds, row.PersonId)
+		if row.Extended {
+			household.ExtendedIds = append(household.ExtendedIds, row.PersonId)
+		}
+	}
+	return household
+}
+
+// ListHouseholdPeople answers for every household the user belongs to, primary
+// first.
+func ListHouseholdPeople(ctx *vbeam.Context, req Empty) (resp ListHouseholdPeopleResponse, err error) {
+	user, authErr := GetAuthUser(ctx)
+	if authErr != nil {
+		err = ErrAuthFailure
+		return
+	}
+	resp.Households = []HouseholdPeople{}
+	for _, familyId := range familiesVisibleTo(ctx.Tx, user) {
+		resp.Households = append(resp.Households, householdPeople(ctx.Tx, familyId))
+	}
+	return
+}
+
+type SetPeopleExtendedRequest struct {
+	FamilyId  int   `json:"familyId"`
+	PersonIds []int `json:"personIds"`
+	Extended  bool  `json:"extended"`
+}
+
+type SetPeopleExtendedResponse struct {
+	Household HouseholdPeople `json:"household"`
+}
+
+// SetPeopleExtended moves people between a household's immediate and extended
+// family. It moves everyone named or nobody.
+func SetPeopleExtended(ctx *vbeam.Context, req SetPeopleExtendedRequest) (resp SetPeopleExtendedResponse, err error) {
+	user, authErr := GetAuthUser(ctx)
+	if authErr != nil {
+		err = ErrAuthFailure
+		return
+	}
+	familyId, err := ResolveActingFamily(ctx.Tx, user, req.FamilyId, AccessAdmin)
+	if err != nil {
+		return
+	}
+
+	vbeam.UseWriteTx(ctx)
+	roster := make(map[int]PersonFamily)
+	for _, row := range GetFamilyRoster(ctx.Tx, familyId) {
+		roster[row.PersonId] = row
+	}
+	for _, personId := range req.PersonIds {
+		if _, onRoster := roster[personId]; !onRoster {
+			err = ErrPersonNotOnRoster
+			return
+		}
+	}
+	for _, personId := range req.PersonIds {
+		row := roster[personId]
+		row.Extended = req.Extended
+		vbolt.Write(ctx.Tx, PersonFamilyBkt, row.Id, &row)
+	}
+	resp.Household = householdPeople(ctx.Tx, familyId)
+	vbolt.TxCommit(ctx.Tx)
+	return
+}
