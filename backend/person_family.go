@@ -110,6 +110,15 @@ func SetPersonFamilyRelationshipTx(tx *vbolt.Tx, personId int, familyId int, rel
 	return row
 }
 
+func setPersonFamilyExtendedTx(tx *vbolt.Tx, personId int, familyId int, extended bool) {
+	row, found := FindPersonFamily(tx, personId, familyId)
+	if !found || row.Extended == extended {
+		return
+	}
+	row.Extended = extended
+	vbolt.Write(tx, PersonFamilyBkt, row.Id, &row)
+}
+
 func RemovePersonFromFamilyTx(tx *vbolt.Tx, personId int, familyId int) error {
 	person := GetPersonById(tx, personId)
 	if person.Id == 0 {
