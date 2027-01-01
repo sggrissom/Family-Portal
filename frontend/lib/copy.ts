@@ -39,7 +39,7 @@ export const copy = {
       activities: "Seasons, meets and results",
       interviews: "Same questions each year",
       books: "Turn memories into a story",
-      sameAge: "Everyone at one age",
+      sameAge: "Family at one age",
       chat: "Family messages",
       people: "Immediate and extended family",
     } as Record<string, string>,
@@ -592,8 +592,7 @@ export const copy = {
     photoCount: (n: number) => (n === 1 ? "1 photo" : `${n} photos`),
     momentCount: (n: number) => (n === 1 ? "1 moment" : `${n} moments`),
     measuredThen: "Measured",
-    othersAtAge: (age: number) =>
-      age === 0 ? "Everyone in their first year" : `Everyone at ${age}`,
+    othersAtAge: (age: number) => (age === 0 ? "Family in their first year" : `Family at ${age}`),
     oftenWith: "Often photographed with",
     openInPhotos: "Open in Photos →",
     metric: "Measurement",

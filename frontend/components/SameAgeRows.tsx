@@ -124,7 +124,14 @@ export const SameAgeStrip = ({ data, today, exceptPersonId }: SameAgeStripProps)
     <section className="same-age-strip">
       <div className="same-age-strip-head">
         <h2>{copy.sameAge.atThisAge(ageTitle(data.ageMonths))}</h2>
-        <a href={sameAgePath(data.ageMonths, data.fromPersonId, "details")}>
+        <a
+          href={sameAgePath(
+            data.ageMonths,
+            data.fromPersonId,
+            "details",
+            others.some(r => r.person.extended)
+          )}
+        >
           {copy.sameAge.seeAll}
         </a>
       </div>

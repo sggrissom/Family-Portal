@@ -86,6 +86,7 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
         ageMonths: null,
         fromPersonId: personId,
         today: localDateString(new Date()),
+        immediateOnly: false,
       }),
       server.GetPersonPhotoInsights({ personId }),
       server.GetPersonInterviews({ personId }),
@@ -661,7 +662,16 @@ const SameAgeCard = ({
         );
       })}
     </ul>
-    <a href={sameAgePath(ageMonths, personId, "details")}>{copy.sameAge.seeAll}</a>
+    <a
+      href={sameAgePath(
+        ageMonths,
+        personId,
+        "details",
+        rows.some(r => r.person.extended)
+      )}
+    >
+      {copy.sameAge.seeAll}
+    </a>
   </div>
 );
 

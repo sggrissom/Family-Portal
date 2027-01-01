@@ -98,6 +98,7 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
             ageMonths: childAge,
             fromPersonId: childId,
             today: localDateString(new Date()),
+            immediateOnly: false,
           })
         : Promise.resolve([null, ""] as rpc.Response<server.GetSameAgeResponse>),
       isVideo
