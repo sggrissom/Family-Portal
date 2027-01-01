@@ -1567,6 +1567,7 @@ export interface GetDashboardRequest {
 export interface GetDashboardResponse {
     today: string
     people: Person[]
+    canChoosePeople: boolean
     relations: Relation[]
     families: FamilyLabel[]
     nudges: DashboardNudge[]
