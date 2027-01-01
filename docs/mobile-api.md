@@ -1185,12 +1185,12 @@ add sheet offers the first two as Result shortcuts.
 ### `GetSameAge`
 
 ```json
-{"ageMonths": 40, "fromPersonId": 7, "today": "2026-09-27"}
+{"ageMonths": 40, "fromPersonId": 7, "today": "2026-09-27", "immediateOnly": true}
 ```
 
 ```json
 {
-  "ageMonths": 40, "fromPersonId": 7, "maxAgeMonths": 120,
+  "ageMonths": 40, "fromPersonId": 7, "maxAgeMonths": 120, "peopleCount": 4, "moreFamilyCount": 2,
   "rows": [{"person": Person, "date": "2019-12-04T00:00:00Z", "height": GrowthData | null, "weight": GrowthData | null, "milestones": [Milestone], "photoIds": [1, 2]}]
 }
 ```
@@ -1202,6 +1202,17 @@ add sheet offers the first two as Result shortcuts.
   oldest age anyone has reached, which is as far as stepping older goes.
 - One row per person who has reached the age, anchor first, linked households
   included. Pregnancies and people without a birthday are never rows.
+- `immediateOnly: true` compares immediate people, plus `fromPersonId` even
+  when they are extended. It applies to the rows, `peopleCount`,
+  `maxAgeMonths`, the default person and age, and the `availableAges` and
+  `portraitAges` that `includeAvailableAges` asks for. If nobody immediate can
+  be compared, everyone is. Leave it out, or send `false`, to compare everyone,
+  as before the field existed.
+- `moreFamilyCount` is how many people `immediateOnly` leaves out, the same
+  whether or not it was sent. Offer **More family** when it is above zero. When
+  switching, ask for the ages again and send the `fromPersonId` the screen was
+  opened with, not the one the response settled on, which may be an extended
+  person nobody chose.
 - Photos and milestones count within half an age step either side of the day
   the person reached the age; height and weight are the nearest within a
   whole step. The step is a month under two, three months to six, six after.

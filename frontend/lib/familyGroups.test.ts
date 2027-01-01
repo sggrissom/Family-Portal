@@ -141,6 +141,12 @@ describe("chipOrder", () => {
     expect(order.map(p => p.name)).toEqual(["Ann", "Ben", "Dad", "Mom", "Gran", "Loner", "Cousin"]);
   });
 
+  it("puts immediate people first, wherever they live", () => {
+    const uncle = { ...person(9, "Uncle", "1985-01-01"), extended: true };
+    const order = chipOrder([uncle, cousin, dad, ann], [parent(1, 3)], 1);
+    expect(order.map(p => p.name)).toEqual(["Ann", "Dad", "Cousin", "Uncle"]);
+  });
+
   it("puts an expected baby first when asked to", () => {
     const order = chipOrder([dad, ann, due], [parent(1, 3)], 1, { includeUnborn: true });
     expect(order.map(p => p.name)).toEqual(["Due", "Ann", "Dad"]);

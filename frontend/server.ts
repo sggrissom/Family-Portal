@@ -1612,6 +1612,7 @@ export interface GetSameAgeRequest {
     ageMonths: number | null
     fromPersonId: number
     today: string
+    immediateOnly: boolean
 }
 
 export interface GetSameAgeResponse {
@@ -1621,6 +1622,7 @@ export interface GetSameAgeResponse {
     ageMonths: number
     fromPersonId: number
     maxAgeMonths: number
+    moreFamilyCount: number
     rows: SameAgeRow[]
 }
 

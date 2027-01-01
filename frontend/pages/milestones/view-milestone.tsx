@@ -50,6 +50,7 @@ export async function fetch(
         ageMonths: age,
         fromPersonId: person.id,
         today: localDateString(new Date()),
+        immediateOnly: false,
       });
     }
   }
