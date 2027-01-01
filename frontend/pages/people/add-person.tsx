@@ -196,7 +196,7 @@ async function onAddPersonClicked(form: AddPersonForm, event: Event) {
       form.birth = newBirthForm();
       form.familyId = 0;
 
-      navigate("/dashboard");
+      navigate(form.extended ? "/people" : "/dashboard");
     } else {
       form.error = err || "Failed to add family member";
     }
@@ -242,11 +242,7 @@ const AddPersonPage = ({
         <p>Add a new person to your family</p>
       </div>
 
-      {form.success && (
-        <div className="success-message">
-          Family member added successfully! Redirecting to dashboard...
-        </div>
-      )}
+      {form.success && <div className="success-message">Family member added successfully!</div>}
 
       <FormError message={form.error} />
 
