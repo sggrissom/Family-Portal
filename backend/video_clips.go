@@ -218,9 +218,9 @@ type ListVideoClipsResponse struct {
 	People []ClipPersonChoice `json:"people"`
 }
 
-func videoCastIds(tx *vbolt.Tx, videoId int) map[int]bool {
+func performanceCastIds(tx *vbolt.Tx, photoId int) map[int]bool {
 	var joinIds []int
-	vbolt.ReadTermTargets(tx, AppearancePhotoByPhotoIndex, videoId, &joinIds, vbolt.Window{})
+	vbolt.ReadTermTargets(tx, AppearancePhotoByPhotoIndex, photoId, &joinIds, vbolt.Window{})
 	cast := map[int]bool{}
 	for _, joinId := range joinIds {
 		var join AppearancePhoto
@@ -235,7 +235,7 @@ func videoCastIds(tx *vbolt.Tx, videoId int) map[int]bool {
 }
 
 func clipPersonChoices(tx *vbolt.Tx, video Image) []ClipPersonChoice {
-	cast := videoCastIds(tx, video.Id)
+	cast := performanceCastIds(tx, video.Id)
 	choices := []ClipPersonChoice{}
 	for _, person := range GetFamilyPeople(tx, video.FamilyId) {
 		choices = append(choices, ClipPersonChoice{Id: person.Id, Name: person.Name, InCast: cast[person.Id]})
