@@ -455,7 +455,9 @@ func TestMergeKeepsTheSurvivorsGroup(t *testing.T) {
 				moveTo(t, fx.both, familyId, c.dupExtended, duplicate.Id)
 			}
 
-			mergeInto(t, fx, duplicate, fx.shared)
+			if got := mergeInto(t, fx, duplicate, fx.shared).Extended; got != c.survivorExtended {
+				t.Errorf("returned survivor extended = %v, want %v", got, c.survivorExtended)
+			}
 
 			for familyId, extended := range householdGroups(t, fx.both, fx.shared.Id) {
 				if extended != c.survivorExtended {
@@ -504,13 +506,15 @@ func addDuplicate(t *testing.T, fx personFamilyFixture, alsoOn int) (duplicate P
 	return
 }
 
-func mergeInto(t *testing.T, fx personFamilyFixture, duplicate, survivor Person) {
+func mergeInto(t *testing.T, fx personFamilyFixture, duplicate, survivor Person) Person {
 	t.Helper()
-	if err := callMergePeople(t, fx.db, fx.both, MergePeopleRequest{
+	resp, err := callMergePeople(t, fx.db, fx.both, MergePeopleRequest{
 		SourcePersonId: duplicate.Id, TargetPersonId: survivor.Id,
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("MergePeople: %v", err)
 	}
+	return resp.TargetPerson
 }
 
 // householdGroups is whether each of the user's households has the person as

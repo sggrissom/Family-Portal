@@ -350,7 +350,7 @@ func TestMergeRefusesDifferentHomeFamilies(t *testing.T) {
 		vbolt.TxCommit(tx)
 	})
 
-	err := callMergePeople(t, fx.db, fx.both, MergePeopleRequest{
+	_, err := callMergePeople(t, fx.db, fx.both, MergePeopleRequest{
 		SourcePersonId: inB.Id, TargetPersonId: fx.shared.Id,
 	})
 	if err == nil {
@@ -385,7 +385,7 @@ func TestMergeUnionsRosters(t *testing.T) {
 		vbolt.TxCommit(tx)
 	})
 
-	if err := callMergePeople(t, fx.db, fx.both, MergePeopleRequest{
+	if _, err := callMergePeople(t, fx.db, fx.both, MergePeopleRequest{
 		SourcePersonId: duplicate.Id, TargetPersonId: fx.shared.Id,
 	}); err != nil {
 		t.Fatalf("same-family merge: %v", err)
@@ -406,7 +406,7 @@ func TestMergeUnionsRosters(t *testing.T) {
 	})
 }
 
-func callMergePeople(t *testing.T, db *vbolt.DB, user User, req MergePeopleRequest) (err error) {
+func callMergePeople(t *testing.T, db *vbolt.DB, user User, req MergePeopleRequest) (resp MergePeopleResponse, err error) {
 	t.Helper()
 	token, tokenErr := generateAuthJwt(user, httptest.NewRecorder())
 	if tokenErr != nil {
@@ -414,7 +414,7 @@ func callMergePeople(t *testing.T, db *vbolt.DB, user User, req MergePeopleReque
 	}
 	vbolt.WithWriteTx(db, func(tx *vbolt.Tx) {
 		ctx := &vbeam.Context{Tx: tx, Token: token}
-		_, err = MergePeople(ctx, req)
+		resp, err = MergePeople(ctx, req)
 	})
 	return
 }

@@ -1007,7 +1007,7 @@ Each household chooses which people appear by default: **immediate** people do,
 from relationships.
 
 Every `Person` in `ListPeople`, `GetDashboard`, `GetFamilyTimeline`,
-`GetPerson`, `AddPerson`, `UpdatePerson`, `GetFamilyInterviews`,
+`GetPerson`, `AddPerson`, `UpdatePerson`, `MergePeople`, `GetFamilyInterviews`,
 `GetFaceReview` and `GetPhotoFaces`, and every choice in `ListVideoClips`,
 carries `extended`, already resolved for the signed-in user. The primary
 household's choice wins for anyone on its roster; anyone else is immediate if
