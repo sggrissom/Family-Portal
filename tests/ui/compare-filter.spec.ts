@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 
 let pageErrors: string[] = [];
@@ -149,18 +148,17 @@ test("History, Search and the photo library hide nobody and list immediate peopl
   page,
 }) => {
   const { cleo } = await familyWithACousin(page);
-  const upload = await page.request.post("/api/upload-photo", {
-    multipart: {
-      photo: {
-        name: "fence.jpg",
-        mimeType: "image/jpeg",
-        buffer: readFileSync("backend/seedphotos/bubbles-park.jpg"),
-      },
-      title: "Cleo at the fence",
-      personIds: JSON.stringify([cleo]),
-    },
-  });
-  expect(upload.ok(), await upload.text()).toBe(true);
+  const uploaded = await page.evaluate(async personId => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 64;
+    canvas.getContext("2d")!.fillRect(0, 0, 32, 32);
+    const photo = await new Promise<Blob | null>(done => canvas.toBlob(done, "image/png"));
+    const form = new FormData();
+    form.append("photo", photo!, "fence.png");
+    form.append("personIds", JSON.stringify([personId]));
+    return (await fetch("/api/upload-photo", { method: "POST", body: form })).status;
+  }, cleo);
+  expect(uploaded).toBe(200);
 
   await page.goto("/history");
   await expect(page.getByText("Cleo climbed the fence")).toBeVisible();
