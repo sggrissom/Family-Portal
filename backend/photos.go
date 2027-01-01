@@ -321,6 +321,13 @@ func GetPhotoPersonsByPhoto(tx *vbolt.Tx, photoId int) (photoPersons []PhotoPers
 	return
 }
 
+func taggedPersonIds(tx *vbolt.Tx, photoId int) (personIds []int) {
+	for _, pp := range GetPhotoPersonsByPhoto(tx, photoId) {
+		personIds = append(personIds, pp.PersonId)
+	}
+	return
+}
+
 func GetPhotoPersonsByPerson(tx *vbolt.Tx, personId int) (photoPersons []PhotoPerson) {
 	var photoPersonIds []int
 	vbolt.ReadTermTargets(tx, PhotoPersonByPersonIndex, personId, &photoPersonIds, vbolt.Window{})

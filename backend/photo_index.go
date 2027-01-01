@@ -215,6 +215,9 @@ type photoListing struct {
 	newest    photoKey
 	oldest    int64
 	exactOnly bool
+	// homeFor, when not nil, is the user's ImmediatePeople and keeps only
+	// photos that belong on Home.
+	homeFor map[int]bool
 	// windowStart and windowEnd are the date filter as civil days, half-open;
 	// empty when there is no filter.
 	windowStart string
@@ -366,7 +369,7 @@ func (l photoListing) passes(image Image) bool {
 			return false
 		}
 	}
-	return true
+	return l.homeFor == nil || photoBelongsOnHome(l.tx, l.homeFor, image.Id)
 }
 
 func (l photoListing) inWindow(image Image) bool {
