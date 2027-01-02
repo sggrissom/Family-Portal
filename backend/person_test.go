@@ -181,29 +181,29 @@ func TestCalculatePersonAgePregnancyPastDue(t *testing.T) {
 	}
 }
 
-func TestCalculateAgeCurrentTime(t *testing.T) {
+func TestPersonAgeToday(t *testing.T) {
 	now := time.Now()
 
 	twentyYearsAgo := now.AddDate(-20, 0, 0)
-	age := calculateAge(twentyYearsAgo)
+	age := personAge(Person{Birthday: twentyYearsAgo})
 	expected := "20 years"
 
 	if age != expected {
-		t.Errorf("calculateAge for someone born exactly 20 years ago should be %q, got %q", expected, age)
+		t.Errorf("personAge for someone born exactly 20 years ago should be %q, got %q", expected, age)
 	}
 
 	oneDayAgo := now.AddDate(0, 0, -1)
-	age = calculateAge(oneDayAgo)
+	age = personAge(Person{Birthday: oneDayAgo})
 	if age != "< 1 month" {
-		t.Errorf("calculateAge for someone born 1 day ago should be \"< 1 month\", got %q", age)
+		t.Errorf("personAge for someone born 1 day ago should be \"< 1 month\", got %q", age)
 	}
 
 	oneYearOneDayAgo := now.AddDate(-1, 0, -1)
-	age = calculateAge(oneYearOneDayAgo)
+	age = personAge(Person{Birthday: oneYearOneDayAgo})
 	expected = "1 year"
 
 	if age != expected {
-		t.Errorf("calculateAge for someone born 1 year and 1 day ago should be %q, got %q", expected, age)
+		t.Errorf("personAge for someone born 1 year and 1 day ago should be %q, got %q", expected, age)
 	}
 }
 

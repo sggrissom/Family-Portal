@@ -1079,6 +1079,36 @@ the checkbox only when the record is already flagged or the date is in the
 future, which is the rule a client should mirror rather than showing it against
 every adult.
 
+### Birth dates
+
+`Person.statedBirth` is the birth date as exactly as the family knows it:
+`{kind, value}` (`backend/stated_date.go`).
+
+| `kind` | `value` |
+| --- | --- |
+| `"day"` | `"1950-05-03"` |
+| `"month"` | `"1950-05"` |
+| `"year"`, `"around"` | `"1950"` |
+| `"unknown"` | `""` |
+
+`birthday` is set only when `kind` is `"day"`. Otherwise it is year 0001, as any
+missing date is, and no screen should read a day from it. `age` counts from the
+first of the month for a month (`"about "` in front below two years), and is
+`""` for a year, around a year or unknown. Show "Born 1950" for a year or around
+a year, and nothing for unknown.
+
+`AddPersonRequest` and `UpdatePersonRequest` take an optional `statedBirth`,
+which replaces `birthdate`. It can't be in the future, and someone flagged
+`isPregnancy` needs a `"day"`, their due date.
+
+**A client that omits `statedBirth` can't damage an incomplete birth date.**
+`UpdatePerson` then keeps a stored birth date that isn't a full date and ignores
+`birthdate`, whatever it is, even blank. For everyone else `birthdate` works as
+it always has. Send `statedBirth` as soon as a build can edit it.
+
+Making a full birthday less exact leaves measurements taken that day where they
+are, as ordinary measurements.
+
 ### Birth details
 
 `AddPersonRequest` and `UpdatePersonRequest` take optional `birthTime`
@@ -1092,9 +1122,9 @@ clears a time or place, and `{value: 0}` removes a measurement.
 `Person`: they are ordinary growth records dated on the birthday, so they come
 back in `growthData` and appear on every growth chart at day zero. Editing or
 deleting one of those records from a growth screen edits the birth measurement.
-Correcting the birthday moves every growth record on the old birthday to the
+Correcting one full birthday to another moves every growth record on the old birthday to the
 new one. Someone still flagged `isPregnancy` gets no birth details; the fields
-are ignored.
+are ignored. Without a full birthday only `birthPlace` is used.
 
 ---
 
@@ -1434,14 +1464,16 @@ roster or deleting a photo drops them from it right away.
 - `GetFamilyPageSettings { familyId }` needs contribute access (0 means the
   primary family). It returns what is published, or defaults if nothing is,
   plus `people`: the roster with each person's `ageYears` (null for
-  pregnancies and missing birthdays) and usable profile photo. `canEdit` is
+  pregnancies and anyone without a full birthday) and usable profile photo. `canEdit` is
   true for admins.
 - `PublishFamilyPage { familyId, settings }` and `UnpublishFamilyPage
   { familyId }` need admin access, and both return the same view. The slug is 3
   to 40 lowercase letters, digits and single hyphens, is unique across the
   install, and can't be a reserved word. Members are roster people at most
   once (20 at most). A blank shown name becomes the person's first name.
-  `showAge` publishes a whole-years age and never the birth date. Photos must be
+  `showAge` publishes a whole-years age and never the birth date. The
+  age disappears, without publishing again, once the person no longer has a full
+  birthday. Photos must be
   finished, non-video images owned by this family. Publishing again replaces
   the snapshot, and a new slug frees the old one at once. Unpublishing deletes
   the page.

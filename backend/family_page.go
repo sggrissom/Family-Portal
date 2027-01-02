@@ -305,9 +305,11 @@ func GetPublicFamilyPage(ctx *vbeam.Context, req GetPublicFamilyPageRequest) (re
 			continue
 		}
 		out := PublicFamilyPageMember{
-			Name:     member.Name,
-			Line:     member.Line,
-			AgeYears: familyPageAge(member.Birthday, now),
+			Name: member.Name,
+			Line: member.Line,
+		}
+		if person := GetPersonById(ctx.Tx, member.PersonId); !person.IsPregnancy && !person.Birthday.IsZero() {
+			out.AgeYears = familyPageAge(member.Birthday, now)
 		}
 		if familyPagePhotoOk(ctx.Tx, page.FamilyId, member.PhotoId) {
 			out.PhotoUrl = familyPageAssetURL(page.Slug, "person", i)

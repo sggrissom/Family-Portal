@@ -267,7 +267,7 @@ func bookSourcesTx(tx *vbolt.Tx, user User, familyId int, people []Person, start
 	recordInRange := func(rt RecordTime) bool { return rt.OverlapsTimes(start, limit) }
 	selected := map[int]bool{}
 	for _, person := range people {
-		person.Age = calculatePersonAge(person.Birthday, person.IsPregnancy)
+		person.Age = personAge(person)
 		sources.People = append(sources.People, person)
 		selected[person.Id] = true
 	}

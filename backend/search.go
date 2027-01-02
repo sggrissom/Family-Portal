@@ -284,7 +284,7 @@ func (s *searcher) matchPeople(parsed parsedSearch, terms []string) []Person {
 			return
 		}
 		added[p.Id] = true
-		p.Age = calculatePersonAge(p.Birthday, p.IsPregnancy)
+		p.Age = personAge(p)
 		out = append(out, p)
 	}
 	for _, id := range parsed.PersonIds {

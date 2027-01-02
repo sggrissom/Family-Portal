@@ -453,7 +453,7 @@ func GetMilestoneMatches(ctx *vbeam.Context, req GetMilestoneMatchesRequest) (re
 			continue
 		}
 		match := theirs[i].milestone
-		other.Age = calculateAge(other.Birthday)
+		other.Age = personAge(other)
 		resp.Matches = append(resp.Matches, MilestoneMatch{
 			Person: other, Milestone: match, AgeMonths: exactAgeInMonths(other, match.RecordTime, match.MilestoneDate),
 		})

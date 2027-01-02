@@ -45,16 +45,20 @@ func validateBirthDetails(d BirthDetails) error {
 
 // applyBirthDetails stores the time and place on the person. Weight and length
 // are growth records on the birthday, so the growth chart starts at day zero.
-// Someone not yet born has no birth details.
+// Someone not yet born has no birth details, and only a full birthday has a
+// time, weight or length.
 func applyBirthDetails(tx *vbolt.Tx, person *Person, userId int, d BirthDetails) {
 	if person.IsPregnancy {
 		return
 	}
-	if d.BirthTime != nil {
-		person.BirthTime = *d.BirthTime
-	}
 	if d.BirthPlace != nil {
 		person.BirthPlace = strings.TrimSpace(*d.BirthPlace)
+	}
+	if _, full := person.birth().Day(); !full {
+		return
+	}
+	if d.BirthTime != nil {
+		person.BirthTime = *d.BirthTime
 	}
 	if d.BirthWeight != nil {
 		setBirthMeasurement(tx, *person, userId, Weight, *d.BirthWeight)
