@@ -99,6 +99,12 @@ func seedArchiveFamily(t *testing.T, tx *vbolt.Tx, fx *archiveFixture) {
 	must(err)
 	ben := s.person(familyId, "Ben", Male, "2018-06-01")
 	s.pregnancy(familyId, "Bump", time.Now().AddDate(0, 3, 0).Format("2006-01-02"))
+	died := true
+	_, err = AddPersonTx(tx, AddPersonRequest{
+		Name: "Pearl", Gender: int(Female), StatedBirth: &StatedDate{Kind: StatedAround, Value: "1931"},
+		DeathDetails: DeathDetails{Died: &died, StatedDeath: &StatedDate{Kind: StatedMonth, Value: "2004-06"}},
+	}, familyId)
+	must(err)
 	s.relate(ben, ada, RelationSibling)
 	setPersonFamilyExtendedTx(tx, ben.Id, familyId, true)
 

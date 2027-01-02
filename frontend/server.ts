@@ -6,6 +6,7 @@ export const StatedChild: StatedRelation = 1;
 export const StatedParent: StatedRelation = 2;
 export const StatedSibling: StatedRelation = 3;
 export const StatedPartner: StatedRelation = 4;
+export const StatedFormerPartner: StatedRelation = 5;
 
 export type TranscriptStatus = number;
 export const TranscriptDone: TranscriptStatus = 0;
@@ -41,6 +42,7 @@ export type RelationKind = number;
 export const RelationParent: RelationKind = 0;
 export const RelationSibling: RelationKind = 1;
 export const RelationPartner: RelationKind = 2;
+export const RelationFormerPartner: RelationKind = 3;
 
 export type BookItemKind = number;
 export const BookItemMilestone: BookItemKind = 0;
@@ -301,6 +303,7 @@ export interface AddPersonRequest {
     name: string
     gender: number
     birthdate: string
+    statedBirth: StatedDate | null
     isPregnancy: boolean
     familyId: number
     extended: boolean
@@ -308,6 +311,8 @@ export interface AddPersonRequest {
     birthPlace: string | null
     birthWeight: CheckupValue | null
     birthLength: CheckupValue | null
+    died: boolean | null
+    statedDeath: StatedDate | null
     stated: StatedRelation
     anchorId: number
     additionalAnchorIds: number[]
@@ -337,11 +342,14 @@ export interface UpdatePersonRequest {
     name: string
     gender: number
     birthdate: string
+    statedBirth: StatedDate | null
     isPregnancy: boolean
     birthTime: string | null
     birthPlace: string | null
     birthWeight: CheckupValue | null
     birthLength: CheckupValue | null
+    died: boolean | null
+    statedDeath: StatedDate | null
 }
 
 export interface ListHouseholdPeopleResponse {
@@ -2300,6 +2308,16 @@ export interface BirthDetails {
     birthLength: CheckupValue | null
 }
 
+export interface StatedDate {
+    kind: string
+    value: string
+}
+
+export interface DeathDetails {
+    died: boolean | null
+    statedDeath: StatedDate | null
+}
+
 export interface CheckupValue {
     value: number
     unit: string
@@ -2311,6 +2329,9 @@ export interface Person {
     name: string
     gender: GenderType
     birthday: string
+    statedBirth: StatedDate
+    died: boolean
+    statedDeath: StatedDate
     age: string
     profilePhotoId: number
     profileCropX: number
@@ -2463,6 +2484,7 @@ export interface RecordTime {
     start: string
     end: string
     resolved: boolean
+    rangeEstimated: boolean
     resolverVersion: number
 }
 
@@ -3082,6 +3104,9 @@ export interface ImportPerson {
     ProfileCropScale: number
     IsPregnancy: boolean
     Extended: boolean
+    StatedBirth: StatedDate | null
+    Died: boolean
+    StatedDeath: StatedDate | null
 }
 
 export interface PersonMatch {

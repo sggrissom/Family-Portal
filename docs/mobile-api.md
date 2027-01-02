@@ -343,9 +343,9 @@ Milestones (`AddMilestone`, `UpdateMilestone`), photo edits (`UpdatePhoto`),
 `UpdateGrowthData`) and historical interviews (`SaveHistoricalInterview`,
 `ImportInterviews`) take a `recordTime`; `UpdatePhoto` without one leaves the
 date alone. A growth record or historical interview accepts only an exact day
-or an age in years or years and months, anchored on that same person, and is
-stored on the one day it names. `StartInterview` and `UpdateInterview` take a
-`date` (`"YYYY-MM-DD"`), which is required.
+or an age in years or years and months, anchored on that same person, who needs
+a full birthday, and is stored on the one day it names. `StartInterview` and
+`UpdateInterview` take a `date` (`"YYYY-MM-DD"`), which is required.
 
 **Send the device's local calendar day.** The server is not in the user's time
 zone; it accepts a day up to tomorrow in UTC so a device east of UTC can send
@@ -941,18 +941,34 @@ responses carry `createdBy` alone; resolve it against `ListFamilyMembers`.
 
 ## 11. Relationships
 
-Only three edge kinds are ever stored — `RelationParent` (0), `RelationSibling`
-(1), `RelationPartner` (2), as `Relation{id, fromId, toId, kind}`
-(`backend/relation.go`). A parent edge is directed, `fromId` being the parent;
-sibling and partner edges are undirected and may arrive either way round. Every
-other word the app shows — grandmother, cousin, stepson, sister-in-law — is the
-server walking those edges, never something a client derives.
+Only four edge kinds are ever stored — `RelationParent` (0), `RelationSibling`
+(1), `RelationPartner` (2), `RelationFormerPartner` (3), as
+`Relation{id, fromId, toId, kind}` (`backend/relation.go`). Drop an edge whose
+kind you don't know rather than guessing or failing the sync. A parent edge is
+directed, `fromId` being the parent; the other kinds are undirected and may
+arrive either way round. Every other word the app shows — grandmother, cousin,
+stepson, sister-in-law — is the server walking those edges, never something a
+client derives.
+
+Names reach as far as great-grandparents and great-grandchildren, great-aunts
+and great-uncles, and grandnieces and grandnephews; anyone further out has no
+label. When two names fit, the closer one is sent.
 
 **Direction rides on the wire.** `AddPerson` and `AddRelation` take `stated`
-(`StatedRelation`: none 0, child 1, parent 2, sibling 3, partner 4), which names
-what the *new or subject* person is to `anchorId`. The server picks the edge and
-its direction from that, so the client never has to decide which way round it
-was said.
+(`StatedRelation`: none 0, child 1, parent 2, sibling 3, partner 4, former
+partner 5), which names what the *new or subject* person is to `anchorId`. The
+server picks the edge and its direction from that, so the client never has to
+decide which way round it was said.
+
+**Two people are partners or former partners, never both.** To change one to the
+other, call `AddRelation` for the same pair with the other `stated`; there is no
+need to remove first. The edge keeps its `id` and changes `kind`, so update a
+cached edge even when its `id` is already known.
+
+A former partner is labelled "former husband", "former wife" or "former partner"
+and gets the `extended` group from `GetRelationLabels`. No step or in-law label
+passes through them. Parent edges are untouched, so shared children keep both
+parents.
 
 ### Reading a person's relationships
 
@@ -985,7 +1001,8 @@ Nothing is inferred from a partner. Treating a partner's child as your own would
 be silent and unrefusable, and the step-family case is exactly where it is
 wrong; every edge stays stated and removable. The suggestions worth offering are
 therefore the client's to compose: a child's other parent (the anchor's
-partners, worth preselecting when there is exactly one), and the anchor's
+partners, worth preselecting when there is exactly one, then their former
+partners, never preselected), and the anchor's
 siblings for a stated parent or sibling. `frontend/lib/relations.ts` is the
 reference implementation.
 
@@ -999,6 +1016,21 @@ half-siblings break it. That is why the co-anchor list exists.
 the caller cannot see are omitted, so a client can treat every `fromId` and
 `toId` as resolvable against the people in the same response. A client syncing
 through `GetFamilyTimeline` alone gets the graph without a second call.
+
+### Who a family tree can't reach
+
+`GetRelationLabels` can name someone no visible edge leads to, such as a cousin
+shared without the aunt between you. A tree centered on one person lists them
+from `ListPeople` and that person's labels, skipping the centered person and
+anyone a chain of visible edges connects to them:
+
+- **Also related:** has a label for the centered person. Show the label and
+  nothing about why no line is drawn: that would reveal a hidden relative.
+- **Not connected yet:** no visible edge to anyone, no label for the centered
+  person, and no `relationship` of their own. A contributor in that person's
+  household can link them with `AddRelation`.
+
+`offTree` in `frontend/lib/familyTree.ts` is the reference.
 
 ### Immediate and extended family
 
@@ -1066,6 +1098,99 @@ the checkbox only when the record is already flagged or the date is in the
 future, which is the rule a client should mirror rather than showing it against
 every adult.
 
+### Birth dates
+
+`Person.statedBirth` is the birth date as exactly as the family knows it:
+`{kind, value}` (`backend/stated_date.go`).
+
+| `kind` | `value` |
+| --- | --- |
+| `"day"` | `"1950-05-03"` |
+| `"month"` | `"1950-05"` |
+| `"year"`, `"around"` | `"1950"` |
+| `"unknown"` | `""` |
+
+`birthday` is set only when `kind` is `"day"`. Otherwise it is year 0001, as any
+missing date is, and no screen should read a day from it. `age` counts from the
+first of the month for a month (`"about "` in front below two years), and is
+`""` for a year, around a year or unknown. Show "Born 1950" for a year or around
+a year, and nothing for unknown.
+
+`AddPersonRequest` and `UpdatePersonRequest` take an optional `statedBirth`,
+which replaces `birthdate`. It can't be in the future, and someone flagged
+`isPregnancy` needs a `"day"`, their due date.
+
+**A client that omits `statedBirth` can't damage an incomplete birth date.**
+`UpdatePerson` then keeps a stored birth date that isn't a full date and ignores
+`birthdate`, whatever it is, even blank. For everyone else `birthdate` works as
+it always has. Send `statedBirth` as soon as a build can edit it.
+
+Making a full birthday less exact leaves measurements taken that day where they
+are, as ordinary measurements.
+
+**An age on a photo or moment** is exact only when the birth date allows it.
+For a record on one exact day, count from the earliest day `statedBirth` allows:
+
+| `kind`               | Shown                                                                      |
+| -------------------- | -------------------------------------------------------------------------- |
+| `"day"`              | `5 yr 2 mo`                                                                |
+| `"month"`            | the same from two years up, `about 15 mo` below, `under 1 mo` in the first |
+| `"year"`, `"around"` | `about 7`, `under 1` in the first year                                     |
+| `"unknown"`          | nothing                                                                    |
+
+Show nothing for a record before the earliest day, or for someone flagged
+`isPregnancy`. An approximate record keeps its own wording and has no age.
+`frontend/lib/recordAge.ts` is the reference.
+
+**A photo or moment dated by age** (`basis: "age"`) resolves from any birth date
+but unknown. `start` is the age counted from the earliest day of birth and `end`
+from the latest, so age 7 for someone born in 1950 is `1957-01-01` to
+`1958-12-31`, `end` excluded. Around a year resolves like that year with
+`recordTime.rangeEstimated` true: the range is an estimate, though the family
+stated the age plainly (`estimated` is still theirs). Correcting the birth date
+re-resolves these records; refetch them after `UpdatePerson`. The shared cases are
+in `frontend/lib/recordTimeFixtures.json`, where `birth` is a `statedBirth` and
+`birthday` is shorthand for a full one.
+
+Growth records and historical interviews by age still need a full birthday and
+are refused with "Add a full birthday to date this by age".
+
+`MergePeople` keeps the target's birth date unless it is `"unknown"` and the
+source's isn't. The target then takes the source's `statedBirth`, `birthday` and
+`isPregnancy`, and records dated by the target's age are placed again.
+
+### Deaths
+
+`Person.died` marks someone who has died, and `Person.statedDeath` is the date,
+in the same `{kind, value}` forms as `statedBirth`. It is `"unknown"` with
+`died: true` when the family doesn't know when, and always `"unknown"` with
+`died: false`. Everyone who can see the person gets both, linked households
+included.
+
+`AddPersonRequest` and `UpdatePersonRequest` take optional `died` and
+`statedDeath`. **Absence leaves the stored value alone**, so a build that
+predates them never clears a mark. `died: false` clears the date too, and a
+`statedDeath` for someone not marked as died is ignored. The date can't be in
+the future or wholly before the birth date, and someone flagged `isPregnancy`
+can't be marked.
+
+- `age` is the age at death: `"73 years"`, `"about 73 years"` when the dates
+  leave a year's doubt, or `""` if either date is unknown or a small child's age
+  can't be told. Don't show it as a current age. Show the years known instead,
+  `1931–2004`; the web says "Born 1931, has died", "Died 2004" or "Has died"
+  when one or both are missing.
+- A record dated after the last day `statedDeath` allows has no age. Server
+  ages there are `-1`, as without a birthday. With an unknown death date, ages
+  on records stay.
+- `GetDashboard` has no birthday, measuring or interview nudges for them, and
+  `GetFamilyInterviews` never marks them `due`. They can't be claimed by invite.
+  The public family page gives no age, without publishing again.
+- `MergePeople` keeps the target's death. If it has none, or has no date for it,
+  the target takes the source's. A date that would put the death before the birth
+  is left out.
+- Everything else is unchanged: `extended`, permissions, records, tagging,
+  memories and On This Day. Birthdays shown in a history stop at the death.
+
 ### Birth details
 
 `AddPersonRequest` and `UpdatePersonRequest` take optional `birthTime`
@@ -1079,9 +1204,9 @@ clears a time or place, and `{value: 0}` removes a measurement.
 `Person`: they are ordinary growth records dated on the birthday, so they come
 back in `growthData` and appear on every growth chart at day zero. Editing or
 deleting one of those records from a growth screen edits the birth measurement.
-Correcting the birthday moves every growth record on the old birthday to the
+Correcting one full birthday to another moves every growth record on the old birthday to the
 new one. Someone still flagged `isPregnancy` gets no birth details; the fields
-are ignored.
+are ignored. Without a full birthday only `birthPlace` is used.
 
 ---
 
@@ -1421,14 +1546,16 @@ roster or deleting a photo drops them from it right away.
 - `GetFamilyPageSettings { familyId }` needs contribute access (0 means the
   primary family). It returns what is published, or defaults if nothing is,
   plus `people`: the roster with each person's `ageYears` (null for
-  pregnancies and missing birthdays) and usable profile photo. `canEdit` is
+  pregnancies, anyone without a full birthday and anyone who has died) and usable profile photo. `canEdit` is
   true for admins.
 - `PublishFamilyPage { familyId, settings }` and `UnpublishFamilyPage
   { familyId }` need admin access, and both return the same view. The slug is 3
   to 40 lowercase letters, digits and single hyphens, is unique across the
   install, and can't be a reserved word. Members are roster people at most
   once (20 at most). A blank shown name becomes the person's first name.
-  `showAge` publishes a whole-years age and never the birth date. Photos must be
+  `showAge` publishes a whole-years age and never the birth date. The
+  age disappears, without publishing again, once the person no longer has a full
+  birthday or is marked as having died. Photos must be
   finished, non-video images owned by this family. Publishing again replaces
   the snapshot, and a new slug frees the old one at once. Unpublishing deletes
   the page.

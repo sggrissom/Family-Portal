@@ -23,6 +23,7 @@ const (
 	RelationParent RelationKind = iota
 	RelationSibling
 	RelationPartner
+	RelationFormerPartner
 )
 
 type Relation struct {
@@ -50,6 +51,8 @@ func (k RelationKind) exportName() string {
 		return "sibling"
 	case RelationPartner:
 		return "partner"
+	case RelationFormerPartner:
+		return "former-partner"
 	}
 	return ""
 }
@@ -62,6 +65,8 @@ func parseRelationKind(name string) (RelationKind, bool) {
 		return RelationSibling, true
 	case "partner":
 		return RelationPartner, true
+	case "former-partner":
+		return RelationFormerPartner, true
 	}
 	return 0, false
 }
@@ -82,10 +87,11 @@ const (
 	StatedParent
 	StatedSibling
 	StatedPartner
+	StatedFormerPartner
 )
 
 func (s StatedRelation) valid() bool {
-	return s >= StatedNone && s <= StatedPartner
+	return s >= StatedNone && s <= StatedFormerPartner
 }
 
 func (s StatedRelation) edge(personId int, anchorId int) (Relation, bool) {
@@ -98,6 +104,8 @@ func (s StatedRelation) edge(personId int, anchorId int) (Relation, bool) {
 		return Relation{FromId: personId, ToId: anchorId, Kind: RelationSibling}, true
 	case StatedPartner:
 		return Relation{FromId: personId, ToId: anchorId, Kind: RelationPartner}, true
+	case StatedFormerPartner:
+		return Relation{FromId: personId, ToId: anchorId, Kind: RelationFormerPartner}, true
 	}
 	return Relation{}, false
 }
@@ -109,15 +117,21 @@ func GetPersonRelationsTx(tx *vbolt.Tx, personId int) (rows []Relation) {
 	return
 }
 
+func (k RelationKind) isPartnership() bool {
+	return k == RelationPartner || k == RelationFormerPartner
+}
+
+// findRelationTx returns the stored row that already settles rel. A pair are
+// partners or former partners, never both, so either kind answers for the other.
 func findRelationTx(tx *vbolt.Tx, rel Relation) (Relation, bool) {
 	for _, row := range GetPersonRelationsTx(tx, rel.FromId) {
-		if row.Kind != rel.Kind {
+		if row.Kind != rel.Kind && !(row.Kind.isPartnership() && rel.Kind.isPartnership()) {
 			continue
 		}
 		if row.FromId == rel.FromId && row.ToId == rel.ToId {
 			return row, true
 		}
-		// Sibling and partner edges are symmetric, so a stored row in either
+		// Sibling and partnership edges are symmetric, so a stored row in either
 		// direction already states the relationship.
 		if rel.Kind != RelationParent && row.FromId == rel.ToId && row.ToId == rel.FromId {
 			return row, true
@@ -134,6 +148,10 @@ func AddRelationTx(tx *vbolt.Tx, rel Relation) (Relation, error) {
 		return Relation{}, ErrRelationToSelf
 	}
 	if existing, found := findRelationTx(tx, rel); found {
+		if existing.Kind != rel.Kind {
+			existing.Kind = rel.Kind
+			vbolt.Write(tx, RelationBkt, existing.Id, &existing)
+		}
 		return existing, nil
 	}
 	rel.Id = vbolt.NextIntId(tx, RelationBkt)
@@ -163,7 +181,7 @@ func movePersonRelationsTx(tx *vbolt.Tx, fromPersonId int, toPersonId int) {
 			moved.ToId = toPersonId
 		}
 		deleteRelationTx(tx, row)
-		if moved.FromId != moved.ToId {
+		if _, found := findRelationTx(tx, moved); !found && moved.FromId != moved.ToId {
 			AddRelationTx(tx, Relation{FromId: moved.FromId, ToId: moved.ToId, Kind: moved.Kind})
 		}
 	}
@@ -228,6 +246,10 @@ func applyStatedRelationTx(tx *vbolt.Tx, user User, personId int, stated StatedR
 
 func partnersOf(tx *vbolt.Tx, personId int) []int {
 	return statedPeers(tx, personId, RelationPartner)
+}
+
+func formerPartnersOf(tx *vbolt.Tx, personId int) []int {
+	return statedPeers(tx, personId, RelationFormerPartner)
 }
 
 // SiblingsOf returns siblings stated directly plus those implied by a shared parent.
@@ -342,6 +364,7 @@ func personRelations(tx *vbolt.Tx, user User, person Person) GetPersonRelationsR
 		Relations:  []RelationView{},
 		Manageable: CanAccessFamily(tx, user, person.FamilyId, AccessContribute),
 	}
+	namer := newRelationNamer(tx, person)
 	stated := make(map[int]bool)
 	for _, row := range GetPersonRelationsTx(tx, person.Id) {
 		otherId := row.ToId
@@ -357,7 +380,7 @@ func personRelations(tx *vbolt.Tx, user User, person Person) GetPersonRelationsR
 			Id:         row.Id,
 			PersonId:   other.Id,
 			PersonName: other.Name,
-			Label:      RelationLabel(tx, person, other),
+			Label:      namer.label(other),
 			Stored:     true,
 		})
 	}
@@ -365,7 +388,7 @@ func personRelations(tx *vbolt.Tx, user User, person Person) GetPersonRelationsR
 		if other.Id == person.Id || stated[other.Id] {
 			continue
 		}
-		label := RelationLabel(tx, person, other)
+		label := namer.label(other)
 		if label == "" {
 			continue
 		}
@@ -411,8 +434,9 @@ func GetRelationLabels(ctx *vbeam.Context, req GetRelationLabelsRequest) (resp G
 
 	resp.SubjectId = subject.Id
 	resp.Labels = []RelationLabelEntry{}
+	namer := newRelationNamer(ctx.Tx, subject)
 	for _, person := range GetVisiblePeople(ctx.Tx, user) {
-		match, found := relationBetween(ctx.Tx, subject, person)
+		match, found := namer.match(person)
 		if !found {
 			continue
 		}

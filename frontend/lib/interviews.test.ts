@@ -38,12 +38,30 @@ const interview = (extra: Partial<server.Interview> = {}) =>
   }) as server.Interview;
 const person = { name: "Clara Whitfield", birthday: "2018-05-10T00:00:00Z" } as server.Person;
 
+describe("an interview dated after a death", () => {
+  it("has no age in its title", () => {
+    const died = { ...person, died: true, statedDeath: { kind: "year", value: "2024" } };
+    expect(interviewTitle(interview(), person)).toBe("Clara's interview at 6");
+    expect(interviewTitle(interview(), died)).toBe("Clara's interview");
+  });
+});
+
 describe("ageYearsAt", () => {
   it("counts whole years, turning over on the birthday itself", () => {
     expect(ageYearsAt(person.birthday, "2025-05-09T00:00:00Z")).toBe(6);
     expect(ageYearsAt(person.birthday, "2025-05-10T00:00:00Z")).toBe(7);
     expect(ageYearsAt(person.birthday, "2017-01-01T00:00:00Z")).toBe(0);
     expect(ageYearsAt("", "2025-05-10T00:00:00Z")).toBe(0);
+  });
+});
+
+describe("someone without a birthday", () => {
+  const undated = { name: "Gran Whitfield", birthday: "0001-01-01T00:00:00Z" } as server.Person;
+
+  it("gets no age in titles, columns or earlier answers", () => {
+    expect(interviewTitle(interview(), undated)).toBe("Gran's interview");
+    expect(columnLabel(interview({ date: "2025-06-01T00:00:00Z" }), undated)).toBe("2025");
+    expect(previousLine([{ ageYears: -1, text: "Blue" } as server.PreviousAnswer])).toBe("Blue");
   });
 });
 

@@ -359,6 +359,8 @@ test("photos upload as soon as they are picked and take a caption after", async 
   await page.getByLabel("Birthday").fill(account.birthdate);
   await page.getByRole("button", { name: "Create Account" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+  // Home closes anything opened while it was still loading.
+  await expect(page.getByRole("navigation", { name: "Family" })).toBeVisible();
 
   // The sheet's Photos button opens the file picker directly.
   await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -501,10 +503,10 @@ test("artwork is photographed from the moment form and hangs on its own tab", as
 async function explore(page: Page, feature: string) {
   await page.getByRole("link", { name: "Explore", exact: true }).first().click();
   await expect(page).toHaveURL(/\/explore$/);
-  await page
-    .getByRole("navigation", { name: "Explore" })
-    .getByRole("link", { name: feature })
-    .click();
+  const features = page.getByRole("navigation", { name: "Explore" });
+  await features.getByRole("link", { name: feature }).click();
+  // The next page closes anything opened while it was still loading.
+  await expect(features).toHaveCount(0);
 }
 
 async function addFor(page: Page, personName: string, kind: "Photos" | "Measurement" | "Moment") {

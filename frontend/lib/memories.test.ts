@@ -24,14 +24,43 @@ function memory(fields: Partial<server.Memory>): server.Memory {
 }
 
 const people = new Map<number, server.Person>([
-  [1, { id: 1, name: "Clara Whitfield", birthday: "2019-03-04T00:00:00Z" } as server.Person],
-  [2, { id: 2, name: "Rowan Whitfield", birthday: "2021-01-10T00:00:00Z" } as server.Person],
-  [3, { id: 3, name: "Jake Whitfield", birthday: "2017-01-10T00:00:00Z" } as server.Person],
+  [
+    1,
+    {
+      id: 1,
+      name: "Clara Whitfield",
+      statedBirth: { kind: "day", value: "2019-03-04" },
+    } as server.Person,
+  ],
+  [
+    2,
+    {
+      id: 2,
+      name: "Rowan Whitfield",
+      statedBirth: { kind: "day", value: "2021-01-10" },
+    } as server.Person,
+  ],
+  [
+    3,
+    {
+      id: 3,
+      name: "Jake Whitfield",
+      statedBirth: { kind: "day", value: "2017-01-10" },
+    } as server.Person,
+  ],
 ]);
 
 describe("memoryWhen", () => {
   it("gives the date and the age for one person", () => {
     expect(memoryWhen(memory({}), people)).toBe("June 4, 2021 · 2 years 3 months");
+  });
+
+  it("says about how old someone was when only the year of birth is known", () => {
+    const gran = { id: 1, name: "Gran", statedBirth: { kind: "year", value: "1950" } };
+    const family = new Map([[1, gran as server.Person]]);
+    expect(memoryWhen(memory({ date: "1957-07-04T00:00:00Z" }), family)).toBe(
+      "July 4, 1957 · about 7"
+    );
   });
 
   it("leaves out the age when several people share the memory", () => {

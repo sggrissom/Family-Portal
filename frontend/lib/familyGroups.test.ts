@@ -22,12 +22,25 @@ const partner = (fromId: number, toId: number): server.Relation => ({
   kind: server.RelationPartner,
 });
 
+const formerPartner = (fromId: number, toId: number): server.Relation => ({
+  ...partner(fromId, toId),
+  kind: server.RelationFormerPartner,
+});
+
+const sibling = (fromId: number, toId: number): server.Relation => ({
+  ...partner(fromId, toId),
+  kind: server.RelationSibling,
+});
+
 const person = (id: number, name: string, birthday: string): server.Person => ({
   id,
   familyId: 1,
   name,
   gender: server.Unknown,
   birthday,
+  statedBirth: { kind: "day", value: birthday.slice(0, 10) },
+  died: false,
+  statedDeath: { kind: "unknown", value: "" },
   age: "",
   profilePhotoId: 0,
   profileCropX: 0,
@@ -93,6 +106,38 @@ describe("groupFamily", () => {
       ["Parents", ["Gran"]],
       ["Children", ["Dad", "Mom"]],
     ]);
+  });
+
+  it("keeps a former partner in the same generation, after the current one", () => {
+    const ex = person(6, "Ex", "1979-01-01");
+    const groups = groupFamily(
+      [ex, dad, mom, gran, ann, ben],
+      [
+        parent(5, 1),
+        partner(1, 2),
+        formerPartner(6, 1),
+        parent(1, 3),
+        parent(6, 3),
+        parent(1, 4),
+        parent(2, 4),
+      ]
+    );
+    expect(names(groups)).toEqual([
+      ["Grandparents", ["Gran"]],
+      ["Parents", ["Dad", "Mom", "Ex"]],
+      ["Children", ["Ann", "Ben"]],
+    ]);
+  });
+
+  it("keeps a former partner beside whoever they are with now", () => {
+    const ex = person(6, "Ex", "1981-01-01");
+    const neighbour = person(7, "Neighbour", "1983-01-01");
+    const ned = person(8, "Ned", "1990-01-01");
+    const groups = groupFamily(
+      [dad, mom, ex, neighbour, ned],
+      [partner(1, 2), formerPartner(1, 6), partner(6, 8), sibling(7, 1)]
+    );
+    expect(names(groups)).toEqual([["Family", ["Dad", "Mom", "Ex", "Ned", "Neighbour"]]]);
   });
 
   it("sorts an unlinked generation by age, oldest first", () => {
@@ -183,5 +228,25 @@ describe("splitFamily", () => {
     const { immediate, extended } = splitFamily(asHouseholdSees([ben, aunt, ann], household));
     expect(immediate.map(p => p.name)).toEqual(["Aunt"]);
     expect(extended.map(p => p.name)).toEqual(["Ann"]);
+  });
+});
+
+describe("people with an incomplete birth date", () => {
+  const born = (id: number, name: string, kind: string, value: string): server.Person => ({
+    ...person(id, name, "0001-01-01"),
+    statedBirth: { kind, value },
+  });
+
+  it("sort by the earliest day it allows, with unknown last", () => {
+    const siblings = [
+      born(20, "Unknown", "unknown", ""),
+      born(21, "May", "month", "1950-05"),
+      born(22, "Around", "around", "1951"),
+      born(23, "Year", "year", "1950"),
+      person(24, "Exact", "1950-03-09"),
+    ];
+    const edges = siblings.map(p => parent(1, p.id));
+    const group = groupFamily([dad, ...siblings], edges).find(g => g.title === "Children");
+    expect(group?.people.map(p => p.name)).toEqual(["Year", "Exact", "May", "Around", "Unknown"]);
   });
 });

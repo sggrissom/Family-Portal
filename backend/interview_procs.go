@@ -46,9 +46,35 @@ func ageYearsAt(birthday, date time.Time) int {
 	return years
 }
 
+// answerAgeYears is the age to show beside an answer, or -1 without a
+// birthday or after a death.
+func answerAgeYears(person Person, date time.Time) int {
+	if person.Birthday.IsZero() || person.diedBefore(date) {
+		return -1
+	}
+	return ageYearsAt(person.Birthday, date)
+}
+
+func questionAge(person Person, date time.Time) string {
+	if person.diedBefore(date) {
+		return "this age"
+	}
+	if !person.Birthday.IsZero() {
+		return strconv.Itoa(ageYearsAt(person.Birthday, date))
+	}
+	months, about, ok := person.birth().AgeAt(date)
+	switch {
+	case !ok:
+		return "this age"
+	case about:
+		return "about " + strconv.Itoa(months/12)
+	}
+	return strconv.Itoa(months / 12)
+}
+
 func renderQuestion(text string, person Person, date time.Time) string {
 	text = strings.ReplaceAll(text, "{name}", firstName(person.Name))
-	return strings.ReplaceAll(text, "{age}", strconv.Itoa(ageYearsAt(person.Birthday, date)))
+	return strings.ReplaceAll(text, "{age}", questionAge(person, date))
 }
 
 func interviewFor(tx *vbolt.Tx, user User, id int, need AccessLevel) (Interview, Person, error) {
@@ -296,7 +322,7 @@ func previousAnswers(tx *vbolt.Tx, interview Interview, person Person) map[int][
 			}
 			previous[id] = append(previous[id], PreviousAnswer{
 				InterviewId: m.InterviewId, MilestoneId: m.Id, Date: m.MilestoneDate,
-				AgeYears: ageYearsAt(person.Birthday, m.MilestoneDate), Text: m.Description, Note: m.Note,
+				AgeYears: answerAgeYears(person, m.MilestoneDate), Text: m.Description, Note: m.Note,
 			})
 		}
 		sort.Slice(previous[id], func(i, j int) bool { return previous[id][i].Date.After(previous[id][j].Date) })

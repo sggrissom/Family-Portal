@@ -1,12 +1,7 @@
 import * as server from "../../server";
 import { formatDate, formatLongDate } from "../dateUtils";
 import { formatMeasurement } from "../weightFormat";
-import {
-  ageInMonths,
-  computePercentileLabel,
-  formatAgeAtMeasurement,
-  isValidBirthday,
-} from "../growthPercentiles";
+import { ageInMonths, computePercentileLabel, formatAgeAtMeasurement } from "../growthPercentiles";
 import {
   ComparisonPoint,
   FamilyComparisonEntry,
@@ -14,6 +9,7 @@ import {
   describeAgeComparison,
   describeValueComparison,
 } from "../growthComparison";
+import { agedOn } from "../statedDate";
 
 export interface ShareLine {
   title: string;
@@ -92,25 +88,24 @@ export function buildMeasurementShare(input: MeasurementShareInput): Measurement
   const first = measurements[0];
   if (!first) return null;
 
-  const hasBirthday = isValidBirthday(person.birthday);
-  const firstAge = hasBirthday ? ageInMonths(person.birthday, first.measurementDate) : null;
+  const firstAge = agedOn(person, first.measurementDate)
+    ? ageInMonths(person.birthday, first.measurementDate)
+    : null;
 
   return {
     personName: person.name,
     dateText: formatLongDate(first.measurementDate),
     ageText: firstAge !== null && firstAge >= 0 ? `Age ${formatAgeAtMeasurement(firstAge)}` : null,
-    sections: measurements.map(growth => section(growth, input, hasBirthday)),
+    sections: measurements.map(growth => section(growth, input)),
   };
 }
 
-function section(
-  growth: server.GrowthData,
-  input: MeasurementShareInput,
-  hasBirthday: boolean
-): MeasurementShareSection {
+function section(growth: server.GrowthData, input: MeasurementShareInput): MeasurementShareSection {
   const { person } = input;
   const type = growth.measurementType === server.Height ? "height" : "weight";
-  const ageMonths = hasBirthday ? ageInMonths(person.birthday, growth.measurementDate) : null;
+  const ageMonths = agedOn(person, growth.measurementDate)
+    ? ageInMonths(person.birthday, growth.measurementDate)
+    : null;
   const rows: MeasurementShareRow[] = [];
 
   const percentile =

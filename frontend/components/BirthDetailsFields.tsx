@@ -6,7 +6,15 @@ import { HeightField, WeightField } from "./MeasurementFields";
 import "./entry-form-styles";
 import "./birth-details-styles";
 
-export const BirthDetailsFields = ({ form, disabled }: { form: BirthForm; disabled: boolean }) => (
+export const BirthDetailsFields = ({
+  form,
+  fullBirthday,
+  disabled,
+}: {
+  form: BirthForm;
+  fullBirthday: boolean;
+  disabled: boolean;
+}) => (
   <details
     className="birth-details"
     open={form.open}
@@ -15,17 +23,19 @@ export const BirthDetailsFields = ({ form, disabled }: { form: BirthForm; disabl
     }}
   >
     <summary>{copy.birth.section}</summary>
-    <small>{copy.birth.optional}</small>
+    {fullBirthday && <small>{copy.birth.optional}</small>}
     <div className="birth-details-row">
-      <div className="form-group">
-        <label htmlFor="birth-time">{copy.birth.time}</label>
-        <input
-          type="time"
-          id="birth-time"
-          {...vlens.attrsBindInput(vlens.ref(form, "time"))}
-          disabled={disabled}
-        />
-      </div>
+      {fullBirthday && (
+        <div className="form-group">
+          <label htmlFor="birth-time">{copy.birth.time}</label>
+          <input
+            type="time"
+            id="birth-time"
+            {...vlens.attrsBindInput(vlens.ref(form, "time"))}
+            disabled={disabled}
+          />
+        </div>
+      )}
       <div className="form-group">
         <label htmlFor="birth-place">{copy.birth.place}</label>
         <input
@@ -38,7 +48,11 @@ export const BirthDetailsFields = ({ form, disabled }: { form: BirthForm; disabl
         />
       </div>
     </div>
-    <HeightField entry={form.entry} disabled={disabled} label={copy.birth.length} />
-    <WeightField entry={form.entry} disabled={disabled} label={copy.birth.weight} />
+    {fullBirthday && (
+      <>
+        <HeightField entry={form.entry} disabled={disabled} label={copy.birth.length} />
+        <WeightField entry={form.entry} disabled={disabled} label={copy.birth.weight} />
+      </>
+    )}
   </details>
 );

@@ -67,6 +67,32 @@ export const copy = {
     group: "Family group",
     groupHint: "Immediate family appear first. An admin can move people later.",
   },
+  tree: {
+    title: "Family tree",
+    open: "See in tree",
+    lede: "Pick someone to see the family around them.",
+    openProfile: "Open profile",
+    parentsOf: (name: string) => `${name}'s parents`,
+    parents: "Parents",
+    siblings: "Siblings",
+    partners: "Partners and former partners",
+    children: "Children",
+    formerPartners: "Former partners",
+    alone: (name: string) => `Nobody is linked to ${name} yet.`,
+    addTo: (name: string) => `Add to ${name}'s family`,
+    add: {
+      parent: "Add parent",
+      partner: "Add partner",
+      sibling: "Add sibling",
+      child: "Add child",
+    },
+    alsoRelated: "Also related",
+    notConnected: "Not connected yet",
+    notConnectedHint: "Nobody in this tree is linked to them.",
+    link: "Link",
+    linkExisting: "Link to someone already here",
+    linkPerson: (name: string, center: string) => `Link ${name} to ${center}`,
+  },
   personPicker: {
     more: "More family",
     search: "Search by name",
@@ -97,6 +123,13 @@ export const copy = {
     date: "Date",
     years: "Age in years",
     months: "and months",
+    needsFullBirthday: "Add a full birthday to date this by age",
+  },
+  recordAge: {
+    about: (age: string) => `about ${age}`,
+    underOne: "under 1",
+    underOneMo: "under 1 mo",
+    underOneMonth: "under 1 month",
   },
   recordWhen: {
     month: "A month…",
@@ -114,6 +147,11 @@ export const copy = {
     describes: "Describes that time",
     estimate: "This is a guess",
     bestGuess: "Best guess",
+    basedOn: (kind: string, birth: string, span: string) => {
+      if (kind === "day") return `Based on birthday: ${span}`;
+      if (kind !== "around") return `Based on birth in ${birth}: ${span}`;
+      return `An estimate, based on birth ${birth.toLowerCase()}: ${span}`;
+    },
   },
   measurement: {
     title: "Measurement",
@@ -240,6 +278,7 @@ export const copy = {
       cancel: "Cancel",
       start: (n: number) => `Start · ${n} ${n === 1 ? "question" : "questions"}`,
       starting: "Starting…",
+      hasDied: (name: string) => `You can still add interviews ${name} gave in the past.`,
     },
     ask: {
       progress: (i: number, n: number) => `${i} of ${n}`,
@@ -343,8 +382,8 @@ export const copy = {
       view: "See answers",
       never: "No interviews yet",
       firstUnderWay: "First interview under way",
-      last: (age: number, date: string, n: number) =>
-        `Last at ${age}, ${date}${n > 1 ? ` · ${n} interviews` : ""}`,
+      last: (age: number | null, date: string, n: number) =>
+        `Last ${age === null ? "on" : `at ${age},`} ${date}${n > 1 ? ` · ${n} interviews` : ""}`,
       others: "Everyone else",
       empty: "Add family members to interview them.",
     },
@@ -424,6 +463,7 @@ export const copy = {
       question: "Question",
       who: "Who to compare",
       atAge: (age: number) => `At ${age}`,
+      noAge: "Age not known",
       allSame: "Everyone said the same thing.",
       noAnswers: "Nobody has answered this one yet.",
       empty: "There are no interview answers to compare yet.",
@@ -552,7 +592,38 @@ export const copy = {
     atAge: (age: string) => `at ${age}`,
   },
   recordedBy: (name: string) => `Added by ${name}`,
+  statedDate: {
+    dontKnow: "I don't know the exact date",
+    known: "How exactly you know it",
+    month: "Month",
+    year: "Year",
+    yearHint: "Four digits, like 1950",
+    kinds: {
+      day: "Full date",
+      month: "Month and year",
+      year: "Year",
+      around: "Around a year",
+      unknown: "Unknown",
+    },
+  },
+  fullBirthday: {
+    why: "This goes by exact age.",
+    add: "Add a full birthday for",
+    none: (count: number) => `${count === 1 ? "has" : "have"} no full birthday.`,
+  },
+  death: {
+    mark: "This person has died",
+    date: "Date of death",
+    hint: "Their photos, moments and everything else stay as they are.",
+    years: (born: string, died: string) => {
+      if (born && died) return born === died ? born : `${born}–${died}`;
+      if (died) return `Died ${died}`;
+      return born ? `Born ${born}, has died` : "Has died";
+    },
+    died: (date: string, age: string) => `Died ${date}${age ? `, aged ${age}` : ""}`,
+  },
   birth: {
+    date: "Birth date",
     section: "Birth details",
     optional: "Optional. Length and weight start the growth chart at birth.",
     time: "Time of birth",
@@ -572,8 +643,8 @@ export const copy = {
       activities: "Activities",
     },
     born: (date: string, time = "", place = "") =>
-      `born ${date}${time ? ` at ${time}` : ""}${place ? ` in ${place}` : ""}`,
-    measured: (ago: string) => `Measured ${ago}`,
+      `born${date ? ` ${date}` : ""}${time ? ` at ${time}` : ""}${place ? ` in ${place}` : ""}`,
+    measured: (when: string) => `Measured ${when}`,
     siblingThen: (name: string, value: string) => `${name} was ${value} at this age`,
     entries: (n: number) => (n === 1 ? "1 entry" : `${n} entries`),
     next: (event: string) => `next: ${event}`,
@@ -598,6 +669,7 @@ export const copy = {
     metric: "Measurement",
     showSiblings: "Show siblings",
     measure: "Measure",
+    addMeasurement: "Add a past measurement",
     noMeasurements: "No measurements of this kind yet.",
   },
   history: {
@@ -669,6 +741,7 @@ export const copy = {
     girls: "Girls",
     boys: "Boys",
     measure: "Measure",
+    addMeasurement: "Add a past measurement",
     empty: "Pick people with measurements to see them here.",
     noData: "No measurements yet.",
   },

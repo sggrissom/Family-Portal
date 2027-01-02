@@ -1,6 +1,8 @@
 import * as server from "../server";
+import { isRealDate } from "./dateUtils";
 import { InterviewGroup, groupInterviewAnswers } from "./interviews";
 import { isExactRecord, recordGroupLabel } from "./recordTime";
+import { diedBefore } from "./statedDate";
 
 export interface PhotoGroup {
   count: number;
@@ -72,12 +74,12 @@ export function birthdaysBetween(
   for (const day of eachDay(from, to)) {
     const [year, month, date] = day.split("-").map(Number);
     for (const person of people) {
-      if (person.isPregnancy) continue;
+      if (person.isPregnancy || !isRealDate(person.birthday)) continue;
       const born = new Date(person.birthday);
-      if (isNaN(born.getTime())) continue;
       const age = year - born.getUTCFullYear();
       if (age <= 0 || age > maxAge) continue;
       if (born.getUTCMonth() + 1 !== month || born.getUTCDate() !== date) continue;
+      if (diedBefore(person, day)) continue;
       const list = byDay.get(day) ?? [];
       list.push({ personId: person.id, age });
       byDay.set(day, list);

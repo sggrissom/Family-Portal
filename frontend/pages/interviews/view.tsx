@@ -9,9 +9,9 @@ import { uploadPhoto } from "../../lib/photoUpload";
 import { photoFileProblem } from "../../lib/photoUploadQueue";
 import { ResponsiveImage } from "../../components/ResponsiveImage";
 import {
-  ageYearsAt,
   answersByQuestion,
   changesSincePrevious,
+  interviewAge,
   interviewTitle,
   questionStatus,
 } from "../../lib/interviews";
@@ -66,7 +66,7 @@ export function InterviewPage({
   const interview = state.interview;
   const answers = state.answers;
   const editable = canContribute(interview.familyId);
-  const age = ageYearsAt(person.birthday, interview.date);
+  const age = interviewAge(person, interview.date);
   const changes = changesSincePrevious(questions, answers, data.previous ?? {});
   const sections: string[] = [];
   for (const q of questions) if (!sections.includes(q.section)) sections.push(q.section);
@@ -85,7 +85,8 @@ export function InterviewPage({
         <div>
           <h1>{interviewTitle(interview, person)}</h1>
           <p className="iv-hint">
-            {formatLongDate(interview.date)} · {t.age(age)}
+            {formatLongDate(interview.date)}
+            {age !== null && ` · ${t.age(age)}`}
             {interview.status === "in-progress" && ` · ${t.inProgress}`}
           </p>
           <p className="iv-no-print">

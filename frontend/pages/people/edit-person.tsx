@@ -5,24 +5,35 @@ import { navigate } from "../../lib/navigate";
 import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
+import { copy } from "../../lib/copy";
 import { canContribute } from "../../lib/authCache";
 import { ViewOnlyPage } from "../../components/ErrorPage";
-import { getIdFromRoute } from "../../lib/routeHelpers";
-import { toDateInputValue } from "../../lib/dateUtils";
+import { getIdFromRoute, treeToLinkTo } from "../../lib/routeHelpers";
 import { PersonSharingSection } from "../../components/PersonSharing";
 import { PersonRelationsSection } from "../../components/PersonRelations";
 import { PersonDeletionSection } from "../../components/PersonDeletion";
 import { FormError } from "../../components/FormError";
 import { BirthDetailsFields } from "../../components/BirthDetailsFields";
-import { BirthForm, birthDetailsRequest, birthFormFor, newBirthForm } from "../../lib/birthDetails";
+import { DeathFields } from "../../components/DeathFields";
+import { StatedDateField } from "../../components/StatedDateField";
+import { BirthForm, birthFormFor, newBirthForm, personBirthRequest } from "../../lib/birthDetails";
+import {
+  DeathForm,
+  StatedForm,
+  deathFormFrom,
+  deathRequest,
+  newStatedForm,
+  statedFormFrom,
+} from "../../lib/statedDate";
 import "./add-person-styles";
 
 type EditPersonForm = {
   name: string;
   gender: number;
-  birthdate: string;
+  born: StatedForm;
   isPregnancy: boolean;
   birth: BirthForm;
+  death: DeathForm;
   error: string;
   loading: boolean;
 };
@@ -31,9 +42,10 @@ const useEditPersonForm = vlens.declareHook(
   (): EditPersonForm => ({
     name: "",
     gender: 0,
-    birthdate: "",
+    born: newStatedForm(),
     isPregnancy: false,
     birth: newBirthForm(),
+    death: deathFormFrom(null),
     error: "",
     loading: false,
   })
@@ -82,15 +94,21 @@ export function view(
     form.name = data.person.name;
     form.gender = data.person.gender;
     form.isPregnancy = data.person.isPregnancy;
-    form.birthdate = toDateInputValue(data.person.birthday);
+    form.born = statedFormFrom(data.person.statedBirth);
     form.birth = birthFormFor(data.person, data.growthData ?? []);
+    form.death = deathFormFrom(data.person);
   }
 
   return (
     <div>
       <Header isHome={false} />
       <main id="app" className="add-person-container">
-        <EditPersonPage form={form} personId={data.person.id} personName={data.person.name} />
+        <EditPersonPage
+          form={form}
+          personId={data.person.id}
+          personName={data.person.name}
+          linkTo={treeToLinkTo(route)}
+        />
       </main>
       <Footer />
     </div>
@@ -99,9 +117,9 @@ export function view(
 
 async function onUpdatePersonClicked(form: EditPersonForm, personId: number, event: Event) {
   event.preventDefault();
-  const birth = birthDetailsRequest(form.birth);
-  if (!form.isPregnancy && birth.error) {
-    form.error = birth.error;
+  const birthRequest = personBirthRequest(form.born, form.birth, form.isPregnancy);
+  if (birthRequest.error) {
+    form.error = birthRequest.error;
     vlens.scheduleRedraw();
     return;
   }
@@ -113,11 +131,11 @@ async function onUpdatePersonClicked(form: EditPersonForm, personId: number, eve
       id: personId,
       name: form.name,
       gender: form.gender,
-      birthdate: form.birthdate,
+      birthdate: birthRequest.birthdate,
+      statedBirth: birthRequest.statedBirth,
       isPregnancy: form.isPregnancy,
-      ...(form.isPregnancy
-        ? { birthTime: null, birthPlace: null, birthWeight: null, birthLength: null }
-        : birth.details),
+      ...birthRequest.details,
+      ...deathRequest(form.death, form.isPregnancy),
     });
 
     form.loading = false;
@@ -141,12 +159,12 @@ function todayInputValue(): string {
 }
 
 function showsPregnancyOption(form: EditPersonForm): boolean {
-  return form.isPregnancy || form.birthdate > todayInputValue();
+  return form.isPregnancy || (form.born.kind === "day" && form.born.day > todayInputValue());
 }
 
 function onBornNowClicked(form: EditPersonForm) {
   form.isPregnancy = false;
-  form.birthdate = todayInputValue();
+  form.born = { ...newStatedForm(), day: todayInputValue() };
   vlens.scheduleRedraw();
 }
 
@@ -154,9 +172,10 @@ interface EditPersonPageProps {
   form: EditPersonForm;
   personId: number;
   personName: string;
+  linkTo: number | null;
 }
 
-const EditPersonPage = ({ form, personId, personName }: EditPersonPageProps) => (
+const EditPersonPage = ({ form, personId, personName, linkTo }: EditPersonPageProps) => (
   <div className="add-person-page">
     <div className="auth-card">
       <div className="auth-header">
@@ -226,18 +245,24 @@ const EditPersonPage = ({ form, personId, personName }: EditPersonPageProps) => 
           </label>
         )}
 
-        <div className="form-group">
-          <label htmlFor="birthdate">{form.isPregnancy ? "Due Date" : "Birthdate"}</label>
-          <input
-            type="date"
-            id="birthdate"
-            {...vlens.attrsBindInput(vlens.ref(form, "birthdate"))}
-            required
+        <StatedDateField
+          id="birthdate"
+          label={form.isPregnancy ? "Due Date" : "Birthdate"}
+          inexactLabel={copy.birth.date}
+          form={form.born}
+          fullOnly={form.isPregnancy}
+          disabled={form.loading}
+        />
+
+        {!form.isPregnancy && (
+          <BirthDetailsFields
+            form={form.birth}
+            fullBirthday={form.born.kind === "day"}
             disabled={form.loading}
           />
-        </div>
+        )}
 
-        {!form.isPregnancy && <BirthDetailsFields form={form.birth} disabled={form.loading} />}
+        {!form.isPregnancy && <DeathFields form={form.death} disabled={form.loading} />}
 
         <div className="form-actions">
           <button
@@ -254,7 +279,7 @@ const EditPersonPage = ({ form, personId, personName }: EditPersonPageProps) => 
         </div>
       </form>
 
-      <PersonRelationsSection personId={personId} personName={personName} />
+      <PersonRelationsSection personId={personId} personName={personName} linkTo={linkTo} />
 
       <PersonSharingSection personId={personId} personName={personName} />
 

@@ -122,6 +122,7 @@ async function main() {
     guarded("/chat", () => import("@app/pages/chat/chat")),
     guarded("/settings", () => import("@app/pages/settings/settings")),
     authed("/people", () => import("@app/pages/people/people")),
+    authed("/tree/", () => import("@app/pages/people/tree")),
     guarded("/add-person", () => import("@app/pages/people/add-person")),
     guarded("/edit-person/", () => import("@app/pages/people/edit-person")),
     guarded("/add-growth", () => import("@app/pages/growth/add-growth")),

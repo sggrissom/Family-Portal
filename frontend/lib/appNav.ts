@@ -37,6 +37,7 @@ const DESTINATION_PREFIXES: [string, Destination][] = [
   ["/interview-questions", "interviews"],
   ["/chat", "chat"],
   ["/people", "people"],
+  ["/tree", "people"],
   ["/search", "search"],
 ];
 
@@ -78,7 +79,7 @@ export function legacyRedirect(route: string): string | null {
 }
 
 export function contextPersonId(path: string): number | null {
-  const match = /^\/(?:profile|edit-person)\/(\d+)/.exec(path);
+  const match = /^\/(?:profile|edit-person|tree)\/(\d+)/.exec(path);
   return match ? parseInt(match[1]) : null;
 }
 

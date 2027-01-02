@@ -14,11 +14,13 @@ import { SameAgeStrip } from "../../components/SameAgeRows";
 import { getCategoryIcon, getCategoryLabel } from "../../lib/milestoneHelpers";
 import { MilestoneText } from "../../components/MilestoneText";
 import { formatDate, localDateString } from "../../lib/dateUtils";
-import { formatAgeAtMeasurement, isValidBirthday } from "../../lib/growthPercentiles";
 import { copy } from "../../lib/copy";
 import { interviewTitle } from "../../lib/interviews";
 import "./view-milestone-styles";
-import { recordDateLabel, recordMonthsOld } from "../../lib/recordTime";
+import { recordAge } from "../../lib/recordAge";
+import { isExactRecord, recordDateLabel } from "../../lib/recordTime";
+import { monthsOld } from "../../lib/sameAge";
+import { agedOn } from "../../lib/statedDate";
 import { setPagePerson } from "../../lib/appNav";
 
 type ViewMilestoneData = {
@@ -41,8 +43,8 @@ export async function fetch(
   const person = people?.people.find(p => p.id === milestone.personId) ?? null;
 
   let sameAge: server.GetSameAgeResponse | null = null;
-  if (person && isValidBirthday(person.birthday)) {
-    const age = recordMonthsOld(milestone.recordTime, milestone.milestoneDate, person.birthday);
+  if (person && agedOn(person, milestone.milestoneDate) && isExactRecord(milestone.recordTime)) {
+    const age = monthsOld(person.birthday, milestone.milestoneDate);
     if (age >= 0) {
       [sameAge] = await server.GetSameAge({
         includeAvailableAges: false,
@@ -114,6 +116,11 @@ async function deleteMilestone(milestone: server.Milestone) {
   }
 }
 
+function matchAge({ person, milestone }: server.MilestoneMatch): string {
+  const age = recordAge(person, milestone.recordTime, milestone.milestoneDate);
+  return age && ` ${copy.milestoneDetail.atAge(age)}`;
+}
+
 const ViewMilestonePage = ({
   milestone,
   person,
@@ -128,10 +135,7 @@ const ViewMilestonePage = ({
   interview: server.GetInterviewResponse | null;
 }) => {
   const isAnswer = milestone.category === "interview";
-  const age =
-    person && isValidBirthday(person.birthday)
-      ? recordMonthsOld(milestone.recordTime, milestone.milestoneDate, person.birthday)
-      : null;
+  const age = person ? recordAge(person, milestone.recordTime, milestone.milestoneDate) : "";
 
   return (
     <div className="view-milestone-page">
@@ -161,9 +165,7 @@ const ViewMilestonePage = ({
         {interview && <InterviewContext milestone={milestone} interview={interview} />}
         <p className="milestone-detail-meta">
           {person && <a href={`/profile/${person.id}`}>{person.name}</a>}
-          {age !== null &&
-            age >= 0 &&
-            ` · ${copy.milestoneDetail.atAge(formatAgeAtMeasurement(age))}`}
+          {age && ` · ${copy.milestoneDetail.atAge(age)}`}
           {` · ${recordDateLabel(milestone.recordTime, milestone.milestoneDate, formatDate)}`}
         </p>
         {milestone.recordedBy && (
@@ -194,7 +196,7 @@ const ViewMilestonePage = ({
               <li key={match.milestone.id}>
                 <a href={`/milestone/${match.milestone.id}`}>
                   <strong>{match.person.name.split(" ")[0]}</strong>
-                  {match.ageMonths >= 0 && ` at ${formatAgeAtMeasurement(match.ageMonths)}`}
+                  {matchAge(match)}
                   <span className="milestone-match-text">
                     <MilestoneText milestone={match.milestone} />
                   </span>

@@ -23,6 +23,7 @@ export type ProfileContent = {
   quotes: number;
   artwork: number;
   interviews: number;
+  measurements: number;
   seasons: number;
 };
 
@@ -37,7 +38,7 @@ export function profileTabs(content: ProfileContent): ProfileTab[] {
       case "interviews":
         return content.interviews > 0;
       case "growth":
-        return content.hasBirthday;
+        return content.hasBirthday || content.measurements > 0;
       case "activities":
         return content.seasons > 0;
       default:

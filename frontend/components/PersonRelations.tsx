@@ -1,7 +1,8 @@
 import * as preact from "preact";
 import * as vlens from "vlens";
 import * as server from "../server";
-import { RELATION_OPTIONS } from "../lib/routeHelpers";
+import { navigate } from "../lib/navigate";
+import { RELATION_OPTIONS, treePath } from "../lib/routeHelpers";
 import { CoAnchorState, CoAnchorSuggestion, syncCoAnchors } from "../lib/relations";
 import { CoAnchorPicker } from "./CoAnchorPicker";
 import "./family-links-styles";
@@ -32,7 +33,7 @@ const usePersonRelations = vlens.declareHook(
   })
 );
 
-async function load(state: PersonRelationsState, personId: number) {
+async function load(state: PersonRelationsState, personId: number, linkTo: number | null) {
   state.loadedFor = personId;
   const [resp, err] = await server.GetPersonRelations({ personId });
   if (resp) {
@@ -43,38 +44,39 @@ async function load(state: PersonRelationsState, personId: number) {
   const [peopleResp] = await server.ListPeople({});
   state.graph = peopleResp?.relations ?? [];
   state.people = (peopleResp?.people ?? []).filter(p => p.id !== personId);
-  if (state.anchorId === 0 && state.people.length > 0) {
-    state.anchorId = state.people[0].id;
+  const anchor = state.people.find(p => p.id === linkTo) ?? state.people[0];
+  if (state.anchorId === 0 && anchor) {
+    state.anchorId = anchor.id;
   }
   vlens.scheduleRedraw();
 }
 
-async function refreshGraph(state: PersonRelationsState) {
-  const [peopleResp] = await server.ListPeople({});
-  state.graph = peopleResp?.relations ?? [];
-  vlens.scheduleRedraw();
-}
-
-function applyResult(
+async function applyResult(
   state: PersonRelationsState,
   resp: server.RelationActionResponse | null,
   err: string | null,
   fallback: string
 ) {
-  state.busy = false;
   if (resp && resp.success) {
+    const [peopleResp] = await server.ListPeople({});
+    state.graph = peopleResp?.relations ?? [];
     state.relations = resp.relations;
     state.relationIndex = -1;
     state.coAnchors = { key: "", ids: [] };
     state.error = "";
-    refreshGraph(state);
   } else {
     state.error = resp?.error || err || fallback;
   }
+  state.busy = false;
   vlens.scheduleRedraw();
 }
 
-async function onAddClicked(state: PersonRelationsState, personId: number, event: Event) {
+async function onAddClicked(
+  state: PersonRelationsState,
+  personId: number,
+  linkTo: number | null,
+  event: Event
+) {
   event.preventDefault();
   const relation = RELATION_OPTIONS[state.relationIndex];
   if (!relation || !state.anchorId) {
@@ -90,7 +92,32 @@ async function onAddClicked(state: PersonRelationsState, personId: number, event
     stated: relation.value,
     additionalAnchorIds: state.coAnchors.ids,
   });
+  if (resp?.success && linkTo) {
+    navigate(treePath(linkTo));
+    return;
+  }
   applyResult(state, resp, err, "Could not save that relationship");
+}
+
+async function onPartnershipChanged(
+  state: PersonRelationsState,
+  personId: number,
+  partnerId: number,
+  stated: server.StatedRelation,
+  event: Event
+) {
+  event.preventDefault();
+  state.busy = true;
+  state.error = "";
+  vlens.scheduleRedraw();
+
+  const [resp, err] = await server.AddRelation({
+    personId,
+    anchorId: partnerId,
+    stated,
+    additionalAnchorIds: [],
+  });
+  applyResult(state, resp, err, "Could not change that relationship");
 }
 
 async function onRemoveClicked(
@@ -107,19 +134,34 @@ async function onRemoveClicked(
   applyResult(state, resp, err, "Could not remove that relationship");
 }
 
+const PARTNERSHIP_CHANGES = new Map<
+  server.RelationKind,
+  { stated: server.StatedRelation; label: string }
+>([
+  [
+    server.RelationPartner,
+    { stated: server.StatedFormerPartner, label: "Change to former partner" },
+  ],
+  [server.RelationFormerPartner, { stated: server.StatedPartner, label: "Change to partner" }],
+]);
+
 interface PersonRelationsProps {
   personId: number;
   personName: string;
+  // linkTo is whose family tree this was opened from, preselected unless it is
+  // this person's own. Saving goes back there.
+  linkTo?: number | null;
 }
 
 export const PersonRelationsSection = ({
   personId,
   personName,
+  linkTo = null,
 }: PersonRelationsProps): preact.ComponentChild => {
   const state = usePersonRelations();
 
   if (state.loadedFor !== personId) {
-    load(state, personId);
+    load(state, personId, linkTo);
     return null;
   }
 
@@ -147,25 +189,48 @@ export const PersonRelationsSection = ({
 
       {stored.length > 0 ? (
         <div className="person-sharing-list">
-          {stored.map(relation => (
-            <div key={relation.id} className="person-sharing-row">
-              <span>
-                {relation.personName}
-                <span className="person-sharing-role">
-                  {" · "}
-                  {personName}'s {relation.label}
+          {stored.map(relation => {
+            const change = PARTNERSHIP_CHANGES.get(
+              state.graph.find(row => row.id === relation.id)?.kind ?? -1
+            );
+            return (
+              <div key={relation.id} className="person-sharing-row">
+                <span>
+                  {relation.personName}
+                  <span className="person-sharing-role">
+                    {" · "}
+                    {personName}'s {relation.label}
+                  </span>
                 </span>
-              </span>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={state.busy}
-                onClick={vlens.cachePartial(onRemoveClicked, state, relation)}
-              >
-                Remove
-              </button>
-            </div>
-          ))}
+                <div className="family-link-actions">
+                  {change && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={state.busy}
+                      onClick={vlens.cachePartial(
+                        onPartnershipChanged,
+                        state,
+                        personId,
+                        relation.personId,
+                        change.stated
+                      )}
+                    >
+                      {change.label}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={state.busy}
+                    onClick={vlens.cachePartial(onRemoveClicked, state, relation)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : (
         <p className="family-link-note">
@@ -203,6 +268,7 @@ export const PersonRelationsSection = ({
             <div className="relation-row">
               <select
                 id="relationKind"
+                ref={linkTo ? focusOnce : undefined}
                 value={String(state.relationIndex)}
                 disabled={state.busy}
                 onInput={event => {
@@ -248,7 +314,7 @@ export const PersonRelationsSection = ({
             type="button"
             className="btn btn-secondary"
             disabled={state.busy || state.relationIndex < 0 || !state.anchorId}
-            onClick={vlens.cachePartial(onAddClicked, state, personId)}
+            onClick={vlens.cachePartial(onAddClicked, state, personId, linkTo)}
           >
             Add relationship
           </button>
@@ -257,3 +323,9 @@ export const PersonRelationsSection = ({
     </div>
   );
 };
+
+// A stable ref runs only when the field appears, which is after the rest of the
+// page because relationships load later.
+function focusOnce(field: HTMLSelectElement | null) {
+  field?.focus();
+}

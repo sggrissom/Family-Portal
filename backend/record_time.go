@@ -43,7 +43,8 @@ const (
 // RecordTime is what a family asserted about when a moment or piece of media
 // happened, or which period of life it describes. Start and End are derived by
 // the server as a half-open range of civil days; both are empty when the
-// assertion cannot be placed on the calendar.
+// assertion cannot be placed on the calendar. RangeEstimated is derived with
+// them: the age is counted from around a year of birth.
 type RecordTime struct {
 	Version   int    `json:"version"`
 	Meaning   string `json:"meaning"`
@@ -68,11 +69,12 @@ type RecordTime struct {
 	Start           string `json:"start"`
 	End             string `json:"end"`
 	Resolved        bool   `json:"resolved"`
+	RangeEstimated  bool   `json:"rangeEstimated"`
 	ResolverVersion int    `json:"resolverVersion"`
 }
 
 func PackRecordTime(self *RecordTime, buf *vpack.Buffer) {
-	vpack.Version(1, buf)
+	version := vpack.Version(2, buf)
 	vpack.Int(&self.Version, buf)
 	vpack.String(&self.Meaning, buf)
 	vpack.String(&self.Basis, buf)
@@ -93,6 +95,9 @@ func PackRecordTime(self *RecordTime, buf *vpack.Buffer) {
 	vpack.String(&self.End, buf)
 	vpack.Bool(&self.Resolved, buf)
 	vpack.Int(&self.ResolverVersion, buf)
+	if version >= 2 {
+		vpack.Bool(&self.RangeEstimated, buf)
+	}
 }
 
 // civilDate is a calendar day with no time zone.
@@ -169,18 +174,13 @@ func parseCivil(value string) (start, end civilDate, precision string, err error
 	return start, start.addDays(1), PrecisionDay, nil
 }
 
-// RecordAnchor is what resolving an age assertion needs to know about the
-// person it is anchored to.
-type RecordAnchor struct {
-	Birthday      time.Time
-	BirthdayKnown bool
-}
-
-func anchorOf(person Person) RecordAnchor {
-	return RecordAnchor{
-		Birthday:      person.Birthday,
-		BirthdayKnown: person.Id != 0 && !person.IsPregnancy && !person.Birthday.IsZero(),
+// anchorBirth is the birth date someone's ages are counted from, and unknown
+// for an expected baby, whose date is only a due date.
+func anchorBirth(person Person) StatedDate {
+	if person.Id == 0 || person.IsPregnancy {
+		return StatedDate{Kind: StatedUnknown}
 	}
+	return person.birth()
 }
 
 func validateRecordTime(rt RecordTime, allowPeriod bool) error {
@@ -314,10 +314,11 @@ func validateAgeAssertion(rt RecordTime) error {
 	return nil
 }
 
-// resolveRecordTime fills the derived range. It assumes rt is valid.
-func resolveRecordTime(rt *RecordTime, anchor RecordAnchor) {
+// resolveRecordTime fills the derived range. It assumes rt is valid. An age
+// covers every day it could mean, from the earliest day of birth to the latest.
+func resolveRecordTime(rt *RecordTime, birth StatedDate) {
 	rt.ResolverVersion = recordResolverVersion
-	rt.Start, rt.End, rt.Resolved = "", "", false
+	rt.Start, rt.End, rt.Resolved, rt.RangeEstimated = "", "", false, false
 
 	var start, end civilDate
 	switch rt.Basis {
@@ -327,19 +328,20 @@ func resolveRecordTime(rt *RecordTime, anchor RecordAnchor) {
 			_, end, _, _ = parseCivil(rt.To)
 		}
 	case BasisAge:
-		if !anchor.BirthdayKnown {
+		first, last, known := birth.Days()
+		if !known {
 			return
 		}
-		born := civilOf(anchor.Birthday)
+		from, to := rt.AgeYears*12, (rt.AgeYears+1)*12
 		switch rt.Precision {
-		case PrecisionYear:
-			start, end = born.addMonths(rt.AgeYears*12), born.addMonths((rt.AgeYears+1)*12)
 		case PrecisionMonth:
-			months := rt.AgeYears*12 + rt.AgeMonths
-			start, end = born.addMonths(months), born.addMonths(months+1)
+			from += rt.AgeMonths
+			to = from + 1
 		case PrecisionRange:
-			start, end = born.addMonths(rt.AgeYears*12), born.addMonths((rt.AgeToYears+1)*12)
+			to = (rt.AgeToYears + 1) * 12
 		}
+		start, end = civilOf(first).addMonths(from), civilOf(last).addMonths(to)
+		rt.RangeEstimated = birth.Kind == StatedAround
 	default:
 		return
 	}
@@ -389,7 +391,7 @@ func exactRecordTime(day time.Time, source string) RecordTime {
 		From:      civilOf(day).String(),
 		Source:    source,
 	}
-	resolveRecordTime(&rt, RecordAnchor{})
+	resolveRecordTime(&rt, StatedDate{})
 	return rt
 }
 
@@ -474,7 +476,7 @@ func (rt RecordTime) OverlapsTimes(from, to time.Time) bool {
 
 // AgeMonthsFor is the half-open span of person's age, in months, that rt
 // covers. An age assertion anchored to the person answers without a birthday;
-// anything else needs a calendar placement and the person's birthday.
+// anything else needs a calendar placement and the person's full birthday.
 func (rt RecordTime) AgeMonthsFor(person Person) (from, to int, ok bool) {
 	if rt.Basis == BasisAge && rt.AnchorPersonId == person.Id && person.Id != 0 {
 		switch rt.Precision {
@@ -487,12 +489,16 @@ func (rt RecordTime) AgeMonthsFor(person Person) (from, to int, ok bool) {
 			return rt.AgeYears * 12, (rt.AgeToYears + 1) * 12, true
 		}
 	}
-	if !rt.Resolved || !anchorOf(person).BirthdayKnown {
+	birthday, full := anchorBirth(person).Day()
+	if !rt.Resolved || !full {
 		return 0, 0, false
 	}
 	start, _, _, _ := parseCivil(rt.Start)
 	end, _, _, _ := parseCivil(rt.End)
-	return ageInMonths(person.Birthday, start.Time()), ageInMonths(person.Birthday, end.addDays(-1).Time()) + 1, true
+	if person.diedBefore(start.Time()) {
+		return 0, 0, false
+	}
+	return ageInMonths(birthday, start.Time()), ageInMonths(birthday, person.lastAgedDay(end.addDays(-1).Time())) + 1, true
 }
 
 // Years lists the calendar years rt's range touches, at most limit of them.

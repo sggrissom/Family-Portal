@@ -76,7 +76,7 @@ func scorePortrait(tx *vbolt.Tx, img Image, person Person, peopleInPhoto int) ca
 	c := candidatePortrait{
 		PortraitPhoto: PortraitPhoto{
 			PhotoId: img.Id, Date: img.PhotoDate, Year: img.PhotoDate.Year(),
-			AgeMonths: timelineBucket(person.Birthday, img.PhotoDate),
+			AgeMonths: timelineBucket(person, img.PhotoDate),
 		},
 		score:   portraitScore(face, features.Quality, peopleInPhoto),
 		hasFace: face != nil,
@@ -87,11 +87,11 @@ func scorePortrait(tx *vbolt.Tx, img Image, person Person, peopleInPhoto int) ca
 	return c
 }
 
-func timelineBucket(birthday, date time.Time) int {
-	if birthday.IsZero() {
+func timelineBucket(person Person, date time.Time) int {
+	if person.Birthday.IsZero() || person.diedBefore(date) {
 		return -1
 	}
-	months := ageInMonths(birthday, date)
+	months := ageInMonths(person.Birthday, date)
 	switch {
 	case months < 0:
 		return -1
@@ -175,7 +175,7 @@ func GetPersonPhotoInsights(ctx *vbeam.Context, req GetPersonPhotoInsightsReques
 	}
 
 	for _, w := range withCount {
-		w.Person.Age = calculateAge(w.Person.Birthday)
+		w.Person.Age = personAge(w.Person)
 		resp.OftenWith = append(resp.OftenWith, *w)
 	}
 	sort.Slice(resp.OftenWith, func(i, j int) bool {

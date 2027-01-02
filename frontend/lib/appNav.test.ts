@@ -50,6 +50,7 @@ describe("activeSection", () => {
     expect(activeSection("/competition/3")).toBe("explore");
     expect(activeSection("/chat")).toBe("explore");
     expect(activeSection("/people")).toBe("explore");
+    expect(activeSection("/tree/7")).toBe("explore");
   });
 
   it("keeps Home and Search their own", () => {
@@ -79,6 +80,7 @@ describe("contextPersonId", () => {
   it("reads the person from pages about one person", () => {
     expect(contextPersonId("/profile/7")).toBe(7);
     expect(contextPersonId("/edit-person/7")).toBe(7);
+    expect(contextPersonId("/tree/7")).toBe(7);
   });
 
   it("is null elsewhere", () => {

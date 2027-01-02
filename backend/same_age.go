@@ -145,7 +145,7 @@ func GetSameAge(ctx *vbeam.Context, req GetSameAgeRequest) (resp GetSameAgeRespo
 		candidates = immediate
 	}
 	for _, item := range candidates {
-		resp.MaxAgeMonths = max(resp.MaxAgeMonths, monthsBetween(item.Person.Birthday, today))
+		resp.MaxAgeMonths = max(resp.MaxAgeMonths, monthsBetween(item.Person.Birthday, item.Person.lastAgedDay(today)))
 	}
 
 	resp.FromPersonId, resp.AgeMonths = sameAgeDefaults(ctx, user, candidates, req, today)
@@ -171,7 +171,7 @@ func GetSameAge(ctx *vbeam.Context, req GetSameAgeRequest) (resp GetSameAgeRespo
 
 	for _, item := range candidates {
 		target := item.Person.Birthday.AddDate(0, resp.AgeMonths, 0)
-		if dayOf(target) > dayOf(today) {
+		if dayOf(target) > dayOf(item.Person.lastAgedDay(today)) {
 			continue
 		}
 		row := SameAgeRow{Person: item.Person, Date: target, Milestones: []Milestone{}, ContextMilestones: []Milestone{}}
@@ -242,7 +242,7 @@ func sameAgeDefaults(ctx *vbeam.Context, user User, candidates []FamilyTimelineI
 		return found
 	}
 	contributes := func(p Person) bool { return CanAccessFamily(ctx.Tx, user, p.FamilyId, AccessContribute) }
-	child := func(p Person) bool { return monthsBetween(p.Birthday, today) < 18*12 }
+	child := func(p Person) bool { return !p.Died && monthsBetween(p.Birthday, today) < 18*12 }
 	if from == nil {
 		from = youngest(func(p Person) bool { return contributes(p) && child(p) })
 	}
@@ -259,7 +259,7 @@ func sameAgeDefaults(ctx *vbeam.Context, user User, candidates []FamilyTimelineI
 	if req.AgeMonths != nil {
 		ageMonths = *req.AgeMonths
 	} else if from != nil {
-		ageMonths = max(0, monthsBetween(from.Birthday, today))
+		ageMonths = max(0, monthsBetween(from.Birthday, from.lastAgedDay(today)))
 	}
 	return
 }
@@ -390,6 +390,7 @@ func sortSameAgeRows(rows []SameAgeRow, fromPersonId int) {
 func sameAgeOptions(ctx *vbeam.Context, user User, people []FamilyTimelineItem, today time.Time) (records []SameAgeOption, portraits []SameAgeOption) {
 	recordCounts, portraitCounts := map[int]int{}, map[int]int{}
 	for _, item := range people {
+		today := item.Person.lastAgedDay(today)
 		seen, pictured := map[int]bool{}, map[int]bool{}
 		add := func(date time.Time, growth bool, photo bool) {
 			if date.Before(item.Person.Birthday) || dayOf(date) > dayOf(today) {

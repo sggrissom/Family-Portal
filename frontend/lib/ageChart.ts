@@ -1,6 +1,7 @@
 import * as server from "../server";
 import { getPercentileRow } from "./growthPercentiles";
 import { monthsOld } from "./sameAge";
+import { diedBefore } from "./statedDate";
 
 export type Metric = "height" | "weight";
 
@@ -32,17 +33,18 @@ export function toDisplay(value: number, unit: string): number {
 
 export function chartPoints(
   growth: server.GrowthData[],
-  birthday: string,
+  person: server.Person,
   metric: Metric
 ): ChartPoint[] {
   const type = metric === "height" ? server.Height : server.Weight;
   return growth
-    .filter(g => g.measurementType === type)
+    .filter(g => g.measurementType === type && !diedBefore(person, g.measurementDate))
     .map(g => ({
       id: g.id,
       ageMonths: Math.max(
         0,
-        monthsOld(birthday, g.measurementDate) + fractionOfMonth(birthday, g.measurementDate)
+        monthsOld(person.birthday, g.measurementDate) +
+          fractionOfMonth(person.birthday, g.measurementDate)
       ),
       value: toDisplay(g.value, g.unit),
     }))

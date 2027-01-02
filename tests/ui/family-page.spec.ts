@@ -32,6 +32,8 @@ test("a family page shows only what was chosen, signed out, until it is unpublis
     await page.getByLabel("Birthday").fill("1988-02-01");
     await page.getByRole("button", { name: "Create Account" }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
+    // Home closes anything opened while it was still loading.
+    await expect(page.getByRole("navigation", { name: "Family" })).toBeVisible();
 
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await page

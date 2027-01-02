@@ -1,6 +1,7 @@
 import * as server from "../server";
 import { ageInMonths, formatAgeAtMeasurement, isValidBirthday } from "./growthPercentiles";
 import { formatLbOz, prefersLbOz } from "./weightFormat";
+import { agedOn, diedBefore } from "./statedDate";
 
 export interface ComparisonPoint {
   ageLabel: string;
@@ -147,7 +148,7 @@ export function computeFamilyComparisons(
   targetPerson: server.Person,
   familyMembers: { person: server.Person; growthData: server.GrowthData[] }[]
 ): FamilyComparisonEntry[] {
-  if (!isValidBirthday(targetPerson.birthday)) return [];
+  if (!agedOn(targetPerson, targetRecord.measurementDate)) return [];
 
   const targetAgeMonths = ageInMonths(targetPerson.birthday, targetRecord.measurementDate);
   const targetValueMetric = toMetric(targetRecord.value, targetRecord.unit);
@@ -160,7 +161,11 @@ export function computeFamilyComparisons(
     if (!isValidBirthday(member.person.birthday)) continue;
 
     const records: AgedRecord[] = (member.growthData || [])
-      .filter(g => g.measurementType === targetRecord.measurementType)
+      .filter(
+        g =>
+          g.measurementType === targetRecord.measurementType &&
+          !diedBefore(member.person, g.measurementDate)
+      )
       .map(record => ({
         ageMonths: ageInMonths(member.person.birthday, record.measurementDate),
         record,

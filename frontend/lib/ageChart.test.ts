@@ -38,7 +38,7 @@ describe("chartPoints", () => {
         growth(1, server.Height, 30, "in", "2024-05-02T00:00:00Z"),
         growth(3, server.Weight, 32, "lbs", "2026-09-02T00:00:00Z"),
       ],
-      "2023-05-02T00:00:00Z",
+      { birthday: "2023-05-02T00:00:00Z" } as server.Person,
       "height"
     );
     expect(points.map(p => p.id)).toEqual([1, 2]);

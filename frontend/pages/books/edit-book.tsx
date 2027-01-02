@@ -11,7 +11,7 @@ import { getIdFromRoute } from "../../lib/routeHelpers";
 import { ThumbnailImage } from "../../components/ResponsiveImage";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { getCategoryIcon } from "../../lib/milestoneHelpers";
-import { photoAge } from "../../lib/sameAge";
+import { recordAge } from "../../lib/recordAge";
 import {
   CATEGORIES,
   DENSITY_OPTIONS,
@@ -556,9 +556,8 @@ function detailOf(r: Resolved, item: server.BookItem): string {
         : r.milestones.get(item.sourceId)?.personId;
     const person = personId ? r.person.get(personId) : undefined;
     if (person && isMulti(r)) parts.push(person.name);
-    if (person && exact && dayOf(person.birthday) <= day) {
-      parts.push(photoAge(person.birthday, day + "T00:00:00Z"));
-    }
+    const age = person ? recordAge(person, rt, day, "long") : "";
+    if (age) parts.push(age);
   } else {
     const photo = r.photos.get(item.sourceId);
     const tagged = (r.photoPeople.get(item.sourceId) ?? []).map(id => r.person.get(id)?.name ?? "");

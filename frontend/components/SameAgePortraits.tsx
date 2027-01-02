@@ -13,6 +13,7 @@ import {
 } from "../lib/modalDialog";
 import { copy } from "../lib/copy";
 import "./same-age-styles";
+import { agedOn } from "../lib/statedDate";
 
 interface PortraitsState {
   picks: Record<number, number>;
@@ -74,7 +75,7 @@ export const SameAgePortraits = ({ rows, ageMonths }: SameAgePortraitsProps) => 
           {pictured.map(row => {
             const portrait = portraitOf(row);
             const name = names.get(row.person.id) ?? row.person.name;
-            const actual = photoAge(row.person.birthday, portrait.date);
+            const actual = portraitAge(row.person, portrait);
             return (
               <li key={row.person.id} className="same-age-portrait">
                 <button
@@ -115,6 +116,9 @@ export const SameAgePortraits = ({ rows, ageMonths }: SameAgePortraitsProps) => 
   );
 };
 
+const portraitAge = (person: server.Person, portrait: server.PortraitPhoto) =>
+  agedOn(person, portrait.date) ? photoAge(person.birthday, portrait.date) : String(portrait.year);
+
 interface PortraitDialogProps {
   state: PortraitsState;
   row: server.SameAgeRow;
@@ -135,7 +139,7 @@ const PortraitDialog = ({ state, row, name, portrait }: PortraitDialogProps) => 
       >
         <div className="same-age-viewer-head">
           <h2 id="sameAgeViewerTitle">
-            {name} <span>{photoAge(row.person.birthday, portrait.date)}</span>
+            {name} <span>{portraitAge(row.person, portrait)}</span>
           </h2>
           <button
             type="button"

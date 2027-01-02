@@ -14,7 +14,8 @@ import "./same-age-styles";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function whenLabel(row: server.SameAgeRow, ageMonths: number, today: string): string {
-  if (monthsOld(row.person.birthday, today + "T00:00:00Z") === ageMonths) return copy.sameAge.now;
+  if (!row.person.died && monthsOld(row.person.birthday, today + "T00:00:00Z") === ageMonths)
+    return copy.sameAge.now;
   const date = new Date(row.date);
   return `${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }

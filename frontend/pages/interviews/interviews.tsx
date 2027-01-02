@@ -5,7 +5,7 @@ import { requireAuthInView } from "../../lib/authHelpers";
 import { canContribute, canContributeAnywhere } from "../../lib/authCache";
 import { formatLongDate, localDateString } from "../../lib/dateUtils";
 import { copy } from "../../lib/copy";
-import { ageYearsAt } from "../../lib/interviews";
+import { interviewAge } from "../../lib/interviews";
 import { ProfileImage } from "../../components/ResponsiveImage";
 import { initial } from "../../components/PersonChips";
 import { FamilyPicker } from "../../components/PersonPicker";
@@ -118,11 +118,7 @@ const PersonRow = ({ row }: { row: server.FamilyInterviewRow }) => {
           <strong>{p.name}</strong>
           <small className="iv-hint">
             {row.last.id
-              ? t.last(
-                  ageYearsAt(p.birthday, row.last.date),
-                  formatLongDate(row.last.date),
-                  row.count
-                )
+              ? t.last(interviewAge(p, row.last.date), formatLongDate(row.last.date), row.count)
               : row.inProgress.id
                 ? t.firstUnderWay
                 : t.never}
@@ -141,7 +137,7 @@ const PersonRow = ({ row }: { row: server.FamilyInterviewRow }) => {
             <a className="btn btn-primary btn-small" href={`/interview/${row.inProgress.id}/ask`}>
               {t.continue(row.answered, row.inProgress.questionIds.length)}
             </a>
-          ) : (
+          ) : p.died ? null : (
             <a
               className={row.due ? "btn btn-primary btn-small" : "btn btn-secondary btn-small"}
               href={`/interview/new/${p.id}`}
