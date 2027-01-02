@@ -3,9 +3,10 @@ import * as vlens from "vlens";
 import { navigate } from "../../lib/navigate";
 import * as rpc from "vlens/rpc";
 import * as server from "../../server";
-import { hasBirthday, lastAgedDay } from "../../lib/statedDate";
+import { hasBirthday, lacksFullBirthday, lastAgedDay } from "../../lib/statedDate";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
+import { FullBirthdayNote } from "../../components/FullBirthdayNote";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import {
   CATEGORIES,
@@ -229,6 +230,7 @@ const eligiblePeople = (data: NewBookData, familyId: number, today: string) =>
 const NewBook = ({ data, familyId }: { data: NewBookData; familyId: number }) => {
   const today = localDateString(new Date());
   const people = eligiblePeople(data, familyId, today);
+  const undated = data.people.filter(p => p.familyId === familyId && lacksFullBirthday(p));
   const form = useForm(data, familyId, today);
   const preset = data.preset;
   const single = preset === PRESETS.firstYear || preset === PRESETS.year;
@@ -267,7 +269,9 @@ const NewBook = ({ data, familyId }: { data: NewBookData; familyId: number }) =>
       <section className="book-editor-section">
         <h2>{single ? "Whose book?" : "Who's in it?"}</h2>
         {people.length === 0 ? (
-          <p className="book-editor-hint">Add someone with a birthday first.</p>
+          undated.length === 0 && (
+            <p className="book-editor-hint">Add someone with a birthday first.</p>
+          )
         ) : (
           <div className="book-new-people" role={single ? "radiogroup" : "group"}>
             {people.map(p => (
@@ -283,6 +287,7 @@ const NewBook = ({ data, familyId }: { data: NewBookData; familyId: number }) =>
             ))}
           </div>
         )}
+        <FullBirthdayNote people={undated} />
         {!single && chosen.length > 1 && (
           <div className="book-editor-row">
             <SegmentedControl

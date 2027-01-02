@@ -13,12 +13,14 @@ import {
   SERIES_COLORS,
   newChartZoom,
 } from "../../components/AgeChart";
+import { FullBirthdayNote } from "../../components/FullBirthdayNote";
 import { PersonPicker } from "../../components/PersonPicker";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { chipOrder, splitFamily } from "../../lib/familyGroups";
 import { timelineRequest } from "../../lib/photoPages";
 import { Metric, chartPoints, percentileBand } from "../../lib/ageChart";
 import { isValidBirthday } from "../../lib/growthPercentiles";
+import { lacksFullBirthday } from "../../lib/statedDate";
 import { monthsOld } from "../../lib/sameAge";
 import { copy } from "../../lib/copy";
 import "./family-chart-styles";
@@ -27,27 +29,28 @@ import { lastAgedDay } from "../../lib/statedDate";
 
 type GrowthPageData = {
   people: server.Person[];
+  notCharted: server.Person[];
   growth: Map<number, server.GrowthData[]>;
 };
 
 export async function fetch(route: string, prefix: string): Promise<rpc.Response<GrowthPageData>> {
   if (!(await ensureAuthInFetch())) {
-    return rpc.ok<GrowthPageData>({ people: [], growth: new Map() });
+    return rpc.ok<GrowthPageData>({ people: [], notCharted: [], growth: new Map() });
   }
   const [resp, err] = await server.GetFamilyTimeline(
     timelineRequest({ skipMilestones: true, skipPhotos: true })
   );
   if (!resp) return [null, err];
 
-  const measured = resp.people.filter(
-    item => (item.growthData ?? []).length > 0 && isValidBirthday(item.person.birthday)
-  );
+  const withMeasurements = resp.people.filter(item => (item.growthData ?? []).length > 0);
+  const measured = withMeasurements.filter(item => isValidBirthday(item.person.birthday));
   return rpc.ok<GrowthPageData>({
     people: chipOrder(
       measured.map(item => item.person),
       resp.relations ?? [],
       auth.getAuth()?.familyId ?? 0
     ),
+    notCharted: withMeasurements.map(item => item.person).filter(lacksFullBirthday),
     growth: new Map(measured.map(item => [item.person.id, item.growthData ?? []])),
   });
 }
@@ -144,7 +147,9 @@ const GrowthPage = ({ data }: { data: GrowthPageData }) => {
       </PageHeader>
 
       {data.people.length === 0 ? (
-        <p className="growth-page-empty">{copy.growthPage.noData}</p>
+        data.notCharted.length === 0 && (
+          <p className="growth-page-empty">{copy.growthPage.noData}</p>
+        )
       ) : (
         <>
           <PersonPicker
@@ -191,6 +196,7 @@ const GrowthPage = ({ data }: { data: GrowthPageData }) => {
           )}
         </>
       )}
+      <FullBirthdayNote people={data.notCharted} />
     </div>
   );
 };

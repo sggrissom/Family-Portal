@@ -67,6 +67,12 @@ export function hasBirthday(person: server.Person): boolean {
   return !person.isPregnancy && isRealDate(person.birthday);
 }
 
+// Whether features that count from an exact day leave this person out for want
+// of a full birthday. Nobody is asked to add one for someone who has died.
+export function lacksFullBirthday(person: server.Person): boolean {
+  return !person.died && !person.isPregnancy && !hasBirthday(person);
+}
+
 // Whether someone could be 18 or over, going by what a form says so far. A
 // full date still to be filled in says nothing yet.
 export function mayBeAdult(birth: server.StatedDate, today: Date): boolean {

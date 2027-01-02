@@ -11,6 +11,7 @@ import { openAddSheet } from "../../components/AppNav";
 import { ProfileImage, ThumbnailImage } from "../../components/ResponsiveImage";
 import { VideoBadge } from "../../components/VideoBadge";
 import { FaceCrop } from "../../components/FaceCrop";
+import { FullBirthdayNote } from "../../components/FullBirthdayNote";
 import { DaySummaryList } from "../../components/DaySummaryList";
 import { MilestoneText, isQuote } from "../../components/MilestoneText";
 import {
@@ -174,6 +175,7 @@ const ProfilePage = ({ data }: { data: ProfileData }) => {
     quotes: quotes.length,
     artwork: artwork.length,
     interviews: data.interviews?.interviews.length ?? 0,
+    measurements: (data.person.growthData ?? []).length,
     seasons: (data.activities.seasons ?? []).length,
   });
   const tab = shownTab(state.tab, tabs);
@@ -894,6 +896,7 @@ const CHILD_MONTHS = 18 * 12;
 const GrowthTab = ({ data, state }: { data: ProfileData; state: ProfileState }) => {
   const person = data.person.person;
   const growth = data.person.growthData ?? [];
+  const dated = isValidBirthday(person.birthday);
   const nowMonths = monthsOld(person.birthday, lastAgedDay(person, localDateString(new Date())));
 
   const siblings = data.family.filter(
@@ -932,16 +935,18 @@ const GrowthTab = ({ data, state }: { data: ProfileData; state: ProfileState }) 
   return (
     <div className="profile-growth">
       <div className="profile-growth-controls">
-        <SegmentedControl
-          label={copy.person.metric}
-          options={[
-            { value: "height", label: copy.measurement.height },
-            { value: "weight", label: copy.measurement.weight },
-          ]}
-          value={state.metric}
-          onChange={vlens.cachePartial(chooseMetric, state)}
-        />
-        {siblings.length > 0 && (
+        {dated && (
+          <SegmentedControl
+            label={copy.person.metric}
+            options={[
+              { value: "height", label: copy.measurement.height },
+              { value: "weight", label: copy.measurement.weight },
+            ]}
+            value={state.metric}
+            onChange={vlens.cachePartial(chooseMetric, state)}
+          />
+        )}
+        {dated && siblings.length > 0 && (
           <label className="profile-growth-toggle">
             <input
               type="checkbox"
@@ -961,7 +966,9 @@ const GrowthTab = ({ data, state }: { data: ProfileData; state: ProfileState }) 
         )}
       </div>
 
-      {main.points.length === 0 ? (
+      {!dated ? (
+        <FullBirthdayNote people={[person]} />
+      ) : main.points.length === 0 ? (
         <p className="profile-empty">{copy.person.noMeasurements}</p>
       ) : (
         <AgeChart
@@ -976,10 +983,10 @@ const GrowthTab = ({ data, state }: { data: ProfileData; state: ProfileState }) 
       {records.length > 0 && (
         <ul className="profile-measurements">
           {records.map(g => {
-            const age = monthsOld(person.birthday, g.measurementDate);
+            const age = dated ? monthsOld(person.birthday, g.measurementDate) : null;
             const metric: Metric = g.measurementType === server.Height ? "height" : "weight";
             const pct =
-              age >= 0 && age <= 240 && !diedBefore(person, g.measurementDate)
+              age !== null && age >= 0 && age <= 240 && !diedBefore(person, g.measurementDate)
                 ? computePercentileLabel(
                     g.value,
                     g.unit,
