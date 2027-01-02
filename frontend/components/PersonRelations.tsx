@@ -49,28 +49,23 @@ async function load(state: PersonRelationsState, personId: number) {
   vlens.scheduleRedraw();
 }
 
-async function refreshGraph(state: PersonRelationsState) {
-  const [peopleResp] = await server.ListPeople({});
-  state.graph = peopleResp?.relations ?? [];
-  vlens.scheduleRedraw();
-}
-
-function applyResult(
+async function applyResult(
   state: PersonRelationsState,
   resp: server.RelationActionResponse | null,
   err: string | null,
   fallback: string
 ) {
-  state.busy = false;
   if (resp && resp.success) {
+    const [peopleResp] = await server.ListPeople({});
+    state.graph = peopleResp?.relations ?? [];
     state.relations = resp.relations;
     state.relationIndex = -1;
     state.coAnchors = { key: "", ids: [] };
     state.error = "";
-    refreshGraph(state);
   } else {
     state.error = resp?.error || err || fallback;
   }
+  state.busy = false;
   vlens.scheduleRedraw();
 }
 
@@ -93,6 +88,27 @@ async function onAddClicked(state: PersonRelationsState, personId: number, event
   applyResult(state, resp, err, "Could not save that relationship");
 }
 
+async function onPartnershipChanged(
+  state: PersonRelationsState,
+  personId: number,
+  partnerId: number,
+  stated: server.StatedRelation,
+  event: Event
+) {
+  event.preventDefault();
+  state.busy = true;
+  state.error = "";
+  vlens.scheduleRedraw();
+
+  const [resp, err] = await server.AddRelation({
+    personId,
+    anchorId: partnerId,
+    stated,
+    additionalAnchorIds: [],
+  });
+  applyResult(state, resp, err, "Could not change that relationship");
+}
+
 async function onRemoveClicked(
   state: PersonRelationsState,
   relation: server.RelationView,
@@ -106,6 +122,17 @@ async function onRemoveClicked(
   const [resp, err] = await server.RemoveRelation({ relationId: relation.id });
   applyResult(state, resp, err, "Could not remove that relationship");
 }
+
+const PARTNERSHIP_CHANGES = new Map<
+  server.RelationKind,
+  { stated: server.StatedRelation; label: string }
+>([
+  [
+    server.RelationPartner,
+    { stated: server.StatedFormerPartner, label: "Change to former partner" },
+  ],
+  [server.RelationFormerPartner, { stated: server.StatedPartner, label: "Change to partner" }],
+]);
 
 interface PersonRelationsProps {
   personId: number;
@@ -147,25 +174,48 @@ export const PersonRelationsSection = ({
 
       {stored.length > 0 ? (
         <div className="person-sharing-list">
-          {stored.map(relation => (
-            <div key={relation.id} className="person-sharing-row">
-              <span>
-                {relation.personName}
-                <span className="person-sharing-role">
-                  {" · "}
-                  {personName}'s {relation.label}
+          {stored.map(relation => {
+            const change = PARTNERSHIP_CHANGES.get(
+              state.graph.find(row => row.id === relation.id)?.kind ?? -1
+            );
+            return (
+              <div key={relation.id} className="person-sharing-row">
+                <span>
+                  {relation.personName}
+                  <span className="person-sharing-role">
+                    {" · "}
+                    {personName}'s {relation.label}
+                  </span>
                 </span>
-              </span>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={state.busy}
-                onClick={vlens.cachePartial(onRemoveClicked, state, relation)}
-              >
-                Remove
-              </button>
-            </div>
-          ))}
+                <div className="family-link-actions">
+                  {change && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={state.busy}
+                      onClick={vlens.cachePartial(
+                        onPartnershipChanged,
+                        state,
+                        personId,
+                        relation.personId,
+                        change.stated
+                      )}
+                    >
+                      {change.label}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={state.busy}
+                    onClick={vlens.cachePartial(onRemoveClicked, state, relation)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : (
         <p className="family-link-note">

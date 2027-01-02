@@ -22,6 +22,16 @@ const partner = (fromId: number, toId: number): server.Relation => ({
   kind: server.RelationPartner,
 });
 
+const formerPartner = (fromId: number, toId: number): server.Relation => ({
+  ...partner(fromId, toId),
+  kind: server.RelationFormerPartner,
+});
+
+const sibling = (fromId: number, toId: number): server.Relation => ({
+  ...partner(fromId, toId),
+  kind: server.RelationSibling,
+});
+
 const person = (id: number, name: string, birthday: string): server.Person => ({
   id,
   familyId: 1,
@@ -93,6 +103,38 @@ describe("groupFamily", () => {
       ["Parents", ["Gran"]],
       ["Children", ["Dad", "Mom"]],
     ]);
+  });
+
+  it("keeps a former partner in the same generation, after the current one", () => {
+    const ex = person(6, "Ex", "1979-01-01");
+    const groups = groupFamily(
+      [ex, dad, mom, gran, ann, ben],
+      [
+        parent(5, 1),
+        partner(1, 2),
+        formerPartner(6, 1),
+        parent(1, 3),
+        parent(6, 3),
+        parent(1, 4),
+        parent(2, 4),
+      ]
+    );
+    expect(names(groups)).toEqual([
+      ["Grandparents", ["Gran"]],
+      ["Parents", ["Dad", "Mom", "Ex"]],
+      ["Children", ["Ann", "Ben"]],
+    ]);
+  });
+
+  it("keeps a former partner beside whoever they are with now", () => {
+    const ex = person(6, "Ex", "1981-01-01");
+    const neighbour = person(7, "Neighbour", "1983-01-01");
+    const ned = person(8, "Ned", "1990-01-01");
+    const groups = groupFamily(
+      [dad, mom, ex, neighbour, ned],
+      [partner(1, 2), formerPartner(1, 6), partner(6, 8), sibling(7, 1)]
+    );
+    expect(names(groups)).toEqual([["Family", ["Dad", "Mom", "Ex", "Ned", "Neighbour"]]]);
   });
 
   it("sorts an unlinked generation by age, oldest first", () => {

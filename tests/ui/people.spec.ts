@@ -344,3 +344,60 @@ test("a long household name stays clear of the photos on Home", async ({ page })
     expect(Math.min(...gaps), `gaps at ${width}px: ${gaps}`).toBeGreaterThan(8);
   }
 });
+
+test("a former partner can be added, and changed to a partner and back", async ({ page }) => {
+  const signup = await page.request.post("/api/signup", {
+    headers: signupHeaders(),
+    data: {
+      name: "Former Parent",
+      email: `ui-former-${Date.now()}@family-portal.invalid`,
+      password: "ui-portal-password",
+      confirmPassword: "ui-portal-password",
+      familyCode: "",
+      initialPersonName: "Former Parent",
+      initialPersonGender: 1,
+      initialPersonBirthdate: "1986-03-09",
+    },
+  });
+  expect(await signup.json()).toMatchObject({ success: true });
+  const listed = await (await page.request.post("/rpc/ListPeople", { data: {} })).json();
+  const added = await page.request.post("/rpc/AddPerson", {
+    data: {
+      name: "Mia",
+      gender: 1,
+      birthdate: "2016-04-11",
+      isPregnancy: false,
+      stated: 1,
+      anchorId: listed.people[0].id,
+    },
+  });
+  expect(added.ok(), await added.text()).toBe(true);
+
+  await test.step("add a child's other parent as a former husband", async () => {
+    await page.goto("/dashboard");
+    await page.getByRole("link", { name: "Add family member" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Sam");
+    await page.getByLabel("Birthday").fill("1984-05-05");
+    await page.locator("#relation").selectOption({ label: "former husband" });
+    await page.locator("#relationAnchor").selectOption({ label: "Former Parent" });
+    await expect(page.getByRole("checkbox", { name: "Mia" })).toBeChecked();
+    await page.getByRole("button", { name: "Add Family Member" }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+
+  await page
+    .getByRole("navigation", { name: "Family" })
+    .getByRole("link", { name: /^Sam/ })
+    .click();
+  await page.locator('a[href^="/edit-person/"]').click();
+  const main = page.getByRole("main");
+  await expect(main).toContainText("Sam's former wife");
+  await expect(main).toContainText("Sam's daughter");
+
+  await page.getByRole("button", { name: "Change to partner" }).click();
+  await expect(main).toContainText("Sam's wife");
+  await page.getByRole("button", { name: "Change to former partner" }).click();
+  await expect(main).toContainText("Sam's former wife");
+  await expect(main).toContainText("Sam's daughter");
+  await expect(page.getByRole("button", { name: "Change to partner" })).toHaveCount(1);
+});

@@ -1,5 +1,5 @@
 import * as server from "../server";
-import { parentsOf, partnersOf, siblingsOf } from "./relations";
+import { formerPartnersOf, parentsOf, partnersOf, siblingsOf } from "./relations";
 
 export interface PersonGroup {
   key: string;
@@ -24,7 +24,7 @@ function byAge(a: server.Person, b: server.Person): number {
 }
 
 // generationDepths places everyone one step below their parents, and level with
-// their partners and siblings, by relaxing those three rules until they hold.
+// their partners, former partners and siblings, by relaxing those three rules until they hold.
 // Passes are capped at the number of people so a parent cycle still terminates.
 function generationDepths(
   people: server.Person[],
@@ -42,7 +42,10 @@ function generationDepths(
       for (const parentId of parentsOf(relations, person.id)) {
         depth = Math.max(depth, depthOf(parentId) + 1);
       }
-      for (const peerId of partnersOf(relations, person.id)) {
+      for (const peerId of [
+        ...partnersOf(relations, person.id),
+        ...formerPartnersOf(relations, person.id),
+      ]) {
         depth = Math.max(depth, depthOf(peerId));
       }
       for (const peerId of siblingsOf(relations, person.id)) {
@@ -60,7 +63,7 @@ function generationDepths(
 
 // orderGeneration lists a generation under the parents it belongs to: everyone
 // follows whoever came first among their parents, and partners stay side by
-// side. Positions of the generation above are already in placed.
+// side, with former partners after them. Positions of the generation above are already in placed.
 function orderGeneration(
   members: server.Person[],
   relations: server.Relation[],
@@ -77,18 +80,14 @@ function orderGeneration(
   const byId = new Map(members.map(person => [person.id, person]));
   const ordered: server.Person[] = [];
   const seen = new Set<number>();
-  for (const person of sorted) {
-    if (seen.has(person.id)) continue;
+  const place = (person: server.Person | undefined) => {
+    if (!person || seen.has(person.id)) return;
     seen.add(person.id);
     ordered.push(person);
-    for (const partnerId of partnersOf(relations, person.id)) {
-      const partner = byId.get(partnerId);
-      if (partner && !seen.has(partner.id)) {
-        seen.add(partner.id);
-        ordered.push(partner);
-      }
-    }
-  }
+    partnersOf(relations, person.id).forEach(id => place(byId.get(id)));
+    formerPartnersOf(relations, person.id).forEach(id => place(byId.get(id)));
+  };
+  sorted.forEach(place);
   return ordered;
 }
 

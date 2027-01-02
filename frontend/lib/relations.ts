@@ -14,6 +14,14 @@ export function partnersOf(relations: server.Relation[], personId: number): numb
   return peersOf(relations, personId, server.RelationPartner);
 }
 
+export function formerPartnersOf(relations: server.Relation[], personId: number): number[] {
+  return peersOf(relations, personId, server.RelationFormerPartner);
+}
+
+export function isPartnership(stated: server.StatedRelation | null | undefined): boolean {
+  return stated === server.StatedPartner || stated === server.StatedFormerPartner;
+}
+
 export function parentsOf(relations: server.Relation[], personId: number): number[] {
   return relations
     .filter(rel => rel.kind === server.RelationParent && rel.toId === personId)
@@ -57,6 +65,8 @@ export function hasStatedRelation(
       return siblingsOf(relations, anchorId).includes(personId);
     case server.StatedPartner:
       return partnersOf(relations, anchorId).includes(personId);
+    case server.StatedFormerPartner:
+      return formerPartnersOf(relations, anchorId).includes(personId);
   }
   return false;
 }
@@ -78,13 +88,14 @@ export function coAnchorSuggestions(
   if (!anchorId) return [];
 
   let candidates: number[];
-  let defaultChecked = false;
+  let preselected = 0;
 
   if (stated === server.StatedChild) {
-    candidates = partnersOf(relations, anchorId);
+    const partners = partnersOf(relations, anchorId);
+    candidates = [...partners, ...formerPartnersOf(relations, anchorId)];
     // A single partner is the child's other parent often enough to preselect;
     // more than one is ambiguous, so make the choice explicit.
-    defaultChecked = candidates.length === 1;
+    preselected = partners.length === 1 ? partners[0] : 0;
   } else if (stated === server.StatedParent || stated === server.StatedSibling) {
     candidates = siblingsOf(relations, anchorId);
   } else {
@@ -94,7 +105,7 @@ export function coAnchorSuggestions(
   return candidates
     .filter(id => id !== personId && id !== anchorId)
     .filter(id => !hasStatedRelation(relations, stated, personId, id))
-    .map(anchorId => ({ anchorId, defaultChecked }));
+    .map(id => ({ anchorId: id, defaultChecked: id === preselected }));
 }
 
 export interface CoAnchorState {
@@ -121,18 +132,22 @@ export function syncCoAnchors(
 }
 
 // syncPartnerChildren offers a new partner as the other parent of the
-// anchor's children, preselecting all of them whenever the anchor changes.
+// anchor's children, preselecting them whenever the anchor changes. For a former
+// partner only children without two known parents are preselected.
 export function syncPartnerChildren(
   state: CoAnchorState,
   relations: server.Relation[],
   stated: server.StatedRelation | null,
   anchorId: number
 ): number[] {
-  const children = stated === server.StatedPartner ? childrenOf(relations, anchorId) : [];
+  const children = isPartnership(stated) ? childrenOf(relations, anchorId) : [];
   const key = `${stated}:${anchorId}:${children.join(",")}`;
   if (state.key !== key) {
     state.key = key;
-    state.ids = [...children];
+    state.ids =
+      stated === server.StatedFormerPartner
+        ? children.filter(id => parentsOf(relations, id).length < 2)
+        : [...children];
   }
   return children;
 }

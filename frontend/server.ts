@@ -6,6 +6,7 @@ export const StatedChild: StatedRelation = 1;
 export const StatedParent: StatedRelation = 2;
 export const StatedSibling: StatedRelation = 3;
 export const StatedPartner: StatedRelation = 4;
+export const StatedFormerPartner: StatedRelation = 5;
 
 export type TranscriptStatus = number;
 export const TranscriptDone: TranscriptStatus = 0;
@@ -41,6 +42,7 @@ export type RelationKind = number;
 export const RelationParent: RelationKind = 0;
 export const RelationSibling: RelationKind = 1;
 export const RelationPartner: RelationKind = 2;
+export const RelationFormerPartner: RelationKind = 3;
 
 export type BookItemKind = number;
 export const BookItemMilestone: BookItemKind = 0;

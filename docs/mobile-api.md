@@ -941,18 +941,30 @@ responses carry `createdBy` alone; resolve it against `ListFamilyMembers`.
 
 ## 11. Relationships
 
-Only three edge kinds are ever stored — `RelationParent` (0), `RelationSibling`
-(1), `RelationPartner` (2), as `Relation{id, fromId, toId, kind}`
-(`backend/relation.go`). A parent edge is directed, `fromId` being the parent;
-sibling and partner edges are undirected and may arrive either way round. Every
-other word the app shows — grandmother, cousin, stepson, sister-in-law — is the
-server walking those edges, never something a client derives.
+Only four edge kinds are ever stored — `RelationParent` (0), `RelationSibling`
+(1), `RelationPartner` (2), `RelationFormerPartner` (3), as
+`Relation{id, fromId, toId, kind}` (`backend/relation.go`). Drop an edge whose
+kind you don't know rather than guessing or failing the sync. A parent edge is
+directed, `fromId` being the parent; the other kinds are undirected and may
+arrive either way round. Every other word the app shows — grandmother, cousin,
+stepson, sister-in-law — is the server walking those edges, never something a
+client derives.
 
 **Direction rides on the wire.** `AddPerson` and `AddRelation` take `stated`
-(`StatedRelation`: none 0, child 1, parent 2, sibling 3, partner 4), which names
-what the *new or subject* person is to `anchorId`. The server picks the edge and
-its direction from that, so the client never has to decide which way round it
-was said.
+(`StatedRelation`: none 0, child 1, parent 2, sibling 3, partner 4, former
+partner 5), which names what the *new or subject* person is to `anchorId`. The
+server picks the edge and its direction from that, so the client never has to
+decide which way round it was said.
+
+**Two people are partners or former partners, never both.** To change one to the
+other, call `AddRelation` for the same pair with the other `stated`; there is no
+need to remove first. The edge keeps its `id` and changes `kind`, so update a
+cached edge even when its `id` is already known.
+
+A former partner is labelled "former husband", "former wife" or "former partner"
+and gets the `extended` group from `GetRelationLabels`. No step or in-law label
+passes through them. Parent edges are untouched, so shared children keep both
+parents.
 
 ### Reading a person's relationships
 
@@ -985,7 +997,8 @@ Nothing is inferred from a partner. Treating a partner's child as your own would
 be silent and unrefusable, and the step-family case is exactly where it is
 wrong; every edge stays stated and removable. The suggestions worth offering are
 therefore the client's to compose: a child's other parent (the anchor's
-partners, worth preselecting when there is exactly one), and the anchor's
+partners, worth preselecting when there is exactly one, then their former
+partners, never preselected), and the anchor's
 siblings for a stated parent or sibling. `frontend/lib/relations.ts` is the
 reference implementation.
 

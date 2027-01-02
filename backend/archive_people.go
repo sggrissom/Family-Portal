@@ -65,8 +65,8 @@ type ExportTag struct {
 
 // ExportRelation is one stored relationship edge. Kind is spelled out rather
 // than numbered so the file does not depend on the enum's ordering. For a
-// "parent" edge From is the parent of To; "sibling" and "partner" are
-// symmetric and stored once, in the direction they were entered.
+// "parent" edge From is the parent of To; "sibling", "partner" and
+// "former-partner" are symmetric and stored once, in the direction they were entered.
 type ExportRelation struct {
 	Id       int    `json:"id"`
 	FromId   int    `json:"fromId"`
