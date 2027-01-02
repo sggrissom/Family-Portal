@@ -12,6 +12,8 @@ const emptyRow = (id: number, name: string): SameAgeRow =>
       name,
       birthday: "2020-06-15T00:00:00Z",
       statedBirth: { kind: "day", value: "2020-06-15" },
+      died: false,
+      statedDeath: { kind: "unknown", value: "" },
       familyId: 1,
       gender: 0,
       age: "",

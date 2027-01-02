@@ -72,6 +72,7 @@ export function view(
   const person = data.person;
   const name = firstName(person.name);
   const age = interviewAge(person, state.date);
+  if (person.died) return <PastInterviewsOnly data={data} />;
   const sections: string[] = [];
   for (const q of data.questions) if (!sections.includes(q.section)) sections.push(q.section);
   const count = state.checked.size + state.oneOffs.length;
@@ -235,6 +236,39 @@ export function view(
     </div>
   );
 }
+
+const PastInterviewsOnly = ({ data }: { data: server.GetInterviewSetupResponse }) => (
+  <div>
+    <Header isHome={false} />
+    <main id="app" className="iv-page">
+      <h1>{data.person.name}</h1>
+      {data.inProgress.id > 0 && (
+        <div className="iv-callout">
+          <p>
+            {t.inProgress(
+              firstName(data.person.name),
+              data.answered,
+              data.inProgress.questionIds.length
+            )}
+          </p>
+          <a className="btn btn-secondary" href={`/interview/${data.inProgress.id}/ask`}>
+            {t.continue}
+          </a>
+        </div>
+      )}
+      <p>{t.hasDied(firstName(data.person.name))}</p>
+      <div className="iv-actions">
+        <a className="btn btn-secondary" href={`/interview/import?person=${data.person.id}`}>
+          {copy.interview.tab.pasteIn}
+        </a>
+        <a className="btn btn-primary" href={`/interview/past/${data.person.id}`}>
+          {copy.interview.tab.typeIn}
+        </a>
+      </div>
+    </main>
+    <Footer />
+  </div>
+);
 
 function addOneOff(state: SetupState) {
   const text = state.newOneOff.trim();

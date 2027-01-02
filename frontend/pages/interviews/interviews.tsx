@@ -137,7 +137,7 @@ const PersonRow = ({ row }: { row: server.FamilyInterviewRow }) => {
             <a className="btn btn-primary btn-small" href={`/interview/${row.inProgress.id}/ask`}>
               {t.continue(row.answered, row.inProgress.questionIds.length)}
             </a>
-          ) : (
+          ) : p.died ? null : (
             <a
               className={row.due ? "btn btn-primary btn-small" : "btn btn-secondary btn-small"}
               href={`/interview/new/${p.id}`}

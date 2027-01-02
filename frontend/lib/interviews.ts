@@ -1,6 +1,7 @@
 import * as server from "../server";
 import { isRealDate } from "./dateUtils";
 import { newRecordWhen, recordWhenTime } from "./recordWhen";
+import { diedBefore } from "./statedDate";
 
 export function ageYearsAt(birthday: string, date: string): number {
   if (!birthday || !date) return 0;
@@ -15,9 +16,12 @@ export function ageYearsAt(birthday: string, date: string): number {
   return Math.max(0, years);
 }
 
-// An interview's age, or null for someone without a full birthday.
+// An interview's age, or null for someone without a full birthday or who had
+// died by then.
 export function interviewAge(person: server.Person, date: string): number | null {
-  return isRealDate(person.birthday) && date ? ageYearsAt(person.birthday, date) : null;
+  return isRealDate(person.birthday) && date && !diedBefore(person, date)
+    ? ageYearsAt(person.birthday, date)
+    : null;
 }
 
 export function firstName(name: string): string {

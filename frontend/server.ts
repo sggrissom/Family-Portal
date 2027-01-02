@@ -311,6 +311,8 @@ export interface AddPersonRequest {
     birthPlace: string | null
     birthWeight: CheckupValue | null
     birthLength: CheckupValue | null
+    died: boolean | null
+    statedDeath: StatedDate | null
     stated: StatedRelation
     anchorId: number
     additionalAnchorIds: number[]
@@ -346,6 +348,8 @@ export interface UpdatePersonRequest {
     birthPlace: string | null
     birthWeight: CheckupValue | null
     birthLength: CheckupValue | null
+    died: boolean | null
+    statedDeath: StatedDate | null
 }
 
 export interface ListHouseholdPeopleResponse {
@@ -2309,6 +2313,11 @@ export interface StatedDate {
     value: string
 }
 
+export interface DeathDetails {
+    died: boolean | null
+    statedDeath: StatedDate | null
+}
+
 export interface CheckupValue {
     value: number
     unit: string
@@ -2321,6 +2330,8 @@ export interface Person {
     gender: GenderType
     birthday: string
     statedBirth: StatedDate
+    died: boolean
+    statedDeath: StatedDate
     age: string
     profilePhotoId: number
     profileCropX: number
@@ -3094,6 +3105,8 @@ export interface ImportPerson {
     IsPregnancy: boolean
     Extended: boolean
     StatedBirth: StatedDate | null
+    Died: boolean
+    StatedDeath: StatedDate | null
 }
 
 export interface PersonMatch {

@@ -20,7 +20,7 @@ import "./view-milestone-styles";
 import { recordAge } from "../../lib/recordAge";
 import { isExactRecord, recordDateLabel } from "../../lib/recordTime";
 import { monthsOld } from "../../lib/sameAge";
-import { hasBirthday } from "../../lib/statedDate";
+import { agedOn } from "../../lib/statedDate";
 import { setPagePerson } from "../../lib/appNav";
 
 type ViewMilestoneData = {
@@ -43,7 +43,7 @@ export async function fetch(
   const person = people?.people.find(p => p.id === milestone.personId) ?? null;
 
   let sameAge: server.GetSameAgeResponse | null = null;
-  if (person && hasBirthday(person) && isExactRecord(milestone.recordTime)) {
+  if (person && agedOn(person, milestone.milestoneDate) && isExactRecord(milestone.recordTime)) {
     const age = monthsOld(person.birthday, milestone.milestoneDate);
     if (age >= 0) {
       [sameAge] = await server.GetSameAge({

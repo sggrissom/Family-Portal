@@ -252,6 +252,7 @@ export const copy = {
       cancel: "Cancel",
       start: (n: number) => `Start · ${n} ${n === 1 ? "question" : "questions"}`,
       starting: "Starting…",
+      hasDied: (name: string) => `You can still add interviews ${name} gave in the past.`,
     },
     ask: {
       progress: (i: number, n: number) => `${i} of ${n}`,
@@ -579,6 +580,17 @@ export const copy = {
       unknown: "Unknown",
     },
   },
+  death: {
+    mark: "This person has died",
+    date: "Date of death",
+    hint: "Their photos, moments and everything else stay as they are.",
+    years: (born: string, died: string) => {
+      if (born && died) return born === died ? born : `${born}–${died}`;
+      if (died) return `Died ${died}`;
+      return born ? `Born ${born}, has died` : "Has died";
+    },
+    died: (date: string, age: string) => `Died ${date}${age ? `, aged ${age}` : ""}`,
+  },
   birth: {
     date: "Birth date",
     section: "Birth details",
@@ -601,7 +613,7 @@ export const copy = {
     },
     born: (date: string, time = "", place = "") =>
       `born${date ? ` ${date}` : ""}${time ? ` at ${time}` : ""}${place ? ` in ${place}` : ""}`,
-    measured: (ago: string) => `Measured ${ago}`,
+    measured: (when: string) => `Measured ${when}`,
     siblingThen: (name: string, value: string) => `${name} was ${value} at this age`,
     entries: (n: number) => (n === 1 ? "1 entry" : `${n} entries`),
     next: (event: string) => `next: ${event}`,
@@ -626,6 +638,7 @@ export const copy = {
     metric: "Measurement",
     showSiblings: "Show siblings",
     measure: "Measure",
+    addMeasurement: "Add a past measurement",
     noMeasurements: "No measurements of this kind yet.",
   },
   history: {
@@ -697,6 +710,7 @@ export const copy = {
     girls: "Girls",
     boys: "Boys",
     measure: "Measure",
+    addMeasurement: "Add a past measurement",
     empty: "Pick people with measurements to see them here.",
     noData: "No measurements yet.",
   },

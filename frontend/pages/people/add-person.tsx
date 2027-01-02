@@ -19,9 +19,18 @@ import {
 import { CoAnchorPicker } from "../../components/CoAnchorPicker";
 import { FormError } from "../../components/FormError";
 import { BirthDetailsFields } from "../../components/BirthDetailsFields";
+import { DeathFields } from "../../components/DeathFields";
 import { StatedDateField } from "../../components/StatedDateField";
 import { BirthForm, newBirthForm, personBirthRequest } from "../../lib/birthDetails";
-import { StatedForm, newStatedForm } from "../../lib/statedDate";
+import {
+  DeathForm,
+  StatedForm,
+  deathFormFrom,
+  deathRequest,
+  mayBeAdult,
+  newStatedForm,
+  statedFromForm,
+} from "../../lib/statedDate";
 import "./add-person-styles";
 
 type Data = {
@@ -40,6 +49,7 @@ type AddPersonForm = {
   born: StatedForm;
   isPregnancy: boolean;
   birth: BirthForm;
+  death: DeathForm;
   familyId: number;
   extended: boolean;
   coAnchors: CoAnchorState;
@@ -59,6 +69,7 @@ const useAddPersonForm = vlens.declareHook(
     born: newStatedForm(),
     isPregnancy: false,
     birth: newBirthForm(),
+    death: deathFormFrom(null),
     familyId: 0,
     extended: false,
     coAnchors: { key: "", ids: [] },
@@ -155,6 +166,11 @@ function anchorGroups(people: server.Person[], familyId: number) {
     .filter(group => group.people.length > 0);
 }
 
+// Adding a child shouldn't ask whether they have died. Their edit page can.
+function offersDeath(form: AddPersonForm): boolean {
+  return !form.isPregnancy && mayBeAdult(statedFromForm(form.born), new Date());
+}
+
 async function onAddPersonClicked(form: AddPersonForm, event: Event) {
   event.preventDefault();
   const birthRequest = personBirthRequest(form.born, form.birth, form.isPregnancy);
@@ -182,6 +198,7 @@ async function onAddPersonClicked(form: AddPersonForm, event: Event) {
       additionalAnchorIds: relation ? form.coAnchors.ids : [],
       childIds: isPartnership(relation?.value) ? form.partnerChildren.ids : [],
       ...birthRequest.details,
+      ...deathRequest(form.death, !offersDeath(form)),
     });
 
     form.loading = false;
@@ -416,6 +433,8 @@ const AddPersonPage = ({
             disabled={form.loading}
           />
         )}
+
+        {offersDeath(form) && <DeathFields form={form.death} disabled={form.loading} />}
 
         <div className="form-actions">
           <button

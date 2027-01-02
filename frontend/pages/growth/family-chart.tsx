@@ -23,6 +23,7 @@ import { monthsOld } from "../../lib/sameAge";
 import { copy } from "../../lib/copy";
 import "./family-chart-styles";
 import { PageHeader } from "../../components/PageHeader";
+import { lastAgedDay } from "../../lib/statedDate";
 
 type GrowthPageData = {
   people: server.Person[];
@@ -75,7 +76,7 @@ function defaultSelection(data: GrowthPageData): number[] {
   const now = localDateString(new Date());
   const { immediate } = splitFamily(data.people);
   const people = immediate.length > 0 ? immediate : data.people;
-  const kids = people.filter(p => monthsOld(p.birthday, now) < CHILD_MONTHS);
+  const kids = people.filter(p => monthsOld(p.birthday, lastAgedDay(p, now)) < CHILD_MONTHS);
   return (kids.length > 0 ? kids : people).map(p => p.id);
 }
 
@@ -122,7 +123,7 @@ const GrowthPage = ({ data }: { data: GrowthPageData }) => {
       key: person.id,
       label: person.name.split(" ")[0],
       color: SERIES_COLORS[data.people.indexOf(person) % SERIES_COLORS.length],
-      points: chartPoints(data.growth.get(person.id) ?? [], person.birthday, state.metric),
+      points: chartPoints(data.growth.get(person.id) ?? [], person, state.metric),
     }))
     .filter(s => s.points.length > 0);
 

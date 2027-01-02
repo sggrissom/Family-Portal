@@ -19,7 +19,6 @@ import { FaceCrop } from "../../components/FaceCrop";
 import { videoFrameOf } from "../../lib/faceCrop";
 import { usePhotoStatus } from "../../hooks/usePhotoStatus";
 import { SameAgeStrip } from "../../components/SameAgeRows";
-import { isValidBirthday } from "../../lib/growthPercentiles";
 import { monthsOld, sameAgeForPhoto, sameAgePath } from "../../lib/sameAge";
 import { copy } from "../../lib/copy";
 import "./view-photo-styles";
@@ -40,6 +39,7 @@ import {
 import { recordAge } from "../../lib/recordAge";
 import { isExactRecord, recordDateLabel } from "../../lib/recordTime";
 import { setPagePerson } from "../../lib/appNav";
+import { agedOn } from "../../lib/statedDate";
 
 type ViewPhotoData = {
   image: server.Image | null;
@@ -63,7 +63,7 @@ function firstChildIn(people: server.Person[], image: server.Image): [number, nu
   if (!isExactRecord(image.recordTime)) return [0, 0];
   const photoDate = image.photoDate;
   for (const person of people) {
-    if (person.isPregnancy || !isValidBirthday(person.birthday)) continue;
+    if (!agedOn(person, photoDate)) continue;
     const age = monthsOld(person.birthday, photoDate);
     if (age >= 0 && age < CHILD_MAX_MONTHS) return [person.id, age];
   }
@@ -75,7 +75,7 @@ function compareHref(route: string, people: server.Person[], image: server.Image
   const photoDate = image.photoDate;
   const personId = parseInt(new URLSearchParams(route.split("?")[1] ?? "").get("person") ?? "");
   const person = people.find(p => p.id === personId);
-  if (!person || person.isPregnancy || !isValidBirthday(person.birthday)) return "";
+  if (!person || !agedOn(person, photoDate)) return "";
   const age = sameAgeForPhoto(person.birthday, photoDate);
   return age === null ? "" : sameAgePath(age, person.id);
 }

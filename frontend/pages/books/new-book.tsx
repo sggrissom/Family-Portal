@@ -3,7 +3,7 @@ import * as vlens from "vlens";
 import { navigate } from "../../lib/navigate";
 import * as rpc from "vlens/rpc";
 import * as server from "../../server";
-import { hasBirthday } from "../../lib/statedDate";
+import { hasBirthday, lastAgedDay } from "../../lib/statedDate";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { SegmentedControl } from "../../components/SegmentedControl";
@@ -335,11 +335,14 @@ const NewBook = ({ data, familyId }: { data: NewBookData; familyId: number }) =>
                   update(form, { age: parseInt((e.target as HTMLSelectElement).value) })
                 }
               >
-                {Array.from({ length: ageNow(chosen[0].birthday, today) + 1 }, (_, age) => (
-                  <option key={age} value={age}>
-                    {age === 0 ? "Birth to one" : `${age} to ${age + 1}`}
-                  </option>
-                ))}
+                {Array.from(
+                  { length: ageNow(chosen[0].birthday, lastAgedDay(chosen[0], today)) + 1 },
+                  (_, age) => (
+                    <option key={age} value={age}>
+                      {age === 0 ? "Birth to one" : `${age} to ${age + 1}`}
+                    </option>
+                  )
+                )}
               </select>
             </label>
           )}

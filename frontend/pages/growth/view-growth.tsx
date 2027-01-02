@@ -45,6 +45,7 @@ import {
 import { renderMeasurementShare } from "../../lib/share/render";
 import "./view-growth-styles";
 import { setPagePerson } from "../../lib/appNav";
+import { agedOn } from "../../lib/statedDate";
 
 type ViewGrowthData = {
   measurements: server.GrowthData[];
@@ -256,7 +257,9 @@ const ViewGrowthPage = ({
   relationGroups,
 }: ViewGrowthPageProps) => {
   const hasBirthday = isValidBirthday(person.birthday);
-  const ageMonths = hasBirthday ? ageInMonths(person.birthday, growthData.measurementDate) : null;
+  const ageMonths = agedOn(person, growthData.measurementDate)
+    ? ageInMonths(person.birthday, growthData.measurementDate)
+    : null;
   const ageLabel = ageMonths !== null ? formatAgeAtMeasurement(ageMonths) : null;
   const percentileLabel =
     ageMonths !== null && ageMonths <= 240
@@ -322,7 +325,7 @@ const ViewGrowthPage = ({
         <div className="empty-state">
           <p>Add a birthday for {person.name} to see how they compare to the rest of the family.</p>
         </div>
-      ) : (
+      ) : ageMonths === null ? null : (
         <div className="family-comparison">
           <div className="family-comparison-head">
             <h2>Compared to Family</h2>
