@@ -46,15 +46,19 @@ func ageYearsAt(birthday, date time.Time) int {
 	return years
 }
 
-// answerAgeYears is the age to show beside an answer, or -1 without a birthday.
+// answerAgeYears is the age to show beside an answer, or -1 without a
+// birthday or after a death.
 func answerAgeYears(person Person, date time.Time) int {
-	if person.Birthday.IsZero() {
+	if person.Birthday.IsZero() || person.diedBefore(date) {
 		return -1
 	}
 	return ageYearsAt(person.Birthday, date)
 }
 
 func questionAge(person Person, date time.Time) string {
+	if person.diedBefore(date) {
+		return "this age"
+	}
 	if !person.Birthday.IsZero() {
 		return strconv.Itoa(ageYearsAt(person.Birthday, date))
 	}

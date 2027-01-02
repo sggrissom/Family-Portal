@@ -28,7 +28,8 @@ The import reports that warning when it reads such an archive.
 
 ## Format versions
 
-Every export carries `formatVersion` (`archiveFormatVersion`, now **1**).
+Every export carries `formatVersion`: **1**, or **2** when it records that
+someone has died. `archiveFormatVersion` is the newest this site reads, now 2.
 
 - A file without `formatVersion` was exported before versioning. It's read as
   version 1. A future birthday in one of those files is taken to be a
@@ -42,6 +43,10 @@ Every export carries `formatVersion` (`archiveFormatVersion`, now **1**).
   with an empty `Birthday`, so a site from before incomplete birth dates
   refuses the file instead of losing the date. A person with no `StatedBirth`
   has a full birth date.
+- Version 2 is version 1 with `Died` on at least one person, and `StatedDeath`
+  `{kind, value}` beside it when the date is known. A site that only reads
+  version 1 would drop a death without saying so; the number makes it refuse
+  the file. Without a death the file stays version 1, so it still imports there.
 - A file with a newer version than the site knows is refused with a message
   saying so. Nothing is written.
 
@@ -61,7 +66,7 @@ seed leaves an archived bucket empty.
 
 Everything a person entered or decided:
 
-- **people**, with birth date as stated, profile photo and crop, pregnancy
+- **people**, with birth date as stated, whether they have died and when, profile photo and crop, pregnancy
   status, relationship and birth details, and whether the family has them as immediate or extended. An
   archive without that choice imports everyone as immediate
 - **measurements**, with the unit they were entered in
@@ -211,7 +216,8 @@ An import always merges into the chosen family. There is one merge behaviour
   separately and the result says so, so importing that file again adds them
   again. The whole file counts, even when only some people were chosen. A matched person is linked,
   and details the family is missing, such as birth details, are filled in from
-  the archive. A matched person stays immediate or extended as the family has
+  the archive. So is a death the family hasn't recorded, or its date; one
+  already recorded is never changed. A matched person stays immediate or extended as the family has
   them now. Everyone else is created with the archive's choice.
 - **Photos and videos** already in the family, by the SHA-256 of the
   original, are linked rather than created again. An Everything archive

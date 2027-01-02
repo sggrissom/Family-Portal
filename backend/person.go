@@ -47,6 +47,7 @@ type AddPersonRequest struct {
 	FamilyId    int         `json:"familyId,omitempty"`
 	Extended    bool        `json:"extended,omitempty"`
 	BirthDetails
+	DeathDetails
 	UserId int `json:"-"`
 
 	Stated   StatedRelation `json:"stated,omitempty"`
@@ -69,6 +70,7 @@ type UpdatePersonRequest struct {
 	StatedBirth *StatedDate `json:"statedBirth,omitempty"`
 	IsPregnancy bool        `json:"isPregnancy"`
 	BirthDetails
+	DeathDetails
 }
 
 type GetPersonRequest struct {
@@ -179,8 +181,11 @@ type Person struct {
 	Name     string     `json:"name"`
 	Gender   GenderType `json:"gender"`
 	// Birthday is set only when StatedBirth is a full date.
-	Birthday         time.Time  `json:"birthday"`
-	StatedBirth      StatedDate `json:"statedBirth"`
+	Birthday    time.Time  `json:"birthday"`
+	StatedBirth StatedDate `json:"statedBirth"`
+	Died        bool       `json:"died"`
+	// StatedDeath is unknown unless Died, and may be unknown then too.
+	StatedDeath      StatedDate `json:"statedDeath"`
 	Age              string     `json:"age"`
 	ProfilePhotoId   int        `json:"profilePhotoId"`
 	ProfileCropX     float64    `json:"profileCropX"`
@@ -216,7 +221,7 @@ func packFloat32Slice(data *[]float32, buf *vpack.Buffer) {
 }
 
 func PackPerson(self *Person, buf *vpack.Buffer) {
-	version := vpack.Version(7, buf)
+	version := vpack.Version(8, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.String(&self.Name, buf)
@@ -245,12 +250,18 @@ func PackPerson(self *Person, buf *vpack.Buffer) {
 	}
 	if buf.Writing {
 		self.StatedBirth = self.birth()
+		self.StatedDeath = self.death()
 	}
 	if version >= 7 {
 		PackStatedDate(&self.StatedBirth, buf)
 	}
+	if version >= 8 {
+		vpack.Bool(&self.Died, buf)
+		PackStatedDate(&self.StatedDeath, buf)
+	}
 	if !buf.Writing {
 		self.StatedBirth = self.birth()
+		self.StatedDeath = self.death()
 	}
 }
 
@@ -339,6 +350,9 @@ func AddPersonTx(tx *vbolt.Tx, req AddPersonRequest, familyId int) (Person, erro
 	person.Gender = GenderType(req.Gender)
 	person.setBirth(birth)
 	person.IsPregnancy = req.IsPregnancy
+	if err := applyDeathDetails(&person, req.DeathDetails); err != nil {
+		return Person{}, err
+	}
 	person.Age = personAge(person)
 	person.ProfilePhotoId = 0
 	applyBirthDetails(tx, &person, req.UserId, req.BirthDetails)
@@ -413,8 +427,11 @@ func calculatePersonAgeAt(birthdate, referenceDate time.Time, isPregnancy bool) 
 }
 
 // personAge is the person's age today, and empty when their birth date is only
-// a year or unknown.
+// a year or unknown. For someone who has died it is their age at death.
 func personAge(person Person) string {
+	if person.Died {
+		return ageAtDeath(person)
+	}
 	now := time.Now()
 	birth := person.birth()
 	if _, full := birth.Day(); full {
@@ -533,13 +550,17 @@ func UpdatePerson(ctx *vbeam.Context, req UpdatePersonRequest) (resp GetPersonRe
 		return
 	}
 
-	if birthday, full := birth.Day(); full && !person.Birthday.IsZero() && !req.IsPregnancy {
-		moveBirthRecords(ctx.Tx, person.Id, person.Birthday, birthday)
-	}
+	oldBirthday := person.Birthday
 	person.Name = req.Name
 	person.Gender = GenderType(req.Gender)
 	person.setBirth(birth)
 	person.IsPregnancy = req.IsPregnancy
+	if err = applyDeathDetails(&person, req.DeathDetails); err != nil {
+		return
+	}
+	if birthday, full := birth.Day(); full && !oldBirthday.IsZero() && !req.IsPregnancy {
+		moveBirthRecords(ctx.Tx, person.Id, oldBirthday, birthday)
+	}
 	person.Age = personAge(person)
 	applyBirthDetails(ctx.Tx, &person, user.Id, req.BirthDetails)
 
@@ -772,10 +793,14 @@ func MergePeople(ctx *vbeam.Context, req MergePeopleRequest) (resp MergePeopleRe
 
 	// Before anything moves: records dated by age are placed from the survivor.
 	if sourceBirth := sourcePerson.birth(); targetPerson.birth().Kind == StatedUnknown && sourceBirth.Kind != StatedUnknown {
-		targetPerson.setBirth(sourceBirth)
-		targetPerson.IsPregnancy = sourcePerson.IsPregnancy
-		vbolt.Write(ctx.Tx, PeopleBkt, targetPerson.Id, &targetPerson)
-		ReresolveAnchoredRecords(ctx.Tx, targetPerson.Id)
+		dated := targetPerson
+		dated.setBirth(sourceBirth)
+		dated.IsPregnancy = sourcePerson.IsPregnancy
+		if validateDeath(dated) == nil {
+			targetPerson = dated
+			vbolt.Write(ctx.Tx, PeopleBkt, targetPerson.Id, &targetPerson)
+			ReresolveAnchoredRecords(ctx.Tx, targetPerson.Id)
+		}
 	}
 
 	growthData := GetPersonGrowthDataTx(ctx.Tx, req.SourcePersonId)
@@ -804,7 +829,7 @@ func MergePeople(ctx *vbeam.Context, req MergePeopleRequest) (resp MergePeopleRe
 	resp.MergedPhotos = mergedPhotoCount
 
 	moveFacesToPersonTx(ctx.Tx, req.SourcePersonId, req.TargetPersonId)
-	filled := false
+	filled := targetPerson.takeDeath(sourcePerson)
 	if len(targetPerson.FaceDescriptor) != 128 && len(sourcePerson.FaceDescriptor) == 128 {
 		targetPerson.FaceDescriptor = sourcePerson.FaceDescriptor
 		filled = true

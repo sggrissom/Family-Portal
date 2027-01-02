@@ -378,9 +378,9 @@ func ageInMonths(birthday, at time.Time) int {
 }
 
 // exactAgeInMonths is the person's age at an exact-day record, or -1 when the
-// record has no single day to measure from.
+// record has no single day to measure from or is dated after their death.
 func exactAgeInMonths(person Person, rt RecordTime, at time.Time) int {
-	if !rt.ExactDay() {
+	if !rt.ExactDay() || person.diedBefore(at) {
 		return -1
 	}
 	return ageInMonths(person.Birthday, at)

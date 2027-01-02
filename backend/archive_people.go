@@ -30,6 +30,11 @@ type ImportPerson struct {
 	// StatedBirth is written only when the birth date isn't a full one. Birthday
 	// is then empty, so a site that can't read this field refuses the file.
 	StatedBirth *StatedDate `json:"StatedBirth,omitempty"`
+
+	// StatedDeath is written only when the date is known. A file with anyone
+	// Died needs version 2, so that older sites refuse it.
+	Died        bool        `json:"Died,omitempty"`
+	StatedDeath *StatedDate `json:"StatedDeath,omitempty"`
 }
 
 type ImportHeight struct {
@@ -96,6 +101,17 @@ func (p ImportPerson) birth() StatedDate {
 	return statedDayOf(dayStart(p.Birthday))
 }
 
+// withDates puts the archive's birth date and death on a person.
+func (p ImportPerson) withDates(person Person) Person {
+	person.setBirth(p.birth())
+	death := StatedDate{Kind: StatedUnknown}
+	if p.StatedDeath != nil {
+		death = *p.StatedDeath
+	}
+	person.setDeath(p.Died, death)
+	return person
+}
+
 func validateImportDate(name, what string, date StatedDate, mayBeAhead bool) error {
 	if date.Validate() != nil {
 		return errors.New("Person '" + name + "' has invalid " + what)
@@ -125,6 +141,10 @@ func validateImportPerson(person ImportPerson, index int) error {
 	}
 	if err := validateImportDate(person.Name, "birth date", birth, person.IsPregnancy); err != nil {
 		return err
+	}
+
+	if err := validateDeath(person.withDates(Person{IsPregnancy: person.IsPregnancy})); err != nil {
+		return errors.New("Person '" + person.Name + "': " + err.Error())
 	}
 
 	if person.Gender < 0 || person.Gender > 2 {
@@ -301,7 +321,7 @@ func importPeople(tx *vbolt.Tx, importPeople []ImportPerson, matcher personMatch
 			warnings = append(warnings, "More than one "+importPerson.Name+" has the same gender and birth date, so nobody was matched and each was added separately. Merge any who are the same person.")
 		}
 		if existing, found := matcher.match(importPerson); found {
-			fillBirthDetails(tx, existing, importPerson)
+			fillMissingDetails(tx, existing, importPerson)
 			l.people[importPerson.Id] = existing.Id
 			merged++
 			warnings = append(warnings, "Merged with existing person: "+importPerson.Name)
@@ -313,7 +333,7 @@ func importPeople(tx *vbolt.Tx, importPeople []ImportPerson, matcher personMatch
 		person.FamilyId = familyId
 		person.Name = importPerson.Name
 		person.Gender = GenderType(importPerson.Gender)
-		person.setBirth(importPerson.birth())
+		person = importPerson.withDates(person)
 		person.Age = personAge(person)
 		person.BirthTime, person.BirthPlace = importedBirthDetails(importPerson)
 		person.IsPregnancy = importPerson.IsPregnancy
@@ -520,9 +540,13 @@ func exportPeople(tx *vbolt.Tx, familyId int, people []Person) []ImportPerson {
 			ProfileCropScale: person.ProfileCropScale,
 			IsPregnancy:      person.IsPregnancy,
 			Extended:         extended[person.Id],
+			Died:             person.Died,
 		}
 		if birth := person.birth(); birth.Kind != StatedDay {
 			out[i].StatedBirth = &birth
+		}
+		if death := person.death(); death.Kind != StatedUnknown {
+			out[i].StatedDeath = &death
 		}
 	}
 	return out
@@ -543,7 +567,7 @@ func exportMeasurements(tx *vbolt.Tx, familyId int, people []Person, recorderOf 
 	for _, gd := range growthData {
 		person := byId[gd.PersonId]
 		age := 0.0
-		if !person.Birthday.IsZero() {
+		if !person.Birthday.IsZero() && !person.diedBefore(gd.MeasurementDate) {
 			age = calculateAgeAtDate(person.Birthday, gd.MeasurementDate)
 		}
 		dateString := gd.MeasurementDate.Format("2006-01-02")
