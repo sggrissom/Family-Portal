@@ -343,9 +343,9 @@ Milestones (`AddMilestone`, `UpdateMilestone`), photo edits (`UpdatePhoto`),
 `UpdateGrowthData`) and historical interviews (`SaveHistoricalInterview`,
 `ImportInterviews`) take a `recordTime`; `UpdatePhoto` without one leaves the
 date alone. A growth record or historical interview accepts only an exact day
-or an age in years or years and months, anchored on that same person, and is
-stored on the one day it names. `StartInterview` and `UpdateInterview` take a
-`date` (`"YYYY-MM-DD"`), which is required.
+or an age in years or years and months, anchored on that same person, who needs
+a full birthday, and is stored on the one day it names. `StartInterview` and
+`UpdateInterview` take a `date` (`"YYYY-MM-DD"`), which is required.
 
 **Send the device's local calendar day.** The server is not in the user's time
 zone; it accepts a day up to tomorrow in UTC so a device east of UTC can send
@@ -1112,6 +1112,33 @@ it always has. Send `statedBirth` as soon as a build can edit it.
 
 Making a full birthday less exact leaves measurements taken that day where they
 are, as ordinary measurements.
+
+**An age on a photo or moment** is exact only when the birth date allows it.
+For a record on one exact day, count from the earliest day `statedBirth` allows:
+
+| `kind`               | Shown                                                                      |
+| -------------------- | -------------------------------------------------------------------------- |
+| `"day"`              | `5 yr 2 mo`                                                                |
+| `"month"`            | the same from two years up, `about 15 mo` below, `under 1 mo` in the first |
+| `"year"`, `"around"` | `about 7`, `under 1` in the first year                                     |
+| `"unknown"`          | nothing                                                                    |
+
+Show nothing for a record before the earliest day, or for someone flagged
+`isPregnancy`. An approximate record keeps its own wording and has no age.
+`frontend/lib/recordAge.ts` is the reference.
+
+**A photo or moment dated by age** (`basis: "age"`) resolves from any birth date
+but unknown. `start` is the age counted from the earliest day of birth and `end`
+from the latest, so age 7 for someone born in 1950 is `1957-01-01` to
+`1958-12-31`, `end` excluded. Around a year resolves like that year with
+`recordTime.rangeEstimated` true: the range is an estimate, though the family
+stated the age plainly (`estimated` is still theirs). Correcting the birth date
+re-resolves these records; refetch them after `UpdatePerson`. The shared cases are
+in `frontend/lib/recordTimeFixtures.json`, where `birth` is a `statedBirth` and
+`birthday` is shorthand for a full one.
+
+Growth records and historical interviews by age still need a full birthday and
+are refused with "Add a full birthday to date this by age".
 
 `MergePeople` keeps the target's birth date unless it is `"unknown"` and the
 source's isn't. The target then takes the source's `statedBirth`, `birthday` and

@@ -2473,6 +2473,7 @@ export interface RecordTime {
     start: string
     end: string
     resolved: boolean
+    rangeEstimated: boolean
     resolverVersion: number
 }
 

@@ -14,11 +14,13 @@ type recordTimeFixture struct {
 	Version  *int       `json:"version"`
 	Record   RecordTime `json:"record"`
 	Birthday string     `json:"birthday"`
+	Birth    StatedDate `json:"birth"`
 	Expect   struct {
-		Start    string `json:"start"`
-		End      string `json:"end"`
-		Label    string `json:"label"`
-		ExactDay bool   `json:"exactDay"`
+		Start          string `json:"start"`
+		End            string `json:"end"`
+		Label          string `json:"label"`
+		ExactDay       bool   `json:"exactDay"`
+		RangeEstimated bool   `json:"rangeEstimated"`
 	} `json:"expect"`
 }
 
@@ -49,15 +51,8 @@ func loadRecordTimeFixtures(t *testing.T) (valid, invalid []recordTimeFixture) {
 	return fixtures.Valid, fixtures.Invalid
 }
 
-func fixtureAnchor(t *testing.T, birthday string) RecordAnchor {
-	if birthday == "" {
-		return RecordAnchor{}
-	}
-	born, err := time.Parse(dateOnlyLayout, birthday)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return RecordAnchor{Birthday: born, BirthdayKnown: true}
+func bornOn(birthday string) StatedDate {
+	return StatedDate{StatedDay, birthday}
 }
 
 func TestRecordTimeFixtures(t *testing.T) {
@@ -68,12 +63,19 @@ func TestRecordTimeFixtures(t *testing.T) {
 			if err := validateRecordTime(rt, true); err != nil {
 				t.Fatalf("validate: %v", err)
 			}
-			resolveRecordTime(&rt, fixtureAnchor(t, f.Birthday))
+			birth := f.Birth
+			if f.Birthday != "" {
+				birth = bornOn(f.Birthday)
+			}
+			resolveRecordTime(&rt, birth)
 			if rt.Start != f.Expect.Start || rt.End != f.Expect.End {
 				t.Errorf("range = [%q, %q), want [%q, %q)", rt.Start, rt.End, f.Expect.Start, f.Expect.End)
 			}
 			if rt.Resolved != (f.Expect.Start != "") {
 				t.Errorf("resolved = %v", rt.Resolved)
+			}
+			if rt.RangeEstimated != f.Expect.RangeEstimated {
+				t.Errorf("rangeEstimated = %v, want %v", rt.RangeEstimated, f.Expect.RangeEstimated)
 			}
 			if got := rt.Label(); got != f.Expect.Label {
 				t.Errorf("label = %q, want %q", got, f.Expect.Label)
@@ -103,7 +105,7 @@ func TestRecordTimeMediaCannotDescribeAPeriod(t *testing.T) {
 func TestRecordTimeOverlapIsHalfOpen(t *testing.T) {
 	rt := RecordTime{Version: RecordTimeVersion, Meaning: MeaningPeriod, Basis: BasisAge,
 		Precision: PrecisionYear, AnchorPersonId: 1, AgeYears: 4, Source: SourceFamily}
-	resolveRecordTime(&rt, fixtureAnchor(t, "2020-06-15"))
+	resolveRecordTime(&rt, bornOn("2020-06-15"))
 
 	cases := []struct {
 		start, end string
@@ -122,7 +124,7 @@ func TestRecordTimeOverlapIsHalfOpen(t *testing.T) {
 	}
 
 	unresolved := rt
-	resolveRecordTime(&unresolved, RecordAnchor{})
+	resolveRecordTime(&unresolved, StatedDate{})
 	if unresolved.Overlaps("0001-01-01", "9999-01-01") {
 		t.Error("an unresolved assertion must not match any dated query")
 	}
@@ -131,8 +133,8 @@ func TestRecordTimeOverlapIsHalfOpen(t *testing.T) {
 func TestRecordTimeBirthdayCorrectionKeepsTheAge(t *testing.T) {
 	rt := RecordTime{Version: RecordTimeVersion, Meaning: MeaningPeriod, Basis: BasisAge,
 		Precision: PrecisionYear, AnchorPersonId: 1, AgeYears: 4, Source: SourceFamily}
-	resolveRecordTime(&rt, fixtureAnchor(t, "2020-06-15"))
-	resolveRecordTime(&rt, fixtureAnchor(t, "2020-07-01"))
+	resolveRecordTime(&rt, bornOn("2020-06-15"))
+	resolveRecordTime(&rt, bornOn("2020-07-01"))
 	if rt.Start != "2024-07-01" || rt.End != "2025-07-01" || rt.Label() != "At age 4" {
 		t.Errorf("got [%s, %s) %q", rt.Start, rt.End, rt.Label())
 	}
@@ -142,14 +144,14 @@ func TestRecordTimeFuture(t *testing.T) {
 	today := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
 	current := RecordTime{Version: RecordTimeVersion, Meaning: MeaningPeriod, Basis: BasisAge,
 		Precision: PrecisionYear, AnchorPersonId: 1, AgeYears: 6, Source: SourceFamily}
-	resolveRecordTime(&current, fixtureAnchor(t, "2020-06-15"))
+	resolveRecordTime(&current, bornOn("2020-06-15"))
 	if err := checkRecordTimeNotFuture(current, today); err != nil {
 		t.Errorf("a current age may end in the future: %v", err)
 	}
 
 	next := current
 	next.AgeYears = 7
-	resolveRecordTime(&next, fixtureAnchor(t, "2020-06-15"))
+	resolveRecordTime(&next, bornOn("2020-06-15"))
 	if err := checkRecordTimeNotFuture(next, today); err == nil {
 		t.Error("an age that hasn't started yet must be rejected")
 	}
@@ -161,8 +163,8 @@ func TestRecordTimeFuture(t *testing.T) {
 }
 
 func TestRecordTimeAnchorIgnoresPregnancyDueDate(t *testing.T) {
-	anchor := anchorOf(Person{Id: 1, Birthday: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), IsPregnancy: true})
-	if anchor.BirthdayKnown {
+	birth := anchorBirth(Person{Id: 1, Birthday: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), IsPregnancy: true})
+	if _, _, known := birth.Days(); known {
 		t.Error("a due date is not a birthday")
 	}
 }
@@ -171,7 +173,7 @@ func TestRecordTimePackRoundTrip(t *testing.T) {
 	rt := RecordTime{Version: RecordTimeVersion, Meaning: MeaningOccurrence, Basis: BasisAge,
 		Precision: PrecisionRange, Estimated: true, Around: "8", AnchorPersonId: 7, AgeYears: 6, AgeToYears: 9,
 		Source: SourceFamily, Note: "on the back", ChangedBy: 3, ChangedAt: time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)}
-	resolveRecordTime(&rt, fixtureAnchor(t, "1962-03-01"))
+	resolveRecordTime(&rt, StatedDate{StatedAround, "1962"})
 
 	var out RecordTime
 	vpack.FromBytesInto(vpack.ToBytes(&rt, PackRecordTime), &out, PackRecordTime)

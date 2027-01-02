@@ -97,6 +97,13 @@ export const copy = {
     date: "Date",
     years: "Age in years",
     months: "and months",
+    needsFullBirthday: "Add a full birthday to date this by age",
+  },
+  recordAge: {
+    about: (age: string) => `about ${age}`,
+    underOne: "under 1",
+    underOneMo: "under 1 mo",
+    underOneMonth: "under 1 month",
   },
   recordWhen: {
     month: "A month…",
@@ -114,6 +121,11 @@ export const copy = {
     describes: "Describes that time",
     estimate: "This is a guess",
     bestGuess: "Best guess",
+    basedOn: (kind: string, birth: string, span: string) => {
+      if (kind === "day") return `Based on birthday: ${span}`;
+      if (kind !== "around") return `Based on birth in ${birth}: ${span}`;
+      return `An estimate, based on birth ${birth.toLowerCase()}: ${span}`;
+    },
   },
   measurement: {
     title: "Measurement",

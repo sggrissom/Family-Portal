@@ -44,15 +44,15 @@ func syncRecordTime(tx *vbolt.Tx, rt *RecordTime, at *time.Time) {
 		}
 		if day := civilOf(*at).String(); day != rt.From || !rt.Resolved {
 			rt.From = day
-			resolveRecordTime(rt, RecordAnchor{})
+			resolveRecordTime(rt, StatedDate{})
 		}
 		return
 	}
-	anchor := RecordAnchor{}
+	birth := StatedDate{}
 	if rt.Basis == BasisAge && rt.AnchorPersonId > 0 {
-		anchor = anchorOf(GetPersonById(tx, rt.AnchorPersonId))
+		birth = anchorBirth(GetPersonById(tx, rt.AnchorPersonId))
 	}
-	resolveRecordTime(rt, anchor)
+	resolveRecordTime(rt, birth)
 	key, _ := rt.SortKey()
 	*at = key
 }
@@ -103,7 +103,7 @@ func rewriteAnchoredRecords(tx *vbolt.Tx, personId int, edit func(*RecordTime)) 
 }
 
 // ReresolveAnchoredRecords recomputes the calendar placement of age
-// assertions after the anchor's birthday changes; the ages themselves stay.
+// assertions after the anchor's birth date changes; the ages themselves stay.
 func ReresolveAnchoredRecords(tx *vbolt.Tx, personId int) {
 	rewriteAnchoredRecords(tx, personId, func(*RecordTime) {})
 }
@@ -166,13 +166,13 @@ func importRecordTime(exported *RecordTime, at time.Time, personIdMapping map[in
 	if rt.Basis == BasisAge {
 		rt.AnchorPersonId = personIdMapping[rt.AnchorPersonId]
 	}
-	rt.Start, rt.End, rt.Resolved = "", "", false
+	rt.Start, rt.End, rt.Resolved, rt.RangeEstimated = "", "", false, false
 	if rt.ExactDay() {
 		if civilOf(at).String() != rt.From {
 			start, _, _, _ := parseCivil(rt.From)
 			at = start.Time()
 		}
-		resolveRecordTime(&rt, RecordAnchor{})
+		resolveRecordTime(&rt, StatedDate{})
 	}
 	return rt, at, nil
 }

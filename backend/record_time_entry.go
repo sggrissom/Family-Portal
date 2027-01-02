@@ -23,15 +23,15 @@ func checkRecordTime(tx *vbolt.Tx, familyId int, requested RecordTime, allowPeri
 		return requested, err
 	}
 
-	anchor := RecordAnchor{}
+	birth := StatedDate{}
 	if requested.Basis == BasisAge {
 		person := GetPersonById(tx, requested.AnchorPersonId)
 		if person.Id == 0 || !CanFamilyAccess(tx, familyId, person.FamilyId, AccessView) {
 			return requested, errors.New("Choose whose age this is")
 		}
-		anchor = anchorOf(person)
+		birth = anchorBirth(person)
 	}
-	resolveRecordTime(&requested, anchor)
+	resolveRecordTime(&requested, birth)
 	// A family east of UTC can already be on tomorrow's UTC day. A coarser
 	// calendar date gets no such slack: a year can't start tomorrow.
 	today := time.Now().UTC()
@@ -78,12 +78,12 @@ func recordDay(tx *vbolt.Tx, familyId int, requested *RecordTime, person Person)
 	if age && rt.AnchorPersonId != person.Id {
 		return time.Time{}, errors.New("Use " + person.Name + "'s own age")
 	}
+	if _, full := anchorBirth(person).Day(); age && !full {
+		return time.Time{}, errors.New("Add a full birthday to date this by age")
+	}
 	rt, err := checkRecordTime(tx, familyId, rt, false)
 	if err != nil {
 		return time.Time{}, err
-	}
-	if !rt.Resolved {
-		return time.Time{}, errors.New("Add a birthday to date this by age")
 	}
 	start, _, _, _ := parseCivil(rt.Start)
 	return start.Time(), nil

@@ -458,3 +458,77 @@ test("a former partner can be added, and changed to a partner and back", async (
   await expect(main).toContainText("Sam's daughter");
   await expect(page.getByRole("button", { name: "Change to partner" })).toHaveCount(1);
 });
+
+test("records of someone born around a year say about how old they were", async ({ page }) => {
+  const rpc = async (name: string, data: object) => {
+    const resp = await page.request.post(`/rpc/${name}`, { data });
+    expect(resp.ok(), await resp.text()).toBe(true);
+    return resp.json();
+  };
+  const signup = await page.request.post("/api/signup", {
+    headers: signupHeaders(),
+    data: {
+      name: "Ages Parent",
+      email: `ui-ages-${Date.now()}@family-portal.invalid`,
+      password: "ui-portal-password",
+      confirmPassword: "ui-portal-password",
+      familyCode: "",
+      initialPersonName: "Ages Parent",
+      initialPersonGender: 1,
+      initialPersonBirthdate: "1986-03-09",
+    },
+  });
+  expect(await signup.json()).toMatchObject({ success: true });
+  const { person } = await rpc("AddPerson", {
+    name: "Gran",
+    gender: 1,
+    statedBirth: { kind: "around", value: "1950" },
+    isPregnancy: false,
+  });
+  const { milestone } = await rpc("AddMilestone", {
+    personId: person.id,
+    description: "Moved to the farm",
+    category: "other",
+    recordTime: {
+      version: 1,
+      meaning: "occurrence",
+      basis: "calendar",
+      precision: "day",
+      from: "1957-07-04",
+    },
+  });
+  const main = page.getByRole("main");
+
+  await test.step("a moment on a day", async () => {
+    await page.goto("/dashboard");
+    await page.goto(`/profile/${person.id}`);
+    await expect(main).toContainText("Moved to the farm");
+    await expect(main).not.toContainText("Before birth");
+    await page.goto(`/milestone/${milestone.id}`);
+    await expect(main).toContainText("at about 7");
+  });
+
+  await test.step("a moment by age previews the whole span", async () => {
+    await main.getByRole("link", { name: "Edit" }).click();
+    await page.getByLabel("When", { exact: true }).selectOption({ label: "By age…" });
+    await page.getByLabel("Age in years").fill("8");
+    await page.getByLabel("Happened sometime then").check();
+    await expect(main).toContainText(
+      "An estimate, based on birth around 1950: January 1, 1958 – December 30, 1959"
+    );
+    await page.getByRole("button", { name: /^Save/ }).click();
+    await expect(page).not.toHaveURL(/edit-milestone/);
+    const saved = await rpc("GetMilestone", { id: milestone.id });
+    expect(saved.milestone.recordTime).toMatchObject({
+      start: "1958-01-01",
+      end: "1959-12-31",
+      rangeEstimated: true,
+    });
+  });
+
+  await test.step("a measurement by age asks for a full birthday", async () => {
+    await page.goto(`/add-growth/${person.id}`);
+    await page.getByLabel("When", { exact: true }).selectOption({ label: "By age…" });
+    await expect(main).toContainText("Add a full birthday to date this by age");
+  });
+});
