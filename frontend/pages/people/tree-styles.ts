@@ -308,6 +308,102 @@ block(`
 `);
 
 block(`
+.tree-add {
+  margin-top: 32px;
+  text-align: center;
+}
+`);
+
+block(`
+.tree-add h2,
+.tree-off h2 {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+}
+`);
+
+block(`
+.tree-add > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+`);
+
+block(`
+.tree-add .btn,
+.tree-off .btn {
+  flex: none;
+  width: auto;
+}
+`);
+
+block(`
+.tree-link {
+  display: inline-block;
+  padding: 12px;
+  color: var(--text);
+}
+`);
+
+block(`
+.tree-off {
+  margin-top: 32px;
+}
+`);
+
+block(`
+.tree-off p {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+`);
+
+block(`
+.tree-off ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+`);
+
+block(`
+.tree-off li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+`);
+
+block(`
+.tree-off li:hover {
+  border-color: var(--accent);
+}
+`);
+
+block(`
+.tree-off li > a:first-child {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 0 10px 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+`);
+
+block(`
 @media (max-width: 640px) {
   .tree-page {
     --tree-gap: 8px;
@@ -327,6 +423,15 @@ block(`
 
   .tree-card {
     padding: 8px 2px;
+  }
+
+  .tree-add > div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .tree-add .btn {
+    min-height: 44px;
   }
 
   .tree-card .person-summary-who strong {

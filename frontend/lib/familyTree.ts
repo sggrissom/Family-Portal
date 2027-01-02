@@ -18,6 +18,13 @@ export interface FamilyTree {
   children: server.Person[];
 }
 
+function visibleEdges(people: server.Person[], relations: server.Relation[]): server.Relation[] {
+  const ids = new Set(people.map(person => person.id));
+  return relations.filter(
+    rel => rel.fromId !== rel.toId && ids.has(rel.fromId) && ids.has(rel.toId)
+  );
+}
+
 // familyTree lays out the people around one person. Someone related in several
 // ways, as in a parent cycle, is drawn once in the closest place, except that a
 // grandparent both parents share appears above each of them.
@@ -30,9 +37,7 @@ export function familyTree(
   const center = byId.get(centerId);
   if (!center) return null;
 
-  const edges = relations.filter(
-    rel => rel.fromId !== rel.toId && byId.has(rel.fromId) && byId.has(rel.toId)
-  );
+  const edges = visibleEdges(people, relations);
   const drawn = new Set([centerId]);
   const unplaced = (ids: number[]) =>
     [...new Set(ids)]
@@ -64,6 +69,38 @@ export function familyTree(
     partners,
     formerPartners,
     children,
+  };
+}
+
+export interface OffTree {
+  alsoRelated: server.Person[];
+  notConnected: server.Person[];
+}
+
+// offTree lists the people no walk through the tree from the centered person
+// comes to: those labelled as related to them, and those with no visible
+// relation to anyone.
+export function offTree(
+  centerId: number,
+  people: server.Person[],
+  relations: server.Relation[],
+  labels: Map<number, string>
+): OffTree {
+  const edges = visibleEdges(people, relations);
+  const linked = new Set(edges.flatMap(rel => [rel.fromId, rel.toId]));
+  const reached = new Set([centerId]);
+  for (const id of reached) {
+    for (const rel of edges) {
+      if (rel.fromId === id) reached.add(rel.toId);
+      else if (rel.toId === id) reached.add(rel.fromId);
+    }
+  }
+  const unreached = people.filter(person => !reached.has(person.id)).sort(byAge);
+  return {
+    alsoRelated: unreached.filter(person => labels.get(person.id)),
+    notConnected: unreached.filter(
+      person => !linked.has(person.id) && !labels.get(person.id) && !person.relationship
+    ),
   };
 }
 
