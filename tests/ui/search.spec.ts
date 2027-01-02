@@ -46,6 +46,8 @@ test("search finds a moment by part of a word and keeps the results on Back", as
     await page.locator("#description").fill("Splashed through every puddle");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page).toHaveURL(/\/profile\/\d+$/);
+    // vlens ignores a link clicked while a page is still loading, so wait for it.
+    await expect(page.getByRole("heading", { name: kid, level: 1 })).toBeVisible();
   });
 
   await test.step("open search from the top bar and type part of a word", async () => {

@@ -501,10 +501,10 @@ test("artwork is photographed from the moment form and hangs on its own tab", as
 async function explore(page: Page, feature: string) {
   await page.getByRole("link", { name: "Explore", exact: true }).first().click();
   await expect(page).toHaveURL(/\/explore$/);
-  await page
-    .getByRole("navigation", { name: "Explore" })
-    .getByRole("link", { name: feature })
-    .click();
+  const features = page.getByRole("navigation", { name: "Explore" });
+  await features.getByRole("link", { name: feature }).click();
+  // The next page closes anything opened while it was still loading.
+  await expect(features).toHaveCount(0);
 }
 
 async function addFor(page: Page, personName: string, kind: "Photos" | "Measurement" | "Moment") {
