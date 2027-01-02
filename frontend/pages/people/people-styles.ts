@@ -100,43 +100,6 @@ block(`
 `);
 
 block(`
-.people-avatar {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  overflow: hidden;
-  border-radius: 50%;
-  background: var(--hover-bg);
-  font-weight: 700;
-}
-`);
-
-block(`
-.people-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-`);
-
-block(`
-.people-who {
-  display: grid;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-`);
-
-block(`
-.people-who span {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-`);
-
-block(`
 .people-move-bar {
   position: sticky;
   bottom: calc(var(--bottom-bar-space) + 12px);
