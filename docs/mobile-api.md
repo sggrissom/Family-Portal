@@ -1113,6 +1113,10 @@ it always has. Send `statedBirth` as soon as a build can edit it.
 Making a full birthday less exact leaves measurements taken that day where they
 are, as ordinary measurements.
 
+`MergePeople` keeps the target's birth date unless it is `"unknown"` and the
+source's isn't. The target then takes the source's `statedBirth`, `birthday` and
+`isPregnancy`, and records dated by the target's age are placed again.
+
 ### Birth details
 
 `AddPersonRequest` and `UpdatePersonRequest` take optional `birthTime`

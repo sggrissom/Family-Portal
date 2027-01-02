@@ -3092,6 +3092,7 @@ export interface ImportPerson {
     ProfileCropScale: number
     IsPregnancy: boolean
     Extended: boolean
+    StatedBirth: StatedDate | null
 }
 
 export interface PersonMatch {

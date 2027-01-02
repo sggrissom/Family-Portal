@@ -37,6 +37,11 @@ Every export carries `formatVersion` (`archiveFormatVersion`, now **1**).
 - Version 1 keeps the capitalised `Id`, `FamilyId` and `PersonId` keys on
   people and measurements. Everything else is camelCase, except photos and
   videos, which use snake_case.
+- A full birth date is written as `Birthday` alone. Any other form is written
+  as `StatedBirth` `{kind, value}` (`month`, `year`, `around` or `unknown`)
+  with an empty `Birthday`, so a site from before incomplete birth dates
+  refuses the file instead of losing the date. A person with no `StatedBirth`
+  has a full birth date.
 - A file with a newer version than the site knows is refused with a message
   saying so. Nothing is written.
 
@@ -56,8 +61,8 @@ seed leaves an archived bucket empty.
 
 Everything a person entered or decided:
 
-- **people**, with profile photo and crop, pregnancy status, relationship and
-  birth details, and whether the family has them as immediate or extended. An
+- **people**, with birth date as stated, profile photo and crop, pregnancy
+  status, relationship and birth details, and whether the family has them as immediate or extended. An
   archive without that choice imports everyone as immediate
 - **measurements**, with the unit they were entered in
 - **relations**, former partners included, and **tags**
@@ -199,8 +204,12 @@ placement so they can finish or be retried. It isn't in the snapshots.
 An import always merges into the chosen family. There is one merge behaviour
 (ADR 0001):
 
-- **People** match on the same name, birthday and gender among the family's
-  own people (not ones shared in through a link). A matched person is linked,
+- **People** match on the same name, gender and identical stated birth date
+  among the family's own people (not ones shared in through a link). Unknown
+  matches unknown, but "around 1950" doesn't match "1950". If the family or the
+  file has more than one person alike, nobody is matched: each is created
+  separately and the result says so, so importing that file again adds them
+  again. The whole file counts, even when only some people were chosen. A matched person is linked,
   and details the family is missing, such as birth details, are filled in from
   the archive. A matched person stays immediate or extended as the family has
   them now. Everyone else is created with the archive's choice.
@@ -254,7 +263,7 @@ among that family's own people.
 The round-trip test, `TestFamilyArchiveRoundTrip` in `backend/archive_test.go`,
 does this in code. It seeds a family with a row in every archived bucket,
 exports the Everything archive, imports it into a fresh family, compares the
-two with ids replaced by content keys (a person's name and birthday, a photo's
+two with ids replaced by content keys (a person's name and birth date, a photo's
 hash, and so on), then imports again and checks that nothing changed. The
 comparison masks nothing. A field the archive leaves out on purpose is listed
 in `archiveExcludedFields`, and a field the site recomputes after an import in

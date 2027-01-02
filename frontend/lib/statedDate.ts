@@ -41,6 +41,12 @@ export function statedLabel(d: server.StatedDate): string {
   return d.value;
 }
 
+// The import preview's birth date: the year of a full one, otherwise as stated.
+export function archivedBirthNote(person: server.ImportPerson): string {
+  if (person.StatedBirth) return statedLabel(person.StatedBirth);
+  return String(new Date(person.Birthday).getUTCFullYear());
+}
+
 // The age in whole months on a day, counted from the earliest birth day
 // allowed. About marks an age too uncertain to state plainly.
 export function statedAgeAt(

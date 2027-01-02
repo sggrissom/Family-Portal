@@ -770,6 +770,14 @@ func MergePeople(ctx *vbeam.Context, req MergePeopleRequest) (resp MergePeopleRe
 		return
 	}
 
+	// Before anything moves: records dated by age are placed from the survivor.
+	if sourceBirth := sourcePerson.birth(); targetPerson.birth().Kind == StatedUnknown && sourceBirth.Kind != StatedUnknown {
+		targetPerson.setBirth(sourceBirth)
+		targetPerson.IsPregnancy = sourcePerson.IsPregnancy
+		vbolt.Write(ctx.Tx, PeopleBkt, targetPerson.Id, &targetPerson)
+		ReresolveAnchoredRecords(ctx.Tx, targetPerson.Id)
+	}
+
 	growthData := GetPersonGrowthDataTx(ctx.Tx, req.SourcePersonId)
 	for _, gd := range growthData {
 		gd.PersonId = req.TargetPersonId
