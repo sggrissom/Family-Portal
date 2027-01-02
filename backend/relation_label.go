@@ -29,6 +29,11 @@ var (
 	termParentSib   = genderedTerm{"uncle", "aunt", "aunt or uncle"}
 	termCousin      = genderedTerm{"cousin", "cousin", "cousin"}
 
+	termGreatGrandchild  = genderedTerm{"great-grandson", "great-granddaughter", "great-grandchild"}
+	termGreatGrandparent = genderedTerm{"great-grandfather", "great-grandmother", "great-grandparent"}
+	termSiblingGrandkid  = genderedTerm{"grandnephew", "grandniece", "grandnibling"}
+	termGrandparentSib   = genderedTerm{"great-uncle", "great-aunt", "great-aunt or great-uncle"}
+
 	termFormerPartner = genderedTerm{"former husband", "former wife", "former partner"}
 
 	termStepchild    = genderedTerm{"stepson", "stepdaughter", "stepchild"}
@@ -52,21 +57,82 @@ const (
 	GroupExtended = "extended"
 )
 
-// RelationLabel names what target is to subject, walking at most two edges out.
-// It returns "" when the two are not connected within that reach.
+// RelationLabel names what target is to subject, or returns "" when they are
+// not related closely enough to have a name.
 func RelationLabel(tx *vbolt.Tx, subject Person, target Person) string {
-	match, found := relationBetween(tx, subject, target)
+	return newRelationNamer(tx, subject).label(target)
+}
+
+// relationNamer names many people against one subject, walking the further
+// generations at most once.
+type relationNamer struct {
+	tx      *vbolt.Tx
+	subject Person
+	further map[int]genderedTerm
+}
+
+func newRelationNamer(tx *vbolt.Tx, subject Person) *relationNamer {
+	return &relationNamer{tx: tx, subject: subject}
+}
+
+func (n *relationNamer) label(target Person) string {
+	match, found := n.match(target)
 	if !found {
 		return ""
 	}
 	return match.term.forGender(target.Gender)
 }
 
-func relationBetween(tx *vbolt.Tx, subject Person, target Person) (relationMatch, bool) {
-	if subject.Id == 0 || target.Id == 0 || subject.Id == target.Id {
+// match prefers any closer relation, in-laws and steps included, to a further one.
+func (n *relationNamer) match(target Person) (relationMatch, bool) {
+	if n.subject.Id == 0 || target.Id == 0 || n.subject.Id == target.Id {
 		return relationMatch{}, false
 	}
+	if match, found := closeRelationBetween(n.tx, n.subject, target); found {
+		return match, true
+	}
+	if n.further == nil {
+		n.further = furtherRelatives(n.tx, n.subject.Id)
+	}
+	term, found := n.further[target.Id]
+	return relationMatch{term, GroupExtended}, found
+}
 
+func furtherRelatives(tx *vbolt.Tx, subjectId int) map[int]genderedTerm {
+	terms := make(map[int]genderedTerm)
+	name := func(ids []int, term genderedTerm) {
+		for _, id := range ids {
+			if _, named := terms[id]; !named {
+				terms[id] = term
+			}
+		}
+	}
+	grandparents := stepOut(tx, parentsOf(tx, subjectId), parentsOf)
+	grandchildren := stepOut(tx, childrenOf(tx, subjectId), childrenOf)
+	siblingKids := stepOut(tx, SiblingsOf(tx, subjectId), childrenOf)
+
+	name(stepOut(tx, grandchildren, childrenOf), termGreatGrandchild)
+	name(stepOut(tx, grandparents, parentsOf), termGreatGrandparent)
+	name(stepOut(tx, siblingKids, childrenOf), termSiblingGrandkid)
+	name(stepOut(tx, grandparents, SiblingsOf), termGrandparentSib)
+	return terms
+}
+
+// stepOut follows one kind of relation from each person, listing everyone once.
+func stepOut(tx *vbolt.Tx, from []int, next func(*vbolt.Tx, int) []int) (ids []int) {
+	seen := make(map[int]bool)
+	for _, personId := range from {
+		for _, id := range next(tx, personId) {
+			if !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	return
+}
+
+func closeRelationBetween(tx *vbolt.Tx, subject Person, target Person) (relationMatch, bool) {
 	subjectParents := parentsOf(tx, subject.Id)
 	subjectChildren := childrenOf(tx, subject.Id)
 	subjectPartners := partnersOf(tx, subject.Id)
@@ -166,7 +232,8 @@ func labelPeopleFor(tx *vbolt.Tx, user User, people []Person) {
 	if subject.Id == 0 {
 		return
 	}
+	namer := newRelationNamer(tx, subject)
 	for i := range people {
-		people[i].Relationship = RelationLabel(tx, subject, people[i])
+		people[i].Relationship = namer.label(people[i])
 	}
 }
