@@ -88,3 +88,10 @@ block(`
   }
 }
 `);
+
+block(`
+.death-fields {
+  display: grid;
+  gap: 12px;
+}
+`);

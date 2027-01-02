@@ -14,9 +14,17 @@ import { PersonRelationsSection } from "../../components/PersonRelations";
 import { PersonDeletionSection } from "../../components/PersonDeletion";
 import { FormError } from "../../components/FormError";
 import { BirthDetailsFields } from "../../components/BirthDetailsFields";
+import { DeathFields } from "../../components/DeathFields";
 import { StatedDateField } from "../../components/StatedDateField";
 import { BirthForm, birthFormFor, newBirthForm, personBirthRequest } from "../../lib/birthDetails";
-import { StatedForm, newStatedForm, statedFormFrom } from "../../lib/statedDate";
+import {
+  DeathForm,
+  StatedForm,
+  deathFormFrom,
+  deathRequest,
+  newStatedForm,
+  statedFormFrom,
+} from "../../lib/statedDate";
 import "./add-person-styles";
 
 type EditPersonForm = {
@@ -25,6 +33,7 @@ type EditPersonForm = {
   born: StatedForm;
   isPregnancy: boolean;
   birth: BirthForm;
+  death: DeathForm;
   error: string;
   loading: boolean;
 };
@@ -36,6 +45,7 @@ const useEditPersonForm = vlens.declareHook(
     born: newStatedForm(),
     isPregnancy: false,
     birth: newBirthForm(),
+    death: deathFormFrom(null),
     error: "",
     loading: false,
   })
@@ -86,6 +96,7 @@ export function view(
     form.isPregnancy = data.person.isPregnancy;
     form.born = statedFormFrom(data.person.statedBirth);
     form.birth = birthFormFor(data.person, data.growthData ?? []);
+    form.death = deathFormFrom(data.person);
   }
 
   return (
@@ -119,6 +130,7 @@ async function onUpdatePersonClicked(form: EditPersonForm, personId: number, eve
       statedBirth: birthRequest.statedBirth,
       isPregnancy: form.isPregnancy,
       ...birthRequest.details,
+      ...deathRequest(form.death, form.isPregnancy),
     });
 
     form.loading = false;
@@ -243,6 +255,8 @@ const EditPersonPage = ({ form, personId, personName }: EditPersonPageProps) => 
             disabled={form.loading}
           />
         )}
+
+        {!form.isPregnancy && <DeathFields form={form.death} disabled={form.loading} />}
 
         <div className="form-actions">
           <button

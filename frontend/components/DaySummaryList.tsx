@@ -8,7 +8,8 @@ import { getCategoryIcon } from "../lib/milestoneHelpers";
 import { MilestoneText } from "./MilestoneText";
 import { InterviewCards } from "./InterviewCard";
 import { formatMeasurement } from "../lib/weightFormat";
-import { ageInMonths, computePercentileLabel, isValidBirthday } from "../lib/growthPercentiles";
+import { ageInMonths, computePercentileLabel } from "../lib/growthPercentiles";
+import { agedOn } from "../lib/statedDate";
 import { copy } from "../lib/copy";
 import { matchupParts } from "../lib/matchups";
 import "./day-summary-styles";
@@ -79,7 +80,7 @@ export const DaySummaryList = ({
 };
 
 function percentile(g: server.GrowthData, person: server.Person | undefined): string {
-  if (!person || !isValidBirthday(person.birthday)) return "";
+  if (!person || !agedOn(person, g.measurementDate)) return "";
   const months = ageInMonths(person.birthday, g.measurementDate);
   if (months > 240) return "";
   return (
@@ -156,7 +157,7 @@ const CheckupRow = ({
 }) => {
   const ids = [checkup.height, checkup.weight].filter(Boolean).map(g => g!.id);
   const months = (g: server.GrowthData) =>
-    person && isValidBirthday(person.birthday)
+    person && agedOn(person, g.measurementDate)
       ? ageInMonths(person.birthday, g.measurementDate)
       : null;
   const parts = [checkup.height, checkup.weight]

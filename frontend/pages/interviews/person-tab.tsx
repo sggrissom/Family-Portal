@@ -55,7 +55,7 @@ export const InterviewsTab = ({ bundle }: { bundle: server.GetPersonInterviewsRe
             <a className="btn btn-primary btn-small" href={`/interview/${inProgress.id}/ask`}>
               {t.continue}
             </a>
-          ) : (
+          ) : person.died ? null : (
             <a className="btn btn-secondary btn-small" href={`/interview/new/${person.id}`}>
               {t.start}
             </a>

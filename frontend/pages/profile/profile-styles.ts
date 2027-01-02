@@ -77,6 +77,12 @@ block(`
 `);
 
 block(`
+.profile-life span {
+  display: block;
+}
+`);
+
+block(`
 .profile-relationship {
   text-transform: capitalize;
 }

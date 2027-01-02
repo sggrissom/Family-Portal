@@ -38,6 +38,8 @@ import {
 } from "../../lib/addFlow";
 import { FormError } from "../../components/FormError";
 import "../../components/entry-form-styles";
+import { localDateString } from "../../lib/dateUtils";
+import { diedBefore } from "../../lib/statedDate";
 
 type AddGrowthData = {
   people: server.Person[];
@@ -121,7 +123,8 @@ export function view(route: string, prefix: string, data: AddGrowthData): preact
 
 function personAgeMonths(person: server.Person | undefined, at: string | Date): number | null {
   if (!person || !isValidBirthday(person.birthday)) return null;
-  return ageInMonths(person.birthday, at);
+  const day = typeof at === "string" ? at : localDateString(at);
+  return diedBefore(person, day) ? null : ageInMonths(person.birthday, at);
 }
 
 function applyDefaultUnits(form: CheckupForm, data: AddGrowthData) {

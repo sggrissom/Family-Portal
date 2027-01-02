@@ -29,11 +29,18 @@ import { currentVisit } from "../../lib/memories";
 import { ProfileTab as Tab, PROFILE_TABS, profileTabs, shownTab } from "../../lib/profileTabs";
 import { usePhotoStatus } from "../../hooks/usePhotoStatus";
 import { getIdFromRoute } from "../../lib/routeHelpers";
-import { isYearOnly, statedAgeAt, statedLabel } from "../../lib/statedDate";
+import {
+  diedBefore,
+  isYearOnly,
+  lastAgedDay,
+  lifeYears,
+  statedAgeAt,
+  statedLabel,
+} from "../../lib/statedDate";
 import { timelineRequest } from "../../lib/photoPages";
 import { summarizeDays } from "../../lib/daySummary";
 import { CHILDHOOD_BIRTHDAYS } from "../../lib/history";
-import { chapterTitle, storyChapters } from "../../lib/story";
+import { storyChapters } from "../../lib/story";
 import { Metric, chartPoints, percentileBand } from "../../lib/ageChart";
 import { latestOf, timeAgo } from "../../lib/checkup";
 import { dueSummary } from "../../lib/familyStrip";
@@ -46,6 +53,7 @@ import {
 } from "../../lib/growthPercentiles";
 import { formatMeasurement } from "../../lib/weightFormat";
 import { formatDate, formatLongDate, localDateString } from "../../lib/dateUtils";
+import { lifeDetails } from "../../lib/lifeDates";
 import { formatBirthTime } from "../../lib/birthDetails";
 import { copy } from "../../lib/copy";
 import "./profile-styles";
@@ -234,6 +242,7 @@ const ProfilePage = ({ data }: { data: ProfileData }) => {
 };
 
 function ageLine(person: server.Person): string {
+  if (person.died) return lifeYears(person);
   if (person.isPregnancy) return dueSummary(person.birthday, new Date());
   const birth = person.statedBirth;
   const full = birth.kind === "day";
@@ -250,6 +259,15 @@ function ageLine(person: server.Person): string {
   const title = ageTitle(months >= 216 ? months - (months % 12) : months);
   return `${about && months > 0 ? `About ${title}` : title} · ${born}`;
 }
+
+const LifeDetails = ({ parts }: { parts: string[] }) =>
+  parts.length === 0 ? null : (
+    <p className="profile-age profile-life">
+      {parts.map(part => (
+        <span key={part}>{part}</span>
+      ))}
+    </p>
+  );
 
 const ProfileHeader = ({
   person,
@@ -296,6 +314,7 @@ const ProfileHeader = ({
           )}
           {ageLine(person)}
         </p>
+        {person.died && <LifeDetails parts={lifeDetails(person)} />}
       </div>
       <div className="profile-actions">
         {canContribute(person.familyId) && (
@@ -385,7 +404,7 @@ const Snapshot = ({
         const g = record!;
         const age = monthsOld(person.birthday, g.measurementDate);
         const pct =
-          age <= 240
+          age <= 240 && !diedBefore(person, g.measurementDate)
             ? computePercentileLabel(
                 g.value,
                 g.unit,
@@ -399,13 +418,15 @@ const Snapshot = ({
             <span className="snapshot-label">{label}</span>
             <strong>{formatMeasurement(g.value, g.unit, age)}</strong>
             {pct && <span className="snapshot-pct">{pct}</span>}
-            <Sparkline values={chartPoints(growth, person.birthday, metric).map(p => p.value)} />
+            <Sparkline values={chartPoints(growth, person, metric).map(p => p.value)} />
           </a>
         );
       })}
       {lastMeasured && (
         <p className="snapshot-note">
-          {copy.person.measured(timeAgo(lastMeasured, now))}
+          {copy.person.measured(
+            person.died ? formatDate(lastMeasured) : timeAgo(lastMeasured, now)
+          )}
           {sibling?.height &&
             ` · ${copy.person.siblingThen(
               sibling.person.name.split(" ")[0],
@@ -488,16 +509,15 @@ const StoryTab = ({
   }
 
   const interviews = interviewsById(data.person.interviews);
-  const dated = isValidBirthday(person.birthday);
-  const chapters = dated ? storyChapters(days, person.birthday) : [{ age: null, days, grew: "" }];
+  const chapters = storyChapters(days, person);
 
   return (
     <div className="story">
       <ProfileHighlights data={data} onShowTab={onShowTab} onShowTimeline={onShowTimeline} />
       {chapters.map(chapter => (
-        <section key={String(chapter.age)} className="story-chapter">
+        <section key={chapter.title} className="story-chapter">
           <div className="story-chapter-head">
-            {dated && <h2>{chapterTitle(chapter.age)}</h2>}
+            {chapter.title && <h2>{chapter.title}</h2>}
             {chapter.grew && <span className="story-grew">{chapter.grew}</span>}
             {comparable && chapter.age !== null && (
               <a
@@ -871,28 +891,29 @@ const CHILD_MONTHS = 18 * 12;
 const GrowthTab = ({ data, state }: { data: ProfileData; state: ProfileState }) => {
   const person = data.person.person;
   const growth = data.person.growthData ?? [];
-  const nowMonths = monthsOld(person.birthday, localDateString(new Date()));
+  const nowMonths = monthsOld(person.birthday, lastAgedDay(person, localDateString(new Date())));
 
   const siblings = data.family.filter(
     item =>
       item.person.id !== person.id &&
       !item.person.isPregnancy &&
       isValidBirthday(item.person.birthday) &&
-      monthsOld(item.person.birthday, localDateString(new Date())) < CHILD_MONTHS
+      monthsOld(item.person.birthday, lastAgedDay(item.person, localDateString(new Date()))) <
+        CHILD_MONTHS
   );
 
   const main: AgeSeries = {
     key: person.id,
     label: person.name.split(" ")[0],
     color: SERIES_COLORS[0],
-    points: chartPoints(growth, person.birthday, state.metric),
+    points: chartPoints(growth, person, state.metric),
   };
   const others: AgeSeries[] = state.showSiblings
     ? siblings.map((item, i) => ({
         key: item.person.id,
         label: item.person.name.split(" ")[0],
         color: SERIES_COLORS[(i + 1) % SERIES_COLORS.length],
-        points: chartPoints(item.growthData ?? [], item.person.birthday, state.metric),
+        points: chartPoints(item.growthData ?? [], item.person, state.metric),
         faint: true,
       }))
     : [];
@@ -928,8 +949,11 @@ const GrowthTab = ({ data, state }: { data: ProfileData; state: ProfileState }) 
           </label>
         )}
         {canContribute(person.familyId) && (
-          <a href={`/add-growth/${person.id}`} className="btn btn-primary">
-            {copy.person.measure}
+          <a
+            href={`/add-growth/${person.id}`}
+            className={person.died ? "btn btn-secondary" : "btn btn-primary"}
+          >
+            {person.died ? copy.person.addMeasurement : copy.person.measure}
           </a>
         )}
       </div>
@@ -952,7 +976,7 @@ const GrowthTab = ({ data, state }: { data: ProfileData; state: ProfileState }) 
             const age = monthsOld(person.birthday, g.measurementDate);
             const metric: Metric = g.measurementType === server.Height ? "height" : "weight";
             const pct =
-              age >= 0 && age <= 240
+              age >= 0 && age <= 240 && !diedBefore(person, g.measurementDate)
                 ? computePercentileLabel(
                     g.value,
                     g.unit,

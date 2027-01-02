@@ -1,5 +1,6 @@
 import * as server from "../server";
 import { isRealDate, localDateString } from "./dateUtils";
+import { copy } from "./copy";
 import { compactAge, dueSummary } from "./familyStrip";
 import { civilString, parseCivil } from "./recordTime";
 import { monthsOld } from "./sameAge";
@@ -66,11 +67,44 @@ export function hasBirthday(person: server.Person): boolean {
   return !person.isPregnancy && isRealDate(person.birthday);
 }
 
+// Whether someone could be 18 or over, going by what a form says so far. A
+// full date still to be filled in says nothing yet.
+export function mayBeAdult(birth: server.StatedDate, today: Date): boolean {
+  const days = statedDays(birth);
+  if (!days) return birth.kind !== "day";
+  return monthsOld(days.first, localDateString(today) + "T00:00:00Z") >= 18 * 12;
+}
+
 export const isYearOnly = (d: server.StatedDate) => d.kind === "year" || d.kind === "around";
 
+const yearOf = (d: server.StatedDate) => statedDays(d)?.first.slice(0, 4) ?? "";
+
+// The years known for someone who has died, like "1931–2004".
+export function lifeYears(person: server.Person): string {
+  return copy.death.years(yearOf(person.statedBirth), yearOf(person.statedDeath));
+}
+
+// Whether a day is certainly after someone's death, so they have no age on it.
+export function diedBefore(person: server.Person, day: string): boolean {
+  const days = person.died ? statedDays(person.statedDeath) : null;
+  return days !== null && day.slice(0, 10) > days.last;
+}
+
+// Whether someone's exact age on a day can be counted: they have a birthday and
+// hadn't died.
+export function agedOn(person: server.Person, day: string): boolean {
+  return hasBirthday(person) && !diedBefore(person, day);
+}
+
+// Today, or the day someone's age stopped.
+export function lastAgedDay(person: server.Person, today: string): string {
+  return diedBefore(person, today) ? statedDays(person.statedDeath)!.last : today;
+}
+
 // What lists of people say under a name: an age, a due date, "Born 1950" when
-// only the year is known, or nothing.
+// only the year is known, the years of someone who has died, or nothing.
 export function personAgeNote(person: server.Person, today: Date): string {
+  if (person.died) return lifeYears(person);
   if (person.isPregnancy) return dueSummary(person.birthday, today);
   const birth = person.statedBirth;
   if (isYearOnly(birth)) return `Born ${birth.value}`;
@@ -90,6 +124,26 @@ export function byBirth(a: server.Person, b: server.Person): number {
 export const MONTH_NAMES = Array.from({ length: 12 }, (_, i) =>
   words(`2000-${String(i + 1).padStart(2, "0")}-01`, { month: "long" })
 );
+
+export interface DeathForm {
+  died: boolean;
+  date: StatedForm;
+}
+
+export function deathFormFrom(person: server.Person | null): DeathForm {
+  return {
+    died: person?.died ?? false,
+    date: person?.died ? statedFormFrom(person.statedDeath) : newDeathDate(),
+  };
+}
+
+const newDeathDate = (): StatedForm => ({ ...newStatedForm(), kind: "unknown" });
+
+// An expected baby is never sent as having died, whatever was ticked before.
+export function deathRequest(form: DeathForm, isPregnancy: boolean): server.DeathDetails {
+  if (!form.died || isPregnancy) return { died: false, statedDeath: null };
+  return { died: true, statedDeath: statedFromForm(form.date) };
+}
 
 // StatedForm is what a person types into StatedDateField.
 export interface StatedForm {

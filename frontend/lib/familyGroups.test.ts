@@ -39,6 +39,8 @@ const person = (id: number, name: string, birthday: string): server.Person => ({
   gender: server.Unknown,
   birthday,
   statedBirth: { kind: "day", value: birthday.slice(0, 10) },
+  died: false,
+  statedDeath: { kind: "unknown", value: "" },
   age: "",
   profilePhotoId: 0,
   profileCropX: 0,

@@ -626,7 +626,10 @@ const PersonRow = ({ person, terms }: { person: server.Person; terms: string[] }
         <span className="search-row-main">
           <Marked text={person.name} terms={terms} />
           <small>
-            {[person.relationship, person.age || personAgeNote(person, new Date())]
+            {[
+              person.relationship,
+              (!person.died && person.age) || personAgeNote(person, new Date()),
+            ]
               .filter(Boolean)
               .join(" · ")}
           </small>

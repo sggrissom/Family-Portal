@@ -15,6 +15,8 @@ const person = (
   gender: server.Unknown,
   birthday,
   statedBirth: { kind: "day", value: birthday.slice(0, 10) },
+  died: false,
+  statedDeath: { kind: "unknown", value: "" },
   age: "",
   profilePhotoId: 0,
   profileCropX: 0,
@@ -183,6 +185,16 @@ describe("groupByMonth", () => {
 });
 
 describe("birthdaysBetween", () => {
+  it("keeps the birthdays someone had and adds none after their death", () => {
+    const kid = {
+      ...person(5, "Kid", "2010-05-02T00:00:00Z"),
+      died: true,
+      statedDeath: { kind: "month", value: "2013-08" },
+    };
+    const days = [...birthdaysBetween([kid], "2010-05-02", "2020-05-02", 18).keys()];
+    expect(days).toEqual(["2011-05-02", "2012-05-02", "2013-05-02"]);
+  });
+
   it("has none for a missing birthday", () => {
     const undated = person(3, "Gran", "0001-01-01T00:00:00Z");
     expect(birthdaysBetween([undated], "2026-01-01", "2026-12-31").size).toBe(0);

@@ -4,6 +4,7 @@ import { monthsOld, photoAge } from "./sameAge";
 import { formatMeasurement } from "./weightFormat";
 import { isExactRecord, recordTimeLabel } from "./recordTime";
 import { Status } from "./photoStatus";
+import { diedBefore, lastAgedDay } from "./statedDate";
 
 export type Density = "brief" | "balanced" | "detailed";
 
@@ -904,9 +905,11 @@ function hiddenCalendarMonths(r: Resolved, entries: Entry[]): string[] {
 
 function ageLine(person: server.Person, r: Resolved): string {
   const birthday = dayOf(person.birthday);
-  if (!isRealDay(birthday) || birthday > r.start) return "";
+  if (!isRealDay(birthday) || birthday > r.start || diedBefore(person, r.start)) return "";
   const from = Math.floor(monthsOld(birthday, r.start + "T00:00:00Z") / 12);
-  const to = Math.floor(monthsOld(birthday, addDays(r.end, -1) + "T00:00:00Z") / 12);
+  const to = Math.floor(
+    monthsOld(birthday, lastAgedDay(person, addDays(r.end, -1)) + "T00:00:00Z") / 12
+  );
   if (from === to) return from === 0 ? "Under one" : `Age ${from}`;
   return `Age ${from} to ${to}`;
 }

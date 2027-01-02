@@ -54,6 +54,8 @@ function person(name: string, profilePhotoId = 0, id = 1, birthday = BIRTHDAY): 
     gender: 1,
     birthday,
     statedBirth: { kind: "day", value: birthday.slice(0, 10) },
+    died: false,
+    statedDeath: { kind: "unknown", value: "" },
     age: "",
     profilePhotoId,
     profileCropX: 50,
