@@ -343,8 +343,8 @@ export const copy = {
       view: "See answers",
       never: "No interviews yet",
       firstUnderWay: "First interview under way",
-      last: (age: number, date: string, n: number) =>
-        `Last at ${age}, ${date}${n > 1 ? ` · ${n} interviews` : ""}`,
+      last: (age: number | null, date: string, n: number) =>
+        `Last ${age === null ? "on" : `at ${age},`} ${date}${n > 1 ? ` · ${n} interviews` : ""}`,
       others: "Everyone else",
       empty: "Add family members to interview them.",
     },
@@ -424,6 +424,7 @@ export const copy = {
       question: "Question",
       who: "Who to compare",
       atAge: (age: number) => `At ${age}`,
+      noAge: "Age not known",
       allSame: "Everyone said the same thing.",
       noAnswers: "Nobody has answered this one yet.",
       empty: "There are no interview answers to compare yet.",
@@ -552,7 +553,22 @@ export const copy = {
     atAge: (age: string) => `at ${age}`,
   },
   recordedBy: (name: string) => `Added by ${name}`,
+  statedDate: {
+    dontKnow: "I don't know the exact date",
+    known: "How exactly you know it",
+    month: "Month",
+    year: "Year",
+    yearHint: "Four digits, like 1950",
+    kinds: {
+      day: "Full date",
+      month: "Month and year",
+      year: "Year",
+      around: "Around a year",
+      unknown: "Unknown",
+    },
+  },
   birth: {
+    date: "Birth date",
     section: "Birth details",
     optional: "Optional. Length and weight start the growth chart at birth.",
     time: "Time of birth",
@@ -572,7 +588,7 @@ export const copy = {
       activities: "Activities",
     },
     born: (date: string, time = "", place = "") =>
-      `born ${date}${time ? ` at ${time}` : ""}${place ? ` in ${place}` : ""}`,
+      `born${date ? ` ${date}` : ""}${time ? ` at ${time}` : ""}${place ? ` in ${place}` : ""}`,
     measured: (ago: string) => `Measured ${ago}`,
     siblingThen: (name: string, value: string) => `${name} was ${value} at this age`,
     entries: (n: number) => (n === 1 ? "1 entry" : `${n} entries`),

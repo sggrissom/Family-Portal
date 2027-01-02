@@ -53,6 +53,7 @@ function person(name: string, profilePhotoId = 0, id = 1, birthday = BIRTHDAY): 
     name,
     gender: 1,
     birthday,
+    statedBirth: { kind: "day", value: birthday.slice(0, 10) },
     age: "",
     profilePhotoId,
     profileCropX: 50,

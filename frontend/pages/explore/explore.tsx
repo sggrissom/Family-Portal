@@ -27,6 +27,7 @@ import { firstName } from "../../lib/interviews";
 import { currentVisit, memoryHref } from "../../lib/memories";
 import { isExactRecord, recordTimeLabel } from "../../lib/recordTime";
 import { ageHeading, invitingAge, portraitOrder, sameAgePath } from "../../lib/sameAge";
+import { hasBirthday } from "../../lib/statedDate";
 import { copy } from "../../lib/copy";
 import "./explore-styles";
 import { PageHeader } from "../../components/PageHeader";
@@ -106,7 +107,7 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
     roster?.people ?? [],
     roster?.relations ?? [],
     auth.getAuth()?.familyId ?? 0
-  ).filter(p => !p.isPregnancy && p.birthday && yearsOld(p.birthday) >= MIN_YEARS_OLD);
+  ).filter(p => hasBirthday(p) && yearsOld(p.birthday) >= MIN_YEARS_OLD);
 
   const shared = (options: server.SameAgeOption[] | null | undefined) =>
     (options ?? []).filter(a => a.peopleCount >= 2 && invitingAge(a.ageMonths));

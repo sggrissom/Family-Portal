@@ -38,6 +38,7 @@ const person = (id: number, name: string, birthday: string): server.Person => ({
   name,
   gender: server.Unknown,
   birthday,
+  statedBirth: { kind: "day", value: birthday.slice(0, 10) },
   age: "",
   profilePhotoId: 0,
   profileCropX: 0,
@@ -225,5 +226,25 @@ describe("splitFamily", () => {
     const { immediate, extended } = splitFamily(asHouseholdSees([ben, aunt, ann], household));
     expect(immediate.map(p => p.name)).toEqual(["Aunt"]);
     expect(extended.map(p => p.name)).toEqual(["Ann"]);
+  });
+});
+
+describe("people with an incomplete birth date", () => {
+  const born = (id: number, name: string, kind: string, value: string): server.Person => ({
+    ...person(id, name, "0001-01-01"),
+    statedBirth: { kind, value },
+  });
+
+  it("sort by the earliest day it allows, with unknown last", () => {
+    const siblings = [
+      born(20, "Unknown", "unknown", ""),
+      born(21, "May", "month", "1950-05"),
+      born(22, "Around", "around", "1951"),
+      born(23, "Year", "year", "1950"),
+      person(24, "Exact", "1950-03-09"),
+    ];
+    const edges = siblings.map(p => parent(1, p.id));
+    const group = groupFamily([dad, ...siblings], edges).find(g => g.title === "Children");
+    expect(group?.people.map(p => p.name)).toEqual(["Year", "Exact", "May", "Around", "Unknown"]);
   });
 });

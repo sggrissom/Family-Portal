@@ -19,7 +19,9 @@ import {
 import { CoAnchorPicker } from "../../components/CoAnchorPicker";
 import { FormError } from "../../components/FormError";
 import { BirthDetailsFields } from "../../components/BirthDetailsFields";
-import { BirthForm, birthDetailsRequest, newBirthForm } from "../../lib/birthDetails";
+import { StatedDateField } from "../../components/StatedDateField";
+import { BirthForm, newBirthForm, personBirthRequest } from "../../lib/birthDetails";
+import { StatedForm, newStatedForm } from "../../lib/statedDate";
 import "./add-person-styles";
 
 type Data = {
@@ -35,7 +37,7 @@ type AddPersonForm = {
   relationIndex: number;
   anchorId: number;
   gender: number;
-  birthdate: string;
+  born: StatedForm;
   isPregnancy: boolean;
   birth: BirthForm;
   familyId: number;
@@ -54,7 +56,7 @@ const useAddPersonForm = vlens.declareHook(
     relationIndex: -1,
     anchorId: 0,
     gender: 2,
-    birthdate: "",
+    born: newStatedForm(),
     isPregnancy: false,
     birth: newBirthForm(),
     familyId: 0,
@@ -155,9 +157,9 @@ function anchorGroups(people: server.Person[], familyId: number) {
 
 async function onAddPersonClicked(form: AddPersonForm, event: Event) {
   event.preventDefault();
-  const birth = birthDetailsRequest(form.birth);
-  if (!form.isPregnancy && birth.error) {
-    form.error = birth.error;
+  const birthRequest = personBirthRequest(form.born, form.birth, form.isPregnancy);
+  if (birthRequest.error) {
+    form.error = birthRequest.error;
     vlens.scheduleRedraw();
     return;
   }
@@ -170,7 +172,8 @@ async function onAddPersonClicked(form: AddPersonForm, event: Event) {
     let [resp, err] = await server.AddPerson({
       name: form.name,
       gender: form.gender,
-      birthdate: form.birthdate,
+      birthdate: birthRequest.birthdate,
+      statedBirth: birthRequest.statedBirth,
       isPregnancy: form.isPregnancy,
       familyId: targetFamilyId(form),
       extended: form.extended,
@@ -178,9 +181,7 @@ async function onAddPersonClicked(form: AddPersonForm, event: Event) {
       anchorId: relation ? form.anchorId : 0,
       additionalAnchorIds: relation ? form.coAnchors.ids : [],
       childIds: isPartnership(relation?.value) ? form.partnerChildren.ids : [],
-      ...(form.isPregnancy
-        ? { birthTime: null, birthPlace: null, birthWeight: null, birthLength: null }
-        : birth.details),
+      ...birthRequest.details,
     });
 
     form.loading = false;
@@ -192,7 +193,7 @@ async function onAddPersonClicked(form: AddPersonForm, event: Event) {
       form.coAnchors = { key: "", ids: [] };
       form.partnerChildren = { key: "", ids: [] };
       form.gender = 2;
-      form.birthdate = "";
+      form.born = newStatedForm();
       form.isPregnancy = false;
       form.birth = newBirthForm();
       form.familyId = 0;
@@ -394,23 +395,27 @@ const AddPersonPage = ({
           <span>Baby isn’t born yet</span>
         </label>
 
-        <div className="form-group">
-          <label htmlFor="birthdate">{form.isPregnancy ? "Due Date" : "Birthday"}</label>
-          <input
-            type="date"
-            id="birthdate"
-            {...vlens.attrsBindInput(vlens.ref(form, "birthdate"))}
-            required
+        <StatedDateField
+          id="birthdate"
+          label={form.isPregnancy ? "Due Date" : "Birthday"}
+          inexactLabel={copy.birth.date}
+          form={form.born}
+          fullOnly={form.isPregnancy}
+          hint={
+            form.isPregnancy
+              ? "This date stays a due date until you mark the baby as born."
+              : "Use the pregnancy option for an expected baby."
+          }
+          disabled={form.loading}
+        />
+
+        {!form.isPregnancy && (
+          <BirthDetailsFields
+            form={form.birth}
+            fullBirthday={form.born.kind === "day"}
             disabled={form.loading}
           />
-          <small>
-            {form.isPregnancy
-              ? "This date stays a due date until you mark the baby as born."
-              : "Use the pregnancy option for an expected baby."}
-          </small>
-        </div>
-
-        {!form.isPregnancy && <BirthDetailsFields form={form.birth} disabled={form.loading} />}
+        )}
 
         <div className="form-actions">
           <button

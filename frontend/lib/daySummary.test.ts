@@ -14,6 +14,7 @@ const person = (
   name,
   gender: server.Unknown,
   birthday,
+  statedBirth: { kind: "day", value: birthday.slice(0, 10) },
   age: "",
   profilePhotoId: 0,
   profileCropX: 0,
@@ -182,6 +183,11 @@ describe("groupByMonth", () => {
 });
 
 describe("birthdaysBetween", () => {
+  it("has none for a missing birthday", () => {
+    const undated = person(3, "Gran", "0001-01-01T00:00:00Z");
+    expect(birthdaysBetween([undated], "2026-01-01", "2026-12-31").size).toBe(0);
+  });
+
   it("skips pregnancies and the day someone was born", () => {
     const due = person(3, "Baby", "2026-09-20T00:00:00Z", true);
     const newborn = person(4, "Newborn", "2026-09-21T00:00:00Z");

@@ -8,8 +8,8 @@ import { getIdFromRoute } from "../../lib/routeHelpers";
 import { localDateString } from "../../lib/dateUtils";
 import { copy } from "../../lib/copy";
 import {
-  ageYearsAt,
   firstName,
+  interviewAge,
   questionFitsAge,
   setShowPreviousPreference,
   showPreviousPreference,
@@ -51,7 +51,7 @@ const useSetup = vlens.declareHook(
 const questionKey = (q: server.InterviewQuestion) => (q.id ? `id:${q.id}` : `key:${q.defaultKey}`);
 
 function checkForAge(state: SetupState, data: server.GetInterviewSetupResponse) {
-  const age = ageYearsAt(data.person.birthday, state.date);
+  const age = interviewAge(data.person, state.date);
   state.checked = new Set(data.questions.filter(q => questionFitsAge(q, age)).map(questionKey));
 }
 
@@ -71,7 +71,7 @@ export function view(
 
   const person = data.person;
   const name = firstName(person.name);
-  const age = ageYearsAt(person.birthday, state.date);
+  const age = interviewAge(person, state.date);
   const sections: string[] = [];
   for (const q of data.questions) if (!sections.includes(q.section)) sections.push(q.section);
   const count = state.checked.size + state.oneOffs.length;
@@ -110,7 +110,7 @@ export function view(
               vlens.scheduleRedraw();
             }}
           />
-          {person.birthday && <span className="iv-hint">{t.age(name, age)}</span>}
+          {age !== null && <span className="iv-hint">{t.age(name, age)}</span>}
         </div>
 
         <label className="iv-toggle">

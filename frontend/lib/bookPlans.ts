@@ -1,14 +1,6 @@
+import { hasBirthday } from "./statedDate";
 import * as server from "../server";
-import {
-  addDays,
-  addYears,
-  dayOf,
-  isRealDay,
-  joinNames,
-  monthSpan,
-  numberWord,
-  PRESETS,
-} from "./book";
+import { addDays, addYears, dayOf, joinNames, monthSpan, numberWord, PRESETS } from "./book";
 import { monthsOld } from "./sameAge";
 
 export type YearKind = "calendar" | "past" | "age";
@@ -42,10 +34,6 @@ export const yearOfAge = (birthday: string, age: number): Period => ({
 
 export function ageNow(birthday: string, today: string): number {
   return Math.max(0, Math.floor(monthsOld(dayOf(birthday), today + "T00:00:00Z") / 12));
-}
-
-export function hasBirthday(person: server.Person): boolean {
-  return !person.isPregnancy && isRealDay(dayOf(person.birthday));
 }
 
 export function bornBy(person: server.Person, day: string): boolean {

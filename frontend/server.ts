@@ -303,6 +303,7 @@ export interface AddPersonRequest {
     name: string
     gender: number
     birthdate: string
+    statedBirth: StatedDate | null
     isPregnancy: boolean
     familyId: number
     extended: boolean
@@ -339,6 +340,7 @@ export interface UpdatePersonRequest {
     name: string
     gender: number
     birthdate: string
+    statedBirth: StatedDate | null
     isPregnancy: boolean
     birthTime: string | null
     birthPlace: string | null
@@ -2302,6 +2304,11 @@ export interface BirthDetails {
     birthLength: CheckupValue | null
 }
 
+export interface StatedDate {
+    kind: string
+    value: string
+}
+
 export interface CheckupValue {
     value: number
     unit: string
@@ -2313,6 +2320,7 @@ export interface Person {
     name: string
     gender: GenderType
     birthday: string
+    statedBirth: StatedDate
     age: string
     profilePhotoId: number
     profileCropX: number

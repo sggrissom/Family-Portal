@@ -5,22 +5,24 @@ import { navigate } from "../../lib/navigate";
 import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
+import { copy } from "../../lib/copy";
 import { canContribute } from "../../lib/authCache";
 import { ViewOnlyPage } from "../../components/ErrorPage";
 import { getIdFromRoute } from "../../lib/routeHelpers";
-import { toDateInputValue } from "../../lib/dateUtils";
 import { PersonSharingSection } from "../../components/PersonSharing";
 import { PersonRelationsSection } from "../../components/PersonRelations";
 import { PersonDeletionSection } from "../../components/PersonDeletion";
 import { FormError } from "../../components/FormError";
 import { BirthDetailsFields } from "../../components/BirthDetailsFields";
-import { BirthForm, birthDetailsRequest, birthFormFor, newBirthForm } from "../../lib/birthDetails";
+import { StatedDateField } from "../../components/StatedDateField";
+import { BirthForm, birthFormFor, newBirthForm, personBirthRequest } from "../../lib/birthDetails";
+import { StatedForm, newStatedForm, statedFormFrom } from "../../lib/statedDate";
 import "./add-person-styles";
 
 type EditPersonForm = {
   name: string;
   gender: number;
-  birthdate: string;
+  born: StatedForm;
   isPregnancy: boolean;
   birth: BirthForm;
   error: string;
@@ -31,7 +33,7 @@ const useEditPersonForm = vlens.declareHook(
   (): EditPersonForm => ({
     name: "",
     gender: 0,
-    birthdate: "",
+    born: newStatedForm(),
     isPregnancy: false,
     birth: newBirthForm(),
     error: "",
@@ -82,7 +84,7 @@ export function view(
     form.name = data.person.name;
     form.gender = data.person.gender;
     form.isPregnancy = data.person.isPregnancy;
-    form.birthdate = toDateInputValue(data.person.birthday);
+    form.born = statedFormFrom(data.person.statedBirth);
     form.birth = birthFormFor(data.person, data.growthData ?? []);
   }
 
@@ -99,9 +101,9 @@ export function view(
 
 async function onUpdatePersonClicked(form: EditPersonForm, personId: number, event: Event) {
   event.preventDefault();
-  const birth = birthDetailsRequest(form.birth);
-  if (!form.isPregnancy && birth.error) {
-    form.error = birth.error;
+  const birthRequest = personBirthRequest(form.born, form.birth, form.isPregnancy);
+  if (birthRequest.error) {
+    form.error = birthRequest.error;
     vlens.scheduleRedraw();
     return;
   }
@@ -113,11 +115,10 @@ async function onUpdatePersonClicked(form: EditPersonForm, personId: number, eve
       id: personId,
       name: form.name,
       gender: form.gender,
-      birthdate: form.birthdate,
+      birthdate: birthRequest.birthdate,
+      statedBirth: birthRequest.statedBirth,
       isPregnancy: form.isPregnancy,
-      ...(form.isPregnancy
-        ? { birthTime: null, birthPlace: null, birthWeight: null, birthLength: null }
-        : birth.details),
+      ...birthRequest.details,
     });
 
     form.loading = false;
@@ -141,12 +142,12 @@ function todayInputValue(): string {
 }
 
 function showsPregnancyOption(form: EditPersonForm): boolean {
-  return form.isPregnancy || form.birthdate > todayInputValue();
+  return form.isPregnancy || (form.born.kind === "day" && form.born.day > todayInputValue());
 }
 
 function onBornNowClicked(form: EditPersonForm) {
   form.isPregnancy = false;
-  form.birthdate = todayInputValue();
+  form.born = { ...newStatedForm(), day: todayInputValue() };
   vlens.scheduleRedraw();
 }
 
@@ -226,18 +227,22 @@ const EditPersonPage = ({ form, personId, personName }: EditPersonPageProps) => 
           </label>
         )}
 
-        <div className="form-group">
-          <label htmlFor="birthdate">{form.isPregnancy ? "Due Date" : "Birthdate"}</label>
-          <input
-            type="date"
-            id="birthdate"
-            {...vlens.attrsBindInput(vlens.ref(form, "birthdate"))}
-            required
+        <StatedDateField
+          id="birthdate"
+          label={form.isPregnancy ? "Due Date" : "Birthdate"}
+          inexactLabel={copy.birth.date}
+          form={form.born}
+          fullOnly={form.isPregnancy}
+          disabled={form.loading}
+        />
+
+        {!form.isPregnancy && (
+          <BirthDetailsFields
+            form={form.birth}
+            fullBirthday={form.born.kind === "day"}
             disabled={form.loading}
           />
-        </div>
-
-        {!form.isPregnancy && <BirthDetailsFields form={form.birth} disabled={form.loading} />}
+        )}
 
         <div className="form-actions">
           <button

@@ -3,6 +3,7 @@ import * as vlens from "vlens";
 import { navigate } from "../../lib/navigate";
 import * as rpc from "vlens/rpc";
 import * as server from "../../server";
+import { hasBirthday } from "../../lib/statedDate";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { SegmentedControl } from "../../components/SegmentedControl";
@@ -28,7 +29,6 @@ import {
   bornBy,
   calendarYear,
   defaultTitle,
-  hasBirthday,
   pastYear,
   yearOfAge,
 } from "../../lib/bookPlans";
