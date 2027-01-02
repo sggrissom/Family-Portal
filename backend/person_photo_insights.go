@@ -175,7 +175,7 @@ func GetPersonPhotoInsights(ctx *vbeam.Context, req GetPersonPhotoInsightsReques
 	}
 
 	for _, w := range withCount {
-		w.Person.Age = calculateAge(w.Person.Birthday)
+		w.Person.Age = personAge(w.Person)
 		resp.OftenWith = append(resp.OftenWith, *w)
 	}
 	sort.Slice(resp.OftenWith, func(i, j int) bool {

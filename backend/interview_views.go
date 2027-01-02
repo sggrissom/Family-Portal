@@ -130,6 +130,13 @@ type GetFamilyInterviewsResponse struct {
 	People []FamilyInterviewRow `json:"people"`
 }
 
+// bornWithin reports whether the person is under years old, counting from the
+// earliest day their birth date allows.
+func bornWithin(person Person, years int, today time.Time) bool {
+	months, _, ok := person.birth().AgeAt(today)
+	return ok && months < years*12
+}
+
 func familyInterviewRow(tx *vbolt.Tx, person Person, today time.Time) FamilyInterviewRow {
 	interviews := personInterviews(tx, person.Id)
 	sortInterviewsByDate(interviews)
@@ -137,7 +144,7 @@ func familyInterviewRow(tx *vbolt.Tx, person Person, today time.Time) FamilyInte
 	row := FamilyInterviewRow{
 		Person: person,
 		Due:    due,
-		Child:  !person.IsPregnancy && !person.Birthday.IsZero() && ageYearsAt(person.Birthday, today) < adultAgeYears,
+		Child:  !person.IsPregnancy && bornWithin(person, adultAgeYears, today),
 	}
 	for _, interview := range interviews {
 		if interview.Status == InterviewInProgress {
@@ -173,7 +180,7 @@ func GetFamilyInterviews(ctx *vbeam.Context, req GetFamilyInterviewsRequest) (re
 		if a.Child != b.Child {
 			return a.Child
 		}
-		return a.Person.Birthday.Before(b.Person.Birthday)
+		return bornBefore(a.Person, b.Person)
 	})
 	return
 }
@@ -270,7 +277,7 @@ func CompareInterviewAnswers(ctx *vbeam.Context, req CompareInterviewAnswersRequ
 		}
 		row.Answers = append(row.Answers, PreviousAnswer{
 			InterviewId: m.InterviewId, MilestoneId: m.Id, Date: m.MilestoneDate,
-			AgeYears: ageYearsAt(person.Birthday, m.MilestoneDate), Text: m.Description, Note: m.Note,
+			AgeYears: answerAgeYears(person, m.MilestoneDate), Text: m.Description, Note: m.Note,
 		})
 	}
 	resp.Rows = []CompareRow{}
@@ -280,7 +287,7 @@ func CompareInterviewAnswers(ctx *vbeam.Context, req CompareInterviewAnswersRequ
 		resp.Rows = append(resp.Rows, *row)
 	}
 	sort.SliceStable(resp.Rows, func(i, j int) bool {
-		return resp.Rows[i].Person.Birthday.Before(resp.Rows[j].Person.Birthday)
+		return bornBefore(resp.Rows[i].Person, resp.Rows[j].Person)
 	})
 	return
 }

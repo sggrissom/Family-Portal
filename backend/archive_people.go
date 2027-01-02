@@ -240,8 +240,8 @@ func importPeople(tx *vbolt.Tx, importPeople []ImportPerson, familyId int, l *ar
 		person.FamilyId = familyId
 		person.Name = importPerson.Name
 		person.Gender = GenderType(importPerson.Gender)
-		person.Birthday = dayStart(importPerson.Birthday)
-		person.Age = calculateAge(person.Birthday)
+		person.setBirth(statedDayOf(dayStart(importPerson.Birthday)))
+		person.Age = personAge(person)
 		person.BirthTime, person.BirthPlace = importedBirthDetails(importPerson)
 		person.IsPregnancy = importPerson.IsPregnancy
 
@@ -474,7 +474,10 @@ func exportMeasurements(tx *vbolt.Tx, familyId int, people []Person, recorderOf 
 	}
 	for _, gd := range growthData {
 		person := byId[gd.PersonId]
-		age := calculateAgeAtDate(person.Birthday, gd.MeasurementDate)
+		age := 0.0
+		if !person.Birthday.IsZero() {
+			age = calculateAgeAtDate(person.Birthday, gd.MeasurementDate)
+		}
 		dateString := gd.MeasurementDate.Format("2006-01-02")
 		switch gd.MeasurementType {
 		case Height:

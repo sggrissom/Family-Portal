@@ -38,12 +38,14 @@ const (
 )
 
 type AddPersonRequest struct {
-	Name        string `json:"name"`
-	Gender      int    `json:"gender"`
-	Birthdate   string `json:"birthdate"`
-	IsPregnancy bool   `json:"isPregnancy"`
-	FamilyId    int    `json:"familyId,omitempty"`
-	Extended    bool   `json:"extended,omitempty"`
+	Name      string `json:"name"`
+	Gender    int    `json:"gender"`
+	Birthdate string `json:"birthdate"`
+	// StatedBirth replaces Birthdate. Clients that predate it leave it out.
+	StatedBirth *StatedDate `json:"statedBirth,omitempty"`
+	IsPregnancy bool        `json:"isPregnancy"`
+	FamilyId    int         `json:"familyId,omitempty"`
+	Extended    bool        `json:"extended,omitempty"`
 	BirthDetails
 	UserId int `json:"-"`
 
@@ -58,11 +60,14 @@ type AddPersonRequest struct {
 }
 
 type UpdatePersonRequest struct {
-	Id          int    `json:"id"`
-	Name        string `json:"name"`
-	Gender      int    `json:"gender"`
-	Birthdate   string `json:"birthdate"`
-	IsPregnancy bool   `json:"isPregnancy"`
+	Id        int    `json:"id"`
+	Name      string `json:"name"`
+	Gender    int    `json:"gender"`
+	Birthdate string `json:"birthdate"`
+	// StatedBirth replaces Birthdate. Without it, a stored birth date that
+	// isn't a full date is kept and Birthdate is ignored.
+	StatedBirth *StatedDate `json:"statedBirth,omitempty"`
+	IsPregnancy bool        `json:"isPregnancy"`
 	BirthDetails
 }
 
@@ -169,11 +174,13 @@ type GetFamilyTimelineResponse struct {
 }
 
 type Person struct {
-	Id               int        `json:"id"`
-	FamilyId         int        `json:"familyId"`
-	Name             string     `json:"name"`
-	Gender           GenderType `json:"gender"`
+	Id       int        `json:"id"`
+	FamilyId int        `json:"familyId"`
+	Name     string     `json:"name"`
+	Gender   GenderType `json:"gender"`
+	// Birthday is set only when StatedBirth is a full date.
 	Birthday         time.Time  `json:"birthday"`
+	StatedBirth      StatedDate `json:"statedBirth"`
 	Age              string     `json:"age"`
 	ProfilePhotoId   int        `json:"profilePhotoId"`
 	ProfileCropX     float64    `json:"profileCropX"`
@@ -209,7 +216,7 @@ func packFloat32Slice(data *[]float32, buf *vpack.Buffer) {
 }
 
 func PackPerson(self *Person, buf *vpack.Buffer) {
-	version := vpack.Version(6, buf)
+	version := vpack.Version(7, buf)
 	vpack.Int(&self.Id, buf)
 	vpack.Int(&self.FamilyId, buf)
 	vpack.String(&self.Name, buf)
@@ -236,6 +243,40 @@ func PackPerson(self *Person, buf *vpack.Buffer) {
 		vpack.String(&self.BirthTime, buf)
 		vpack.String(&self.BirthPlace, buf)
 	}
+	if buf.Writing {
+		self.StatedBirth = self.birth()
+	}
+	if version >= 7 {
+		PackStatedDate(&self.StatedBirth, buf)
+	}
+	if !buf.Writing {
+		self.StatedBirth = self.birth()
+	}
+}
+
+// birth is the stated birth date. Birthday decides a full one, so the two
+// can't disagree.
+func (p Person) birth() StatedDate {
+	if p.StatedBirth.Kind == "" || p.StatedBirth.Kind == StatedDay {
+		return statedDayOf(p.Birthday)
+	}
+	return p.StatedBirth
+}
+
+func (p *Person) setBirth(birth StatedDate) {
+	p.StatedBirth = birth
+	p.Birthday, _ = birth.Day()
+}
+
+// bornBefore orders people by the earliest day their birth date allows, with
+// unknown last.
+func bornBefore(a, b Person) bool {
+	aFirst, _, aKnown := a.birth().Days()
+	bFirst, _, bKnown := b.birth().Days()
+	if !aKnown || !bKnown {
+		return aKnown && !bKnown
+	}
+	return aFirst.Before(bFirst)
 }
 
 var PeopleBkt = vbolt.Bucket(&cfg.Info, "people", vpack.FInt, PackPerson)
@@ -253,7 +294,7 @@ func GetFamilyPeople(tx *vbolt.Tx, familyId int) (people []Person) {
 		if !vbolt.Read(tx, PeopleBkt, row.PersonId, &person) {
 			continue
 		}
-		person.Age = calculatePersonAge(person.Birthday, person.IsPregnancy)
+		person.Age = personAge(person)
 		people = append(people, person)
 	}
 	return
@@ -264,7 +305,7 @@ func GetFamilyOwnPeople(tx *vbolt.Tx, familyId int) (people []Person) {
 	vbolt.ReadTermTargets(tx, PersonIndex, familyId, &personIds, vbolt.Window{})
 	vbolt.ReadSlice(tx, PeopleBkt, personIds, &people)
 	for i := range people {
-		people[i].Age = calculatePersonAge(people[i].Birthday, people[i].IsPregnancy)
+		people[i].Age = personAge(people[i])
 	}
 	return
 }
@@ -286,9 +327,9 @@ func GetVisiblePeople(tx *vbolt.Tx, user User) (people []Person) {
 }
 
 func AddPersonTx(tx *vbolt.Tx, req AddPersonRequest, familyId int) (Person, error) {
-	parsedTime, err := time.Parse("2006-01-02", req.Birthdate)
+	birth, err := requestedBirth(req.StatedBirth, req.Birthdate, req.IsPregnancy)
 	if err != nil {
-		return Person{}, errors.New("Invalid birthdate format. Use YYYY-MM-DD")
+		return Person{}, err
 	}
 
 	var person Person
@@ -296,9 +337,9 @@ func AddPersonTx(tx *vbolt.Tx, req AddPersonRequest, familyId int) (Person, erro
 	person.FamilyId = familyId
 	person.Name = req.Name
 	person.Gender = GenderType(req.Gender)
-	person.Birthday = parsedTime
+	person.setBirth(birth)
 	person.IsPregnancy = req.IsPregnancy
-	person.Age = calculatePersonAge(parsedTime, person.IsPregnancy)
+	person.Age = personAge(person)
 	person.ProfilePhotoId = 0
 	applyBirthDetails(tx, &person, req.UserId, req.BirthDetails)
 
@@ -364,10 +405,6 @@ func calculateAgeAt(birthdate, referenceDate time.Time) string {
 	return fmt.Sprintf("%d years", years)
 }
 
-func calculateAge(birthdate time.Time) string {
-	return calculateAgeAt(birthdate, time.Now())
-}
-
 func calculatePersonAgeAt(birthdate, referenceDate time.Time, isPregnancy bool) string {
 	if isPregnancy {
 		return calculateGestationalAgeAt(birthdate, referenceDate)
@@ -375,8 +412,27 @@ func calculatePersonAgeAt(birthdate, referenceDate time.Time, isPregnancy bool) 
 	return calculateAgeAt(birthdate, referenceDate)
 }
 
-func calculatePersonAge(birthdate time.Time, isPregnancy bool) string {
-	return calculatePersonAgeAt(birthdate, time.Now(), isPregnancy)
+// personAge is the person's age today, and empty when their birth date is only
+// a year or unknown.
+func personAge(person Person) string {
+	now := time.Now()
+	birth := person.birth()
+	if _, full := birth.Day(); full {
+		return calculatePersonAgeAt(person.Birthday, now, person.IsPregnancy)
+	}
+	if birth.Kind != StatedMonth {
+		return ""
+	}
+	months, about, ok := birth.AgeAt(now)
+	if !ok {
+		return ""
+	}
+	first, _, _ := birth.Days()
+	age := calculateAgeAt(first, now)
+	if about && months > 0 {
+		return "about " + age
+	}
+	return age
 }
 
 func calculateGestationalAgeAt(dueDate, referenceDate time.Time) string {
@@ -453,12 +509,7 @@ func UpdatePerson(ctx *vbeam.Context, req UpdatePersonRequest) (resp GetPersonRe
 	}
 
 	req.Name = strings.TrimSpace(req.Name)
-	if err = validateAddPersonRequest(AddPersonRequest{
-		Name:        req.Name,
-		Gender:      req.Gender,
-		Birthdate:   req.Birthdate,
-		IsPregnancy: req.IsPregnancy,
-	}); err != nil {
+	if err = validatePersonFields(req.Name, req.Gender); err != nil {
 		return
 	}
 	if err = validateBirthDetails(req.BirthDetails); err != nil {
@@ -473,20 +524,23 @@ func UpdatePerson(ctx *vbeam.Context, req UpdatePersonRequest) (resp GetPersonRe
 		return
 	}
 
-	parsedTime, parseErr := time.Parse("2006-01-02", req.Birthdate)
-	if parseErr != nil {
-		err = errors.New("Invalid birthdate format. Use YYYY-MM-DD")
+	stated := req.StatedBirth
+	if _, full := person.birth().Day(); stated == nil && !full {
+		stated = &person.StatedBirth
+	}
+	birth, err := requestedBirth(stated, req.Birthdate, req.IsPregnancy)
+	if err != nil {
 		return
 	}
 
-	if !req.IsPregnancy {
-		moveBirthRecords(ctx.Tx, person.Id, person.Birthday, parsedTime)
+	if birthday, full := birth.Day(); full && !person.Birthday.IsZero() && !req.IsPregnancy {
+		moveBirthRecords(ctx.Tx, person.Id, person.Birthday, birthday)
 	}
 	person.Name = req.Name
 	person.Gender = GenderType(req.Gender)
-	person.Birthday = parsedTime
+	person.setBirth(birth)
 	person.IsPregnancy = req.IsPregnancy
-	person.Age = calculatePersonAge(parsedTime, person.IsPregnancy)
+	person.Age = personAge(person)
 	applyBirthDetails(ctx.Tx, &person, user.Id, req.BirthDetails)
 
 	vbolt.Write(ctx.Tx, PeopleBkt, person.Id, &person)
@@ -535,7 +589,7 @@ func GetPerson(ctx *vbeam.Context, req GetPersonRequest) (resp GetPersonResponse
 		return
 	}
 
-	resp.Person.Age = calculatePersonAge(resp.Person.Birthday, resp.Person.IsPregnancy)
+	resp.Person.Age = personAge(resp.Person)
 	resp.Person.Relationship = RelationLabel(ctx.Tx, viewerPerson(ctx.Tx, user), resp.Person)
 	resp.Person.Extended = !ImmediatePeople(ctx.Tx, user)[resp.Person.Id]
 
@@ -562,24 +616,50 @@ func GetPerson(ctx *vbeam.Context, req GetPersonRequest) (resp GetPersonResponse
 	return
 }
 
-func validateAddPersonRequest(req AddPersonRequest) error {
-	if req.Name == "" {
+func validatePersonFields(name string, gender int) error {
+	if name == "" {
 		return errors.New("Name is required")
 	}
-	if req.Gender < 0 || req.Gender > 2 {
+	if gender < 0 || gender > 2 {
 		return errors.New("Invalid gender")
 	}
-	if req.Birthdate == "" {
-		return errors.New("Birthdate is required")
-	}
-	birthday, err := time.Parse("2006-01-02", req.Birthdate)
-	if err != nil {
-		return errors.New("Invalid birthdate format. Use YYYY-MM-DD")
-	}
-	if !req.IsPregnancy && birthday.After(time.Now().UTC().AddDate(0, 0, 1)) {
-		return errors.New("That birthday is in the future. For an expected baby, tick \"Baby isn't born yet\".")
-	}
 	return nil
+}
+
+func validateAddPersonRequest(req AddPersonRequest) error {
+	if err := validatePersonFields(req.Name, req.Gender); err != nil {
+		return err
+	}
+	_, err := requestedBirth(req.StatedBirth, req.Birthdate, req.IsPregnancy)
+	return err
+}
+
+// requestedBirth is the birth date a request states, falling back to the
+// birthdate that older clients send.
+func requestedBirth(stated *StatedDate, birthdate string, isPregnancy bool) (StatedDate, error) {
+	if stated == nil {
+		if birthdate == "" {
+			return StatedDate{}, errors.New("Birthdate is required")
+		}
+		stated = &StatedDate{Kind: StatedDay, Value: birthdate}
+		if _, err := time.Parse(dateOnlyLayout, birthdate); err != nil {
+			return StatedDate{}, errors.New("Invalid birthdate format. Use YYYY-MM-DD")
+		}
+	}
+	if err := stated.Validate(); err != nil {
+		return StatedDate{}, err
+	}
+	if isPregnancy {
+		if stated.Kind != StatedDay {
+			return StatedDate{}, errors.New("An expected baby needs a due date")
+		}
+		return *stated, nil
+	}
+	// A family east of UTC can already be on tomorrow's UTC day.
+	if stated.StartsAfter(time.Now().UTC().AddDate(0, 0, 1)) {
+		return StatedDate{}, errors.New("That birthday is in the future. For an expected baby, tick \"Baby isn't born yet\".")
+	}
+	return *stated, nil
 }
 
 func SetProfilePhoto(ctx *vbeam.Context, req SetProfilePhotoRequest) (resp SetProfilePhotoResponse, err error) {
@@ -649,7 +729,7 @@ func SetProfilePhoto(ctx *vbeam.Context, req SetProfilePhotoRequest) (resp SetPr
 
 	TriggerPersonFaceUpdate(req.PersonId)
 
-	person.Age = calculateAge(person.Birthday)
+	person.Age = personAge(person)
 	resp.Person = person
 	return
 }
@@ -758,7 +838,7 @@ func MergePeople(ctx *vbeam.Context, req MergePeopleRequest) (resp MergePeopleRe
 	}
 
 	resp.Success = true
-	targetPerson.Age = calculateAge(targetPerson.Birthday)
+	targetPerson.Age = personAge(targetPerson)
 	resp.TargetPerson = targetPerson
 
 	LogInfo("DATA", "People merged", map[string]any{

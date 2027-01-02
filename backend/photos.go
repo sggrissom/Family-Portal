@@ -984,7 +984,7 @@ func GetPhoto(ctx *vbeam.Context, req GetPhotoRequest) (resp GetPhotoResponse, e
 	people := GetPhotoPeople(ctx.Tx, photo.Id)
 
 	for i := range people {
-		people[i].Age = calculateAge(people[i].Birthday)
+		people[i].Age = personAge(people[i])
 	}
 
 	resp.Image = photo
@@ -1212,7 +1212,7 @@ func photosWithPeople(tx *vbolt.Tx, page []Image, similarTo map[int][]int) []Pho
 	for _, image := range page {
 		people := GetPhotoPeople(tx, image.Id)
 		for i := range people {
-			people[i].Age = calculateAge(people[i].Birthday)
+			people[i].Age = personAge(people[i])
 		}
 		image.TagIds = GetPhotoTagIds(tx, image.Id)
 		out = append(out, PhotoWithPeople{
@@ -1303,7 +1303,7 @@ func AddPeopleToPhoto(ctx *vbeam.Context, req AddPeopleToPhotoRequest) (resp Add
 		}
 
 		AddPersonToPhoto(ctx.Tx, req.PhotoId, personId, photo.FamilyId)
-		person.Age = calculateAge(person.Birthday)
+		person.Age = personAge(person)
 		addedPeople = append(addedPeople, person)
 	}
 
