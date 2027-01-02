@@ -59,7 +59,7 @@ func addTransferTestPerson(t *testing.T, tx *vbolt.Tx, familyId int, name string
 	return person
 }
 
-func TestImportRelationsSkipsUnmappedAndCollapsedPeople(t *testing.T) {
+func TestImportRelationsSkipsUnmappedPeople(t *testing.T) {
 	db := openTransferTestDb(t, "test_import_relations_skips")
 
 	var user User
@@ -72,30 +72,27 @@ func TestImportRelationsSkipsUnmappedAndCollapsedPeople(t *testing.T) {
 		vbolt.TxCommit(tx)
 	})
 
-	// 102 is filtered out; 101 and 103 both match the same person, as when two
-	// rows of one file merge onto one existing record.
+	// 102 is filtered out.
 	records, err := json.Marshal(archiveRecords{
 		People: []ImportPerson{
 			{Id: 101, Name: kept.Name, Birthday: kept.Birthday, Gender: int(kept.Gender)},
 			{Id: 102, Name: "Elsewhere", Birthday: kept.Birthday},
-			{Id: 103, Name: kept.Name, Birthday: kept.Birthday, Gender: int(kept.Gender)},
 		},
 		Relations: []ExportRelation{
 			{FromId: 101, ToId: 102, Kind: "parent"},
-			{FromId: 101, ToId: 103, Kind: "sibling"},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp := importRecordsInto(t, db, user, ImportDataRequest{JsonData: string(records), FilterPersonIds: []int{101, 103}})
+	resp := importRecordsInto(t, db, user, ImportDataRequest{JsonData: string(records), FilterPersonIds: []int{101}})
 	imported, skipped, errs := resp.section("relations").Imported, resp.section("relations").Skipped, resp.Errors
 
 	if imported != 0 {
 		t.Errorf("Expected no relations imported, got %d", imported)
 	}
-	if skipped != 2 {
-		t.Errorf("Expected 2 skipped relations, got %d", skipped)
+	if skipped != 1 {
+		t.Errorf("Expected 1 skipped relation, got %d", skipped)
 	}
 	if len(errs) > 0 {
 		t.Errorf("Skipping should not report errors, got %v", errs)

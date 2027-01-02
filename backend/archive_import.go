@@ -226,10 +226,11 @@ func importFamilyArchive(tx *vbolt.Tx, user User, familyId int, archive familyAr
 	resp.AvailableFamilyIds = getUniqueFamilyIds(archive.People)
 	resp.AvailablePeople = archive.People
 	people := filterPeople(archive.People, req.FilterFamilyIds, req.FilterPersonIds)
+	matcher := newPersonMatcher(tx, familyId, archive.People)
 
 	if req.PreviewOnly {
 		for _, importPerson := range people {
-			matches := findPotentialMatches(tx, importPerson, familyId)
+			matches := matcher.potentialMatches(importPerson)
 			if len(matches) == 0 {
 				matches = []PersonMatch{{ImportPerson: importPerson, MatchType: "none"}}
 			}
@@ -244,7 +245,7 @@ func importFamilyArchive(tx *vbolt.Tx, user User, familyId int, archive familyAr
 
 	l := newArchiveLedger()
 	importFamilySettings(tx, familyId, archive.Family)
-	importedPeople, mergedPeople, peopleWarnings := importPeople(tx, people, familyId, l)
+	importedPeople, mergedPeople, peopleWarnings := importPeople(tx, people, matcher, familyId, l)
 	resp.Warnings = append(resp.Warnings, peopleWarnings...)
 	resp.report("people", ImportSection{
 		Imported: importedPeople, Merged: mergedPeople, Skipped: len(people) - importedPeople - mergedPeople,

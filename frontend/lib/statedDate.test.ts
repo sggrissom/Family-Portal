@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as server from "../server";
 import fixtures from "./statedDateFixtures.json";
 import {
+  archivedBirthNote,
   isValidStatedDate,
   newStatedForm,
   personAgeNote,
@@ -29,6 +30,19 @@ describe("stated date fixtures", () => {
 
   it("refuses dates that don't match their kind", () => {
     for (const d of fixtures.invalid) expect(isValidStatedDate(d), JSON.stringify(d)).toBe(false);
+  });
+});
+
+describe("archivedBirthNote", () => {
+  const note = (Birthday: string, StatedBirth?: server.StatedDate) =>
+    archivedBirthNote({ Birthday, StatedBirth } as server.ImportPerson);
+
+  it("says the birth date as the archive states it", () => {
+    const empty = "0001-01-01T00:00:00Z";
+    expect(note("1985-01-01T00:00:00Z")).toBe("1985");
+    expect(note(empty, { kind: "month", value: "1950-03" })).toBe("March 1950");
+    expect(note(empty, { kind: "around", value: "1931" })).toBe("Around 1931");
+    expect(note(empty, { kind: "unknown", value: "" })).toBe("");
   });
 });
 

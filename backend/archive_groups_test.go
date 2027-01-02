@@ -18,8 +18,8 @@ func TestImportKeepsTheHouseholdsChoiceForPeopleItAlreadyHas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := resp.section("people"); got.Imported != 0 || got.Merged != 3 {
-		t.Fatalf("people section = %+v, want all 3 matched", got)
+	if got := resp.section("people"); got.Imported != 0 || got.Merged != 4 {
+		t.Fatalf("people section = %+v, want all 4 matched", got)
 	}
 	if got := listedExtended(t, fx.owner); got["Ben"] || !got["Ada"] {
 		t.Errorf("extended after the import = %v, want only Ada", got)
@@ -38,8 +38,8 @@ func TestArchiveWithoutTheChoiceImportsEveryoneAsImmediate(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := listedExtended(t, restorer)
-	if len(got) != 3 {
-		t.Fatalf("restored %v, want 3 people", got)
+	if len(got) != 4 {
+		t.Fatalf("restored %v, want 4 people", got)
 	}
 	for name, extended := range got {
 		if extended {

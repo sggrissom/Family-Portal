@@ -332,7 +332,7 @@ func TestImportReportsEverySection(t *testing.T) {
 
 	first := fx.importArchive(t, restorer, bundle, importEverything)
 	want := []ImportSection{
-		{Section: "people", Imported: 3},
+		{Section: "people", Imported: 4},
 		{Section: "tags", Imported: 1},
 		{Section: "measurements", Imported: 3}, // a height, a weight and Ada's birth weight
 		{Section: "relations", Imported: 1},
