@@ -593,6 +593,11 @@ export const copy = {
       unknown: "Unknown",
     },
   },
+  fullBirthday: {
+    why: "This goes by exact age.",
+    add: "Add a full birthday for",
+    none: (count: number) => `${count === 1 ? "has" : "have"} no full birthday.`,
+  },
   death: {
     mark: "This person has died",
     date: "Date of death",

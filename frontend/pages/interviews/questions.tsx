@@ -5,6 +5,7 @@ import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView, ensureAuthInFetch } from "../../lib/authHelpers";
 import { canContribute } from "../../lib/authCache";
+import { FullBirthdayNote } from "../../components/FullBirthdayNote";
 import { FamilySelect } from "../../components/FamilySelect";
 import { ViewOnlyPage } from "../../components/ErrorPage";
 import { copy } from "../../lib/copy";
@@ -27,19 +28,32 @@ import "./questions-styles";
 
 const t = copy.interview.questions;
 
-export async function fetch(route: string, prefix: string) {
+type QuestionsPageData = { list: server.InterviewQuestionsResponse; people: server.Person[] };
+
+export async function fetch(
+  route: string,
+  prefix: string
+): Promise<rpc.Response<QuestionsPageData>> {
   if (!(await ensureAuthInFetch())) {
-    return rpc.ok<server.InterviewQuestionsResponse>({
-      familyId: 0,
-      revision: 0,
-      cadence: { kind: "birthday", month: 0 },
-      questions: [],
-      suggested: [],
-      defaults: [],
-      usage: {},
+    return rpc.ok<QuestionsPageData>({
+      list: {
+        familyId: 0,
+        revision: 0,
+        cadence: { kind: "birthday", month: 0 },
+        questions: [],
+        suggested: [],
+        defaults: [],
+        usage: {},
+      },
+      people: [],
     });
   }
-  return server.GetInterviewQuestions({ familyId: 0 });
+  const [[list, err], [roster]] = await Promise.all([
+    server.GetInterviewQuestions({ familyId: 0 }),
+    server.ListPeople({}),
+  ]);
+  if (!list) return [null, err];
+  return rpc.ok<QuestionsPageData>({ list, people: roster?.people ?? [] });
 }
 
 type EditorState = {
@@ -88,11 +102,11 @@ function changed(state: EditorState) {
 export function view(
   route: string,
   prefix: string,
-  data: server.InterviewQuestionsResponse
+  data: QuestionsPageData
 ): preact.ComponentChild {
   if (!requireAuthInView()) return;
   const state = useEditor();
-  if (!state.loaded) load(state, data);
+  if (!state.loaded) load(state, data.list);
   const loaded = state.loaded!;
 
   if (!canContribute(loaded.familyId)) {
@@ -114,7 +128,7 @@ export function view(
           disabled={state.saving || state.savingCadence}
         />
 
-        <Cadence state={state} />
+        <Cadence state={state} people={data.people} />
 
         {state.error && (
           <div className="error-message" role="alert">
@@ -520,8 +534,9 @@ const MONTHS = Array.from({ length: 12 }, (_, i) =>
 );
 const DEFAULT_SCHOOL_MONTH = 8;
 
-const Cadence = ({ state }: { state: EditorState }) => {
-  const cadence = state.loaded!.cadence;
+const Cadence = ({ state, people }: { state: EditorState; people: server.Person[] }) => {
+  const { cadence, familyId } = state.loaded!;
+  const reminded = people.filter(p => p.familyId === familyId && !p.extended);
   return (
     <div className="iq-cadence">
       <label>
@@ -561,7 +576,12 @@ const Cadence = ({ state }: { state: EditorState }) => {
           </select>
         </label>
       )}
-      {cadence.kind !== "off" && <p className="iq-intro">{t.cadenceHint}</p>}
+      {cadence.kind !== "off" && (
+        <>
+          <p className="iq-intro">{t.cadenceHint}</p>
+          <FullBirthdayNote people={reminded} />
+        </>
+      )}
     </div>
   );
 };

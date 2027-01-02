@@ -346,7 +346,8 @@ block(`
 `);
 
 block(`
-.iq-cadence .iq-intro {
+.iq-cadence .iq-intro,
+.iq-cadence .full-birthday-note {
   flex-basis: 100%;
   margin: 0;
   font-size: 0.9rem;
