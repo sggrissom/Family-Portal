@@ -47,6 +47,16 @@ describe("ageYearsAt", () => {
   });
 });
 
+describe("someone without a birthday", () => {
+  const undated = { name: "Gran Whitfield", birthday: "0001-01-01T00:00:00Z" } as server.Person;
+
+  it("gets no age in titles, columns or earlier answers", () => {
+    expect(interviewTitle(interview(), undated)).toBe("Gran's interview");
+    expect(columnLabel(interview({ date: "2025-06-01T00:00:00Z" }), undated)).toBe("2025");
+    expect(previousLine([{ ageYears: -1, text: "Blue" } as server.PreviousAnswer])).toBe("Blue");
+  });
+});
+
 describe("interviewTitle", () => {
   it("uses the title when there is one, else the first name and age", () => {
     expect(interviewTitle(interview(), person)).toBe("Clara's interview at 6");
