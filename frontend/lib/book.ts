@@ -4,7 +4,14 @@ import { monthsOld, photoAge } from "./sameAge";
 import { formatMeasurement } from "./weightFormat";
 import { isExactRecord, recordTimeLabel } from "./recordTime";
 import { Status } from "./photoStatus";
-import { diedBefore, lastAgedDay } from "./statedDate";
+import {
+  diedBefore,
+  isYearOnly,
+  lastAgedDay,
+  lastKnownDay,
+  lifeYears,
+  statedAgeAt,
+} from "./statedDate";
 
 export type Density = "brief" | "balanced" | "detailed";
 
@@ -781,6 +788,8 @@ function chapterBlocks(entries: Entry[], r: Resolved): Block[] {
   return blocks;
 }
 
+const turnedOne = (r: Resolved, person: server.Person) => lastKnownDay(person, r.end) === r.end;
+
 const exactMonths = (from: string, day: string) =>
   (Date.parse(day + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / (30.4375 * 86400000);
 
@@ -801,7 +810,8 @@ function growthPoints(
       g =>
         g.personId === person.id &&
         g.measurementType === type &&
-        inRange(r, dayOf(g.measurementDate))
+        inRange(r, dayOf(g.measurementDate)) &&
+        !diedBefore(person, g.measurementDate)
     )
     .map(g => {
       const day = dayOf(g.measurementDate);
@@ -809,7 +819,7 @@ function growthPoints(
         day,
         months: Math.max(0, exactMonths(from, day)),
         value: g.value,
-        label: formatMeasurement(g.value, g.unit, monthsOld(from, day + "T00:00:00Z")),
+        label: formatMeasurement(g.value, g.unit, statedAgeAt(person.statedBirth, day)?.months),
       };
     })
     .sort((a, b) => a.day.localeCompare(b.day));
@@ -826,9 +836,10 @@ function growthBlock(source: BookSource, r: Resolved, person: server.Person): Bl
     weight: weight.length >= 2 ? weight : [],
     heightLabel: r.firstYear ? "Length" : "Height",
     span: [Math.max(0, exactMonths(from, r.start)), exactMonths(from, r.end)],
-    ticks: r.firstYear
-      ? ["birth", "one year"]
-      : [monthName(r.start), monthName(addDays(r.end, -1))],
+    ticks:
+      r.firstYear && turnedOne(r, person)
+        ? ["birth", "one year"]
+        : [monthName(r.start), monthName(addDays(r.end, -1))],
   };
 }
 
@@ -904,12 +915,17 @@ function hiddenCalendarMonths(r: Resolved, entries: Entry[]): string[] {
 }
 
 function ageLine(person: server.Person, r: Resolved): string {
-  const birthday = dayOf(person.birthday);
-  if (!isRealDay(birthday) || birthday > r.start || diedBefore(person, r.start)) return "";
-  const from = Math.floor(monthsOld(birthday, r.start + "T00:00:00Z") / 12);
-  const to = Math.floor(
-    monthsOld(birthday, lastAgedDay(person, addDays(r.end, -1)) + "T00:00:00Z") / 12
-  );
+  const birth = person.statedBirth;
+  if (diedBefore(person, r.start)) return lifeYears(person);
+  if (isYearOnly(birth)) return person.died ? lifeYears(person) : `Born ${birth.value}`;
+  const end = addDays(r.end, -1);
+  const lastDay = lastKnownDay(person, end);
+  if (!lastDay || (lastDay < end && person.statedDeath.kind !== "day")) return lifeYears(person);
+  const first = statedAgeAt(birth, r.start);
+  const last = statedAgeAt(birth, lastDay);
+  if (!first || !last || first.about) return "";
+  const from = Math.floor(first.months / 12);
+  const to = Math.floor(last.months / 12);
   if (from === to) return from === 0 ? "Under one" : `Age ${from}`;
   return `Age ${from} to ${to}`;
 }
@@ -921,7 +937,15 @@ function firstYearChapters(
   entries: Entry[]
 ): { chapters: Chapter[]; hiddenMonths: string[] } {
   const subject = r.people[0];
-  const slots = bySlot(r, entries);
+  // Ages are counted only as far as the baby is known to have lived. Records
+  // after that go in chapters titled by date.
+  const lastDay = lastKnownDay(subject, r.end) ?? r.start;
+  const counted = (e: Entry) =>
+    slotOf(r, e.day) === 0 ? !diedBefore(subject, e.day) : e.day <= lastDay;
+  const yearEntries = entries.filter(e => slotOf(r, e.day) !== BIRTHDAY);
+  const slots = bySlot(r, yearEntries.filter(counted));
+  const later = yearEntries.filter(e => !counted(e));
+  const until = (day: string) => lastAgedDay(subject, day);
   const chapters: Chapter[] = [];
   const welcomeEntries = slots.get(0) ?? [];
   const welcome: Block[] = [];
@@ -933,13 +957,15 @@ function firstYearChapters(
   chapters.push({
     id: "welcome",
     title: "Welcome to the world",
-    dates: monthSpan(r.start, addDays(addMonths(r.start, 1), -1)),
+    dates: monthSpan(r.start, until(addDays(addMonths(r.start, 1), -1))),
     blocks: welcome,
     items: welcomeEntries.map(e => e.index),
   });
 
+  const lastMonth = Math.max(0, monthsOld(r.start, lastDay + "T00:00:00Z"));
   const weights = slotWeights(slots, 1, 11);
   const hiddenMonths = weights
+    .slice(0, lastMonth)
     .map((w, i) => (w > 0 ? "" : i === 0 ? "1 month old" : `${i + 1} months old`))
     .filter(Boolean);
   for (const group of groupMonths(weights)) {
@@ -949,26 +975,33 @@ function firstYearChapters(
     chapters.push({
       id: `months-${from}`,
       title: chapterTitle(from, to),
-      dates: monthSpan(addMonths(r.start, from), addDays(addMonths(r.start, to + 1), -1)),
+      dates: monthSpan(addMonths(r.start, from), until(addDays(addMonths(r.start, to + 1), -1))),
       blocks: chapterBlocks(picked, r),
       items: picked.map(e => e.index),
     });
   }
+  const calendar = {
+    ...r,
+    firstYear: false,
+    months: monthIndex(r.end) - monthIndex(r.start) + 1,
+  };
+  chapters.push(...calendarChapters(calendar, later, "after-"));
 
   const growth = selection.showGrowth ? growthBlock(source, r, subject) : null;
   if (growth) {
     chapters.push({ id: "growth", title: "How you grew", dates: "", blocks: [growth], items: [] });
   }
-  const birthday = slots.get(BIRTHDAY) ?? [];
+  const birthday = entries.filter(e => slotOf(r, e.day) === BIRTHDAY);
   const closing = chapterBlocks(birthday, r);
   if (selection.letter) {
     closing.push({ kind: "letter", text: selection.letter, signature: selection.signature });
   }
   if (closing.length) {
+    const one = turnedOne(r, subject);
     chapters.push({
       id: "birthday",
-      title: birthday.length ? "Turning one" : "A letter for you",
-      dates: birthday.length ? longDay(r.end) : "",
+      title: !birthday.length ? "A letter for you" : one ? "Turning one" : longDay(r.end),
+      dates: birthday.length && one ? longDay(r.end) : "",
       blocks: closing,
       items: birthday.map(e => e.index),
     });
@@ -1062,7 +1095,9 @@ export function assembleBook(source: BookSource, selection: Selection): Book {
     cover: cover ? toPhoto(cover, r) : null,
     chapters,
     ending:
-      r.firstYear && r.people[0] ? `${r.people[0].name}, one year old` : selection.title || names,
+      r.firstYear && r.people[0] && turnedOne(r, r.people[0])
+        ? `${r.people[0].name}, one year old`
+        : selection.title || names,
     notes: {
       milestonesUsed: entries.filter(e => e.item.kind === server.BookItemMilestone).length,
       milestonesInRange: candidates.milestones.length,
