@@ -11,7 +11,7 @@ import {
   recordWhenTime,
 } from "./recordWhen";
 import { resolveRecordTime } from "./recordTime";
-import { hasBirthday } from "./statedDate";
+import { copy } from "./copy";
 
 export type WhenKind = "moment" | "photo" | "measurement" | "interview";
 
@@ -62,9 +62,18 @@ export function whenAnchor(field: WhenField): server.Person | undefined {
   return field.anchors.find(p => p.id === field.anchorPersonId);
 }
 
-function birthdayOf(field: WhenField): string | undefined {
+// The birth date an age counts from. An exact entry lands on one day, so only a
+// full birthday will do.
+function birthOf(field: WhenField): server.StatedDate | null {
   const anchor = whenAnchor(field);
-  return anchor && hasBirthday(anchor) ? anchor.birthday : undefined;
+  if (!anchor || anchor.isPregnancy || anchor.statedBirth.kind === "unknown") return null;
+  return isExactKind(field.kind) && anchor.statedBirth.kind !== "day" ? null : anchor.statedBirth;
+}
+
+export function needsFullBirthday(field: WhenField): boolean {
+  return (
+    isExactKind(field.kind) && field.mode === "age" && field.anchorPersonId > 0 && !birthOf(field)
+  );
 }
 
 export function whenControls(field: WhenField) {
@@ -86,26 +95,23 @@ export function whenSubmit(field: WhenField, now: Date): WhenResult {
   if (isExactKind(field.kind) && !exactModes.includes(w.mode)) {
     return { problem: "Choose a day or an age" };
   }
-  const birthday = birthdayOf(field);
-  const problem = recordWhenProblem(w, isMoment, birthday, now);
+  const problem = recordWhenProblem(w, isMoment, birthOf(field), now);
   if (problem) return { problem };
-  if (isExactKind(field.kind) && w.mode === "age" && !birthday) {
-    return { problem: "Add a birthday to date this by age" };
-  }
+  if (needsFullBirthday(field)) return { problem: copy.when.needsFullBirthday };
   return { recordTime: recordWhenTime(w, now, isMoment) };
 }
 
 export function whenPreview(field: WhenField, now: Date) {
-  return recordWhenPreview(effective(field), field.kind === "moment", birthdayOf(field), now);
+  return recordWhenPreview(effective(field), field.kind === "moment", birthOf(field), now);
 }
 
 // The day an exact entry's age lands on, once the birthday is known.
 export function whenAgeDay(field: WhenField, now: Date): string | null {
-  const birthday = birthdayOf(field);
-  if (field.mode !== "age" || !birthday || String(field.ageYears ?? "").trim() === "") return null;
+  const birth = birthOf(field);
+  if (field.mode !== "age" || !birth || String(field.ageYears ?? "").trim() === "") return null;
   const rt = recordWhenTime(effective(field), now, false);
   if (isNaN(rt.ageYears) || isNaN(rt.ageMonths)) return null;
-  const range = resolveRecordTime(rt, birthday);
+  const range = resolveRecordTime(rt, birth);
   return range.resolved ? range.start : null;
 }
 

@@ -49,7 +49,8 @@ import { formatDate, formatLongDate, localDateString } from "../../lib/dateUtils
 import { formatBirthTime } from "../../lib/birthDetails";
 import { copy } from "../../lib/copy";
 import "./profile-styles";
-import { recordDateLabel, recordMonthsOld } from "../../lib/recordTime";
+import { recordAge } from "../../lib/recordAge";
+import { recordDateLabel } from "../../lib/recordTime";
 
 type ProfileData = {
   person: server.GetPersonResponse;
@@ -487,9 +488,8 @@ const StoryTab = ({
   }
 
   const interviews = interviewsById(data.person.interviews);
-  const chapters = isValidBirthday(person.birthday)
-    ? storyChapters(days, person.birthday)
-    : [{ age: null, days, grew: "" }];
+  const dated = isValidBirthday(person.birthday);
+  const chapters = dated ? storyChapters(days, person.birthday) : [{ age: null, days, grew: "" }];
 
   return (
     <div className="story">
@@ -497,7 +497,7 @@ const StoryTab = ({
       {chapters.map(chapter => (
         <section key={String(chapter.age)} className="story-chapter">
           <div className="story-chapter-head">
-            <h2>{chapterTitle(chapter.age)}</h2>
+            {dated && <h2>{chapterTitle(chapter.age)}</h2>}
             {chapter.grew && <span className="story-grew">{chapter.grew}</span>}
             {comparable && chapter.age !== null && (
               <a
@@ -565,7 +565,7 @@ const ProfileHighlights = ({
     <section className="profile-highlights" aria-label={copy.person.highlights}>
       {growingUp && (
         <GrowingUpPreview
-          personId={person.id}
+          person={person}
           portraits={data.insights.growingUp}
           onShowTimeline={onShowTimeline}
         />
@@ -689,9 +689,7 @@ const QuotesTab = ({ person, quotes }: { person: server.Person; quotes: server.M
   return (
     <div className="profile-quotes">
       {sorted.map(quote => {
-        const age = isValidBirthday(person.birthday)
-          ? recordMonthsOld(quote.recordTime, quote.milestoneDate, person.birthday)
-          : -1;
+        const age = recordAge(person, quote.recordTime, quote.milestoneDate);
         return (
           <a key={quote.id} href={`/milestone/${quote.id}`} className="profile-quote">
             <blockquote>
@@ -699,7 +697,7 @@ const QuotesTab = ({ person, quotes }: { person: server.Person; quotes: server.M
             </blockquote>
             {quote.context && <p className="profile-quote-context">{quote.context}</p>}
             <small className="profile-quote-when">
-              {age >= 0 && `${formatAgeAtMeasurement(age)} · `}
+              {age && `${age} · `}
               {recordDateLabel(quote.recordTime, quote.milestoneDate, formatDate)}
             </small>
           </a>
@@ -723,9 +721,7 @@ const ArtworkTab = ({
   return (
     <div className="profile-artwork">
       {sorted.map(piece => {
-        const age = isValidBirthday(person.birthday)
-          ? recordMonthsOld(piece.recordTime, piece.milestoneDate, person.birthday)
-          : -1;
+        const age = recordAge(person, piece.recordTime, piece.milestoneDate);
         const cover = piece.photoIds?.[0];
         const more = (piece.photoIds?.length ?? 0) - 1;
         return (
@@ -742,9 +738,7 @@ const ArtworkTab = ({
             </div>
             <span className="profile-artwork-title">{piece.description}</span>
             <small className="profile-artwork-when">
-              {age >= 0
-                ? formatAgeAtMeasurement(age)
-                : recordDateLabel(piece.recordTime, piece.milestoneDate, formatDate)}
+              {age || recordDateLabel(piece.recordTime, piece.milestoneDate, formatDate)}
             </small>
           </a>
         );
@@ -755,19 +749,16 @@ const ArtworkTab = ({
 
 const firstName = (name: string) => name.split(" ")[0];
 
-function timelineLabel(portrait: server.PortraitPhoto): string {
-  if (portrait.ageMonths < 0) return String(portrait.year);
-  if (portrait.ageMonths < 24) return formatAgeAtMeasurement(portrait.ageMonths);
-  return `${portrait.ageMonths / 12} yr`;
-}
+const timelineLabel = (person: server.Person, portrait: server.PortraitPhoto) =>
+  recordAge(person, null, portrait.date, "years") || String(portrait.year);
 
 // Spread the preview across the whole timeline, including its first and last photos.
 const GrowingUpPreview = ({
-  personId,
+  person,
   portraits,
   onShowTimeline,
 }: {
-  personId: number;
+  person: server.Person;
   portraits: server.PortraitPhoto[];
   onShowTimeline: () => void;
 }) => {
@@ -782,7 +773,7 @@ const GrowingUpPreview = ({
       <h3>{copy.person.growingUp}</h3>
       <a
         className="growing-up-preview-link"
-        href={`/profile/${personId}?tab=photos`}
+        href={`/profile/${person.id}?tab=photos`}
         onClick={e => {
           if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           e.preventDefault();
@@ -794,7 +785,7 @@ const GrowingUpPreview = ({
           {picks.map(portrait => (
             <span key={portrait.photoId} className="growing-up-item">
               <FaceCrop photoId={portrait.photoId} box={portrait.box} size={48} alt="" />
-              <span>{timelineLabel(portrait)}</span>
+              <span>{timelineLabel(person, portrait)}</span>
             </span>
           ))}
         </div>
@@ -832,7 +823,7 @@ const PhotosTab = ({
                 className="growing-up-item"
               >
                 <FaceCrop photoId={portrait.photoId} box={portrait.box} size={88} alt="" />
-                <span>{timelineLabel(portrait)}</span>
+                <span>{timelineLabel(person, portrait)}</span>
               </a>
             ))}
           </div>

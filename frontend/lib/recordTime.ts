@@ -1,5 +1,4 @@
-import { RecordTime } from "../server";
-import { monthsOld } from "./sameAge";
+import { RecordTime, StatedDate } from "../server";
 
 export interface RecordTimeFields {
   meaning: string;
@@ -18,6 +17,7 @@ export interface RecordRange {
   start: string;
   end: string;
   resolved: boolean;
+  rangeEstimated: boolean;
 }
 
 export interface Civil {
@@ -74,8 +74,11 @@ export function parseCivil(value: string | undefined): ParsedCivil | null {
   return { start, end: addDays(start, 1), precision: "day" };
 }
 
-export function resolveRecordTime(rt: RecordTimeFields, birthday: string | null): RecordRange {
-  const unresolved = { start: "", end: "", resolved: false };
+// Shared fixtures keep this identical to the server's. An age covers every day
+// it could mean, from the earliest day of birth to the latest.
+export function resolveRecordTime(rt: RecordTimeFields, birth: StatedDate | null): RecordRange {
+  const unresolved = { start: "", end: "", resolved: false, rangeEstimated: false };
+  let rangeEstimated = false;
   let start: Civil;
   let end: Civil;
   if (rt.basis === "calendar") {
@@ -86,22 +89,21 @@ export function resolveRecordTime(rt: RecordTimeFields, birthday: string | null)
     end = to.end;
   } else if (rt.basis === "age") {
     if (![rt.ageYears, rt.ageMonths, rt.ageToYears].every(Number.isInteger)) return unresolved;
-    const born = birthday ? parseCivil(birthday.slice(0, 10)) : null;
+    const born = parseCivil(birth?.value);
     if (!born) return unresolved;
-    const b = born.start;
+    let from = rt.ageYears * 12;
+    let to = ((rt.precision === "range" ? rt.ageToYears : rt.ageYears) + 1) * 12;
     if (rt.precision === "month") {
-      const months = rt.ageYears * 12 + rt.ageMonths;
-      start = addMonths(b, months);
-      end = addMonths(b, months + 1);
-    } else {
-      const last = rt.precision === "range" ? rt.ageToYears : rt.ageYears;
-      start = addMonths(b, rt.ageYears * 12);
-      end = addMonths(b, (last + 1) * 12);
+      from += rt.ageMonths;
+      to = from + 1;
     }
+    start = addMonths(born.start, from);
+    end = addMonths(addDays(born.end, -1), to);
+    rangeEstimated = birth?.kind === "around";
   } else {
     return unresolved;
   }
-  return { start: civilString(start), end: civilString(end), resolved: true };
+  return { start: civilString(start), end: civilString(end), resolved: true, rangeEstimated };
 }
 
 export function isExactDay(rt: RecordTimeFields): boolean {
@@ -228,12 +230,4 @@ export function recordGroupLabel(rt: RecordTime): string {
   const label = recordTimeLabel(rt);
   if (rt.basis !== "calendar" || rt.estimated || rt.meaning === "period") return label;
   return rt.precision === "range" ? `Sometime ${label}` : `Sometime in ${label}`;
-}
-
-export function recordMonthsOld(
-  rt: RecordTime | undefined | null,
-  date: string,
-  birthday: string
-): number {
-  return isExactRecord(rt) ? monthsOld(birthday, date) : -1;
 }

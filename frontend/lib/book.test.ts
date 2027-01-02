@@ -332,6 +332,7 @@ describe("interviews in a book", () => {
     id: 1,
     name: "Clara Whitfield",
     birthday: "2018-05-10T00:00:00Z",
+    statedBirth: { kind: "day", value: "2018-05-10" },
   } as server.Person;
   const interview: server.BookInterview = {
     interview: {

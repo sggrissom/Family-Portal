@@ -288,3 +288,82 @@ func TestThePublicPageShowsNoAgeForAnIncompleteBirthDate(t *testing.T) {
 		t.Errorf("age = %d after the birthday became a year", *got)
 	}
 }
+
+func TestPhotosAndMomentsFollowTheBirthDateTheyAreDatedBy(t *testing.T) {
+	fx := setupResultsFixture(t)
+	gran := addRelative(t, fx, "Gran", StatedDate{StatedAround, "1950"})
+	moment, err := callAs(t, fx, AddMilestone, AddMilestoneRequest{
+		PersonId: gran.Id, Description: "Moved to the farm", Category: "other", RecordTime: ageOf(gran, 7, 0),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	photo := fx.addPhoto(t, fx.familyId, "gran.jpg")
+	if _, err := callAs(t, fx, UpdatePhoto, UpdatePhotoRequest{Id: photo.Id, RecordTime: ageOf(gran, 7, 0)}); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(birth StatedDate, start, end string, estimated bool) {
+		t.Helper()
+		gotMoment, err := callAs(t, fx, GetMilestone, GetMilestoneRequest{Id: moment.Milestone.Id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		gotPhoto, err := callAs(t, fx, GetPhoto, GetPhotoRequest{Id: photo.Id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, rt := range map[string]RecordTime{"moment": gotMoment.Milestone.RecordTime, "photo": gotPhoto.Image.RecordTime} {
+			if rt.Start != start || rt.End != end || rt.RangeEstimated != estimated || rt.AgeYears != 7 || rt.Estimated {
+				t.Errorf("born %+v: %s = %+v, want [%s, %s) estimated %v", birth, name, rt, start, end, estimated)
+			}
+		}
+		if at := gotMoment.Milestone.MilestoneDate; start != "" && dayOf(at) != start {
+			t.Errorf("born %+v: the moment sorts on %s", birth, dayOf(at))
+		}
+	}
+	check(gran.StatedBirth, "1957-01-01", "1958-12-31", true)
+
+	for _, tc := range []struct {
+		birth      StatedDate
+		start, end string
+	}{
+		{StatedDate{StatedMonth, "1951-05"}, "1958-05-01", "1959-05-31"},
+		{StatedDate{StatedDay, "1951-05-09"}, "1958-05-09", "1959-05-09"},
+		{StatedDate{Kind: StatedUnknown}, "", ""},
+		{StatedDate{StatedYear, "1949"}, "1956-01-01", "1957-12-31"},
+	} {
+		if _, err := callAs(t, fx, UpdatePerson, UpdatePersonRequest{Id: gran.Id, Name: "Gran", Gender: 1, StatedBirth: &tc.birth}); err != nil {
+			t.Fatal(err)
+		}
+		check(tc.birth, tc.start, tc.end, false)
+	}
+}
+
+func TestAnAgeTheBirthDateCannotReachYetIsRefused(t *testing.T) {
+	fx := setupResultsFixture(t)
+	kid := addRelative(t, fx, "Kid", StatedDate{StatedYear, time.Now().UTC().AddDate(-6, 0, 0).Format("2006")})
+	if _, err := callAs(t, fx, AddMilestone, AddMilestoneRequest{
+		PersonId: kid.Id, Description: "Later", Category: "other", RecordTime: ageOf(kid, 8, 0),
+	}); err == nil {
+		t.Error("an age that can't have happened was accepted")
+	}
+}
+
+func TestMeasurementsAndInterviewsByAgeAskForAFullBirthday(t *testing.T) {
+	fx := setupResultsFixture(t)
+	for _, birth := range []StatedDate{{StatedMonth, "1950-05"}, {StatedYear, "1950"}, {StatedAround, "1950"}, {Kind: StatedUnknown}} {
+		gran := addRelative(t, fx, "Gran", birth)
+		_, growthErr := callAs(t, fx, AddGrowthData, AddGrowthDataRequest{
+			PersonId: gran.Id, MeasurementType: "height", Value: 150, Unit: "cm", RecordTime: ageOf(gran, 60, 0),
+		})
+		_, interviewErr := callAs(t, fx, SaveHistoricalInterview, SaveHistoricalInterviewRequest{PersonId: gran.Id, Interview: HistoricalInterview{
+			RecordTime: ageOf(gran, 200, 0), Answers: []ImportAnswer{{Ref: "key:fav-color", Answer: "orange"}},
+		}})
+		for name, err := range map[string]error{"measurement": growthErr, "interview": interviewErr} {
+			if err == nil || err.Error() != "Add a full birthday to date this by age" {
+				t.Errorf("born %+v: %s by age: %v", birth, name, err)
+			}
+		}
+	}
+}

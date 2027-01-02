@@ -1,6 +1,8 @@
 import * as server from "../server";
 import { civilString, parseCivil, recordTimeLabel, resolveRecordTime } from "./recordTime";
 import { formatLongDate, localDateString } from "./dateUtils";
+import { copy } from "./copy";
+import { statedLabel } from "./statedDate";
 
 export type RecordWhenMode =
   | "today"
@@ -128,6 +130,7 @@ export function recordWhenTime(w: RecordWhen, now: Date, isMoment: boolean): ser
     start: "",
     end: "",
     resolved: false,
+    rangeEstimated: false,
     resolverVersion: 0,
   };
   switch (w.mode) {
@@ -162,7 +165,7 @@ export function recordWhenTime(w: RecordWhen, now: Date, isMoment: boolean): ser
 export function recordWhenProblem(
   w: RecordWhen,
   isMoment: boolean,
-  birthday: string | undefined,
+  birth: server.StatedDate | null,
   now: Date
 ): string {
   const whole = (value: unknown) => /^\d+$/.test(str(value));
@@ -207,7 +210,7 @@ export function recordWhenProblem(
     }
   }
   if (w.mode === "unknown") return "";
-  const range = resolveRecordTime(rt, birthday ?? null);
+  const range = resolveRecordTime(rt, birth);
   if (range.resolved && range.start > localDateString(now)) {
     return isAge(w) ? "That age hasn't happened yet" : "That date hasn't happened yet";
   }
@@ -233,17 +236,15 @@ function aroundInRange(rt: server.RecordTime): boolean {
 export function recordWhenPreview(
   w: RecordWhen,
   isMoment: boolean,
-  birthday: string | undefined,
+  birth: server.StatedDate | null,
   now: Date
 ): { label: string; bounds: string } {
-  if (
-    recordWhenProblem({ ...w, meaning: "occurrence", anchorPersonId: 1 }, false, undefined, now)
-  ) {
+  if (recordWhenProblem({ ...w, meaning: "occurrence", anchorPersonId: 1 }, false, null, now)) {
     return { label: "", bounds: "" };
   }
   const rt = recordWhenTime(w, now, isMoment);
   const label = recordTimeLabel(rt);
-  const range = resolveRecordTime(rt, birthday ?? null);
+  const range = resolveRecordTime(rt, birth);
   if (!range.resolved || (rt.precision === "day" && !rt.estimated)) return { label, bounds: "" };
   const last = new Date(range.end + "T00:00:00Z");
   last.setUTCDate(last.getUTCDate() - 1);
@@ -252,7 +253,8 @@ export function recordWhenPreview(
     range.start === lastDay
       ? formatLongDate(range.start)
       : `${formatLongDate(range.start)} – ${formatLongDate(lastDay)}`;
-  return { label, bounds: rt.basis === "age" ? `Based on birthday: ${span}` : `Matches ${span}` };
+  if (rt.basis !== "age" || !birth) return { label, bounds: `Matches ${span}` };
+  return { label, bounds: copy.recordWhen.basedOn(birth.kind, statedLabel(birth), span) };
 }
 
 function isApproximateMode(w: RecordWhen): boolean {
@@ -266,6 +268,6 @@ function isApproximateMode(w: RecordWhen): boolean {
 
 // Photo suggestions only search around an exact day.
 export function recordWhenLookup(w: RecordWhen, now: Date): server.RecordTime | null {
-  if (isApproximateMode(w) || recordWhenProblem(w, false, undefined, now)) return null;
+  if (isApproximateMode(w) || recordWhenProblem(w, false, null, now)) return null;
   return recordWhenTime(w, now, false);
 }

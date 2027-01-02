@@ -1,4 +1,5 @@
 import * as server from "../server";
+import { recordAge } from "./recordAge";
 import { monthsOld, photoAge } from "./sameAge";
 import { formatMeasurement } from "./weightFormat";
 import { isExactRecord, recordTimeLabel } from "./recordTime";
@@ -631,7 +632,6 @@ export function insertByDay(r: Resolved, items: server.BookItem[], item: server.
 
 export function photoDetail(r: Resolved, image: server.Image): string {
   const day = dayOf(image.photoDate);
-  if (!isMulti(r) && !isExactRecord(image.recordTime)) return "";
   if (isMulti(r)) {
     const names = (r.photoPeople.get(image.id) ?? [])
       .map(id => r.person.get(id)?.name ?? "")
@@ -639,9 +639,7 @@ export function photoDetail(r: Resolved, image: server.Image): string {
     return names.length > 1 ? joinNames(names) : "";
   }
   const person = r.people[0];
-  return person && isRealDay(dayOf(person.birthday)) && day >= dayOf(person.birthday)
-    ? photoAge(person.birthday, day + "T00:00:00Z")
-    : "";
+  return person ? recordAge(person, image.recordTime, day, "long") : "";
 }
 
 function inexactLabel(rt: server.RecordTime | undefined): string | undefined {
@@ -663,17 +661,13 @@ function toPhoto(image: server.Image, r: Resolved, caption?: string): BookPhoto 
 function toMoment(m: server.Milestone, r: Resolved): BookMoment {
   const day = dayOf(m.milestoneDate);
   const person = r.person.get(m.personId);
-  const born = person ? dayOf(person.birthday) : "";
   return {
     id: m.id,
     text: m.description.trim(),
     context: (m.context ?? "").trim(),
     day,
     dateLabel: inexactLabel(m.recordTime),
-    detail:
-      isExactRecord(m.recordTime) && isRealDay(born) && day >= born
-        ? photoAge(born, day + "T00:00:00Z")
-        : "",
+    detail: person ? recordAge(person, m.recordTime, day, "long") : "",
     first: m.category === "first",
   };
 }
@@ -681,7 +675,6 @@ function toMoment(m: server.Milestone, r: Resolved): BookMoment {
 function interviewSpread(i: server.BookInterview, r: Resolved): InterviewSpread {
   const person = r.person.get(i.interview.personId);
   const day = dayOf(i.interview.date);
-  const born = person ? dayOf(person.birthday) : "";
   const answers = new Map((i.answers ?? []).map(a => [a.questionId, a]));
   const sections: InterviewSpread["sections"] = [];
   for (const q of i.questions ?? []) {
@@ -702,7 +695,7 @@ function interviewSpread(i: server.BookInterview, r: Resolved): InterviewSpread 
   return {
     title: i.interview.title || name,
     day,
-    detail: isRealDay(born) && day >= born ? photoAge(born, day + "T00:00:00Z") : "",
+    detail: person ? recordAge(person, null, day, "long") : "",
     photo: photo ? toPhoto(photo, r) : null,
     sections,
     changes: (i.changes ?? []).map(c => ({

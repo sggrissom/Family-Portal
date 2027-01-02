@@ -382,6 +382,13 @@ block(`
 `);
 
 block(`
+.person-tag-age {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+`);
+
+block(`
 .person-tag-remove {
   background: none;
   border: none;

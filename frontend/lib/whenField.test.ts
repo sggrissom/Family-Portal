@@ -3,6 +3,7 @@ import * as server from "../server";
 import {
   WhenField,
   WhenKind,
+  needsFullBirthday,
   newWhenField,
   setWhenAnchors,
   whenAgeDay,
@@ -17,7 +18,13 @@ import { recordTimeLabel, resolveRecordTime } from "./recordTime";
 
 const now = new Date(2026, 10, 2, 12);
 const person = (id: number, birthday: string, isPregnancy = false) =>
-  ({ id, name: `P${id}`, birthday: `${birthday}T00:00:00Z`, isPregnancy }) as server.Person;
+  ({
+    id,
+    name: `P${id}`,
+    birthday: `${birthday}T00:00:00Z`,
+    statedBirth: { kind: "day", value: birthday },
+    isPregnancy,
+  }) as server.Person;
 const alice = person(1, "2020-06-15");
 const bob = person(2, "2023-01-10");
 
@@ -29,12 +36,55 @@ const atAge = (years: string) => ({
 const sent = (result: ReturnType<typeof whenSubmit>) =>
   "recordTime" in result ? result.recordTime : result.problem;
 
-describe("the age of someone without a birthday", () => {
-  const undated = { ...alice, birthday: "0001-01-01T00:00:00Z" };
+describe("the age of someone without a full birthday", () => {
+  const bornIn = (kind: string, value: string) => ({
+    ...alice,
+    birthday: "0001-01-01T00:00:00Z",
+    statedBirth: { kind, value },
+  });
+  const undated = bornIn("unknown", "");
+
+  it("can't date a measurement or interview, and says what is missing", () => {
+    for (const person of [undated, bornIn("month", "1950-05"), bornIn("around", "1950")]) {
+      for (const kind of ["measurement", "interview"] as const) {
+        const field = newWhenField(kind, [person]);
+        expect(needsFullBirthday(field)).toBe(false);
+        Object.assign(field, atAge("99"));
+        expect(needsFullBirthday(field)).toBe(true);
+        expect(whenAgeDay(field, now)).toBeNull();
+        expect(sent(whenSubmit(field, now))).toBe("Add a full birthday to date this by age");
+      }
+    }
+    expect(needsFullBirthday(Object.assign(newWhenField("measurement", []), atAge("7")))).toBe(
+      false
+    );
+  });
+
+  it("previews every day a photo or moment could mean", () => {
+    const bounds = (kind: string, value: string) =>
+      whenPreview(Object.assign(newWhenField("photo", [bornIn(kind, value)]), atAge("7")), now)
+        .bounds;
+    expect(bounds("month", "1950-05")).toBe(
+      "Based on birth in May 1950: May 1, 1957 – May 30, 1958"
+    );
+    expect(bounds("year", "1950")).toBe(
+      "Based on birth in 1950: January 1, 1957 – December 30, 1958"
+    );
+    expect(bounds("around", "1950")).toBe(
+      "An estimate, based on birth around 1950: January 1, 1957 – December 30, 1958"
+    );
+  });
+
+  it("refuses an age the birth year can't have reached", () => {
+    const moment = Object.assign(newWhenField("moment", [bornIn("year", "2020")]), atAge("7"));
+    expect(sent(whenSubmit(moment, now))).toBe("That age hasn't happened yet");
+    moment.ageYears = "6";
+    expect(sent(whenSubmit(moment, now))).toMatchObject({ basis: "age", ageYears: 6 });
+  });
 
   it("can't date a measurement, and previews no made-up year", () => {
     const measured = Object.assign(newWhenField("measurement", [undated]), atAge("7"));
-    expect(sent(whenSubmit(measured, now))).toBe("Add a birthday to date this by age");
+    expect(sent(whenSubmit(measured, now))).toBe("Add a full birthday to date this by age");
     const photo = Object.assign(newWhenField("photo", [undated]), atAge("7"));
     expect(JSON.stringify(whenPreview(photo, now))).not.toMatch(/0007|Matches|Based on/);
   });
@@ -99,7 +149,7 @@ describe("whenSubmit", () => {
     const photo = Object.assign(newWhenField("photo", [due]), atAge("1"));
     expect(sent(whenSubmit(photo, now))).toMatchObject({ basis: "age", anchorPersonId: 3 });
     const measurement = Object.assign(newWhenField("measurement", [due]), atAge("1"));
-    expect(sent(whenSubmit(measurement, now))).toBe("Add a birthday to date this by age");
+    expect(sent(whenSubmit(measurement, now))).toBe("Add a full birthday to date this by age");
   });
 
   it("sends a measurement or interview as one plain day or age", () => {

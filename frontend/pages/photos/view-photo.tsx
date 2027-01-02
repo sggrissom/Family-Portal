@@ -37,6 +37,7 @@ import {
   viewPhotoRoute,
   SequencePosition,
 } from "../../lib/photoSequence";
+import { recordAge } from "../../lib/recordAge";
 import { isExactRecord, recordDateLabel } from "../../lib/recordTime";
 import { setPagePerson } from "../../lib/appNav";
 
@@ -296,6 +297,9 @@ function handleRejectFace(photo: server.Image, face: server.PhotoFace) {
 function handleDismissFace(photo: server.Image, face: server.PhotoFace) {
   refreshAfter(photo, server.DismissFaces({ faceIds: [face.id] }));
 }
+
+const PersonAge = ({ age }: { age: string }) =>
+  age ? <span className="person-tag-age"> {age}</span> : null;
 
 const PhotoFaces = ({
   photo,
@@ -695,6 +699,7 @@ const ViewPhotoPage = ({
                       <a href={`/profile/${person.id}`} className="person-link">
                         {person.name}
                       </a>
+                      <PersonAge age={recordAge(person, photo.recordTime, photo.photoDate)} />
                       {person.profilePhotoId === photo.id && (
                         <span className="profile-badge">Profile Photo</span>
                       )}

@@ -1,7 +1,14 @@
 import * as preact from "preact";
 import * as vlens from "vlens";
 import { RecordWhenMode, setRecordWhenMode } from "../lib/recordWhen";
-import { WhenField, isExactKind, whenAgeDay, whenControls, whenPreview } from "../lib/whenField";
+import {
+  WhenField,
+  isExactKind,
+  needsFullBirthday,
+  whenAgeDay,
+  whenControls,
+  whenPreview,
+} from "../lib/whenField";
 import { formatLongDate, localDateString } from "../lib/dateUtils";
 import { copy } from "../lib/copy";
 import "./when-control-styles";
@@ -132,7 +139,11 @@ export const RecordWhenControl = ({ when, disabled }: RecordWhenControlProps) =>
             )}
           </span>
         )}
-        {exact && <AgePreview day={whenAgeDay(when, now)} now={now} />}
+        {needsFullBirthday(when) ? (
+          <span className="when-age-date when-age-future">{copy.when.needsFullBirthday}</span>
+        ) : (
+          exact && <AgePreview day={whenAgeDay(when, now)} now={now} />
+        )}
       </div>
 
       {!exact && when.mode === "age" && anchors.length > 1 && (
