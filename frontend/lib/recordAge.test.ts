@@ -41,6 +41,14 @@ describe("recordAge", () => {
     expect(recordAge(born("day", "2026-01-01", true), ...on("2026-02-01"))).toBe("");
   });
 
+  it("stops at death", () => {
+    const died = (kind: string, value: string) =>
+      ({ ...born("day", "1931-03-04"), died: true, statedDeath: { kind, value } }) as server.Person;
+    expect(recordAge(died("month", "2004-06"), ...on("2004-06-30"), "years")).toBe("73 yr");
+    expect(recordAge(died("month", "2004-06"), ...on("2004-07-01"), "years")).toBe("");
+    expect(recordAge(died("unknown", ""), ...on("2004-07-01"), "years")).toBe("73 yr");
+  });
+
   it("leaves an approximate record to its own wording", () => {
     const sometime = { ...exactRecordTime("1957-01-01"), precision: "year", from: "1957" };
     expect(recordAge(born("year", "1950"), sometime, "1957-01-01T00:00:00Z")).toBe("");

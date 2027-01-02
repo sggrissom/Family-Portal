@@ -198,6 +198,69 @@ test("the add form starts from where it was opened", async ({ page }) => {
   });
 });
 
+test("someone is marked as having died, and the mark is changed and removed", async ({ page }) => {
+  await page.goto("/create-account");
+  await page.getByLabel("Full Name").fill("Mark Parent");
+  await page.getByLabel("Email Address").fill(`ui-died-${Date.now()}@family-portal.invalid`);
+  await page.getByLabel("Password", { exact: true }).fill("ui-portal-password");
+  await page.getByLabel("Confirm Password").fill("ui-portal-password");
+  await page.getByLabel("Birthday").fill("1988-02-01");
+  await page.getByRole("button", { name: "Create Account" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  const inexact = page.getByRole("button", { name: "I don't know the exact date" });
+  const died = page.getByLabel("This person has died");
+  const death = page.getByRole("group", { name: "Date of death" });
+  const header = page.locator(".profile-header");
+  const openPeople = async () => {
+    await page.getByRole("link", { name: "Explore", exact: true }).first().click();
+    await page
+      .getByRole("navigation", { name: "Explore" })
+      .getByRole("link", { name: "People" })
+      .click();
+  };
+  const gran = group(page, "Extended family").getByRole("link", { name: /Gran/ });
+  const edit = () => page.locator('a[href^="/edit-person/"]').first().click();
+  const save = async () => {
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(page).toHaveURL(/\/profile\/\d+$/);
+  };
+
+  await test.step("the add form asks only about someone who could be an adult", async () => {
+    await openPeople();
+    await group(page, "Extended family").getByRole("link", { name: "Add person" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Gran");
+    await expect(died).toHaveCount(0);
+    await inexact.click();
+    await page.getByLabel("Year", { exact: true }).fill("1931");
+    await died.check();
+    await page.getByRole("button", { name: "Add Family Member" }).click();
+    await expect(page).toHaveURL(/\/people$/);
+    await expect(gran).toContainText("Born 1931, has died");
+  });
+
+  await test.step("a date before the birth is refused, and a later one shows the years", async () => {
+    await gran.click();
+    await edit();
+    await expect(died).toBeChecked();
+    await death.getByLabel("How exactly you know it").selectOption({ label: "Year" });
+    await death.getByLabel("Year", { exact: true }).fill("1930");
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(page.getByText("The date of death can't be before the birth date")).toBeVisible();
+    await death.getByLabel("Year", { exact: true }).fill("2004");
+    await save();
+    await expect(header).toContainText("1931–2004");
+  });
+
+  await test.step("the mark can be removed", async () => {
+    await edit();
+    await died.uncheck();
+    await save();
+    await expect(header).toContainText("Born 1931");
+    await expect(header).not.toContainText("died");
+  });
+});
+
 test("a relative is added and edited without an exact birth date", async ({ page }) => {
   await page.goto("/create-account");
   await page.getByLabel("Full Name").fill("Birth Parent");

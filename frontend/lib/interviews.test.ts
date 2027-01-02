@@ -38,6 +38,14 @@ const interview = (extra: Partial<server.Interview> = {}) =>
   }) as server.Interview;
 const person = { name: "Clara Whitfield", birthday: "2018-05-10T00:00:00Z" } as server.Person;
 
+describe("an interview dated after a death", () => {
+  it("has no age in its title", () => {
+    const died = { ...person, died: true, statedDeath: { kind: "year", value: "2024" } };
+    expect(interviewTitle(interview(), person)).toBe("Clara's interview at 6");
+    expect(interviewTitle(interview(), died)).toBe("Clara's interview");
+  });
+});
+
 describe("ageYearsAt", () => {
   it("counts whole years, turning over on the birthday itself", () => {
     expect(ageYearsAt(person.birthday, "2025-05-09T00:00:00Z")).toBe(6);
