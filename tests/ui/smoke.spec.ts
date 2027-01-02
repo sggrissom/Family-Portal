@@ -359,6 +359,8 @@ test("photos upload as soon as they are picked and take a caption after", async 
   await page.getByLabel("Birthday").fill(account.birthdate);
   await page.getByRole("button", { name: "Create Account" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+  // Home closes anything opened while it was still loading.
+  await expect(page.getByRole("navigation", { name: "Family" })).toBeVisible();
 
   // The sheet's Photos button opens the file picker directly.
   await page.getByRole("button", { name: "Add", exact: true }).click();
