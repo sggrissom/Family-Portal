@@ -3,7 +3,7 @@ import * as vlens from "vlens";
 import { navigate } from "../../lib/navigate";
 import * as rpc from "vlens/rpc";
 import * as server from "../../server";
-import { hasBirthday, lacksFullBirthday, lastAgedDay } from "../../lib/statedDate";
+import { lacksFullBirthday, lastAgedDay } from "../../lib/statedDate";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { FullBirthdayNote } from "../../components/FullBirthdayNote";
@@ -23,15 +23,21 @@ import {
   toggled,
 } from "../../lib/book";
 import {
+  MAX_BOOK_PEOPLE,
   Period,
   YEAR_KINDS,
   YearKind,
   ageNow,
+  bookPeople,
   bornBy,
   calendarYear,
   defaultTitle,
+  goesByExactAge,
   pastYear,
   yearOfAge,
+  yearbookPeople,
+  yearsToOffer,
+  youngestOf,
 } from "../../lib/bookPlans";
 import { localDateString } from "../../lib/dateUtils";
 import "./book-styles";
@@ -80,6 +86,8 @@ export async function fetch(route: string, prefix: string): Promise<rpc.Response
 
 type Form = {
   personIds: number[];
+  /** Who the user ticked or unticked in a family yearbook, over its suggestions. */
+  choices: Map<number, boolean>;
   yearKind: YearKind;
   year: number;
   age: number;
@@ -97,20 +105,25 @@ type Form = {
 
 const useForm = vlens.declareHook((data: NewBookData, familyId: number, today: string): Form => {
   const preset = data.preset;
-  const people = eligiblePeople(data, familyId, today);
+  const people = bookPeople(
+    householdPeople(data, familyId),
+    today,
+    goesByExactAge(preset, "calendar")
+  );
   const year = parseInt(today.slice(0, 4));
-  const withBirthdays = people.filter(hasBirthday);
-  const youngest = [...withBirthdays].sort((a, b) => b.birthday.localeCompare(a.birthday))[0];
+  const youngest = youngestOf(people);
   const familyYear = today.slice(5, 7) === "12" ? year : year - 1;
+  const choices = new Map<number, boolean>();
+  const isYearbook = preset === PRESETS.familyYear;
   return {
-    personIds:
-      preset === PRESETS.familyYear
-        ? withBirthdays.filter(p => bornBy(p, `${familyYear + 1}-01-01`)).map(p => p.id)
-        : youngest
-          ? [youngest.id]
-          : [],
+    personIds: isYearbook
+      ? yearbookPeople(people, familyYear, choices)
+      : youngest
+        ? [youngest.id]
+        : [],
+    choices,
     yearKind: "calendar",
-    year: preset === PRESETS.familyYear ? familyYear : year,
+    year: isYearbook ? familyYear : year,
     age: 0,
     start: addDays(today, -90),
     lastDay: today,
@@ -224,37 +237,45 @@ export function view(route: string, prefix: string, data: NewBookData): preact.C
   );
 }
 
-const eligiblePeople = (data: NewBookData, familyId: number, today: string) =>
-  data.people.filter(p => p.familyId === familyId && hasBirthday(p) && dayOf(p.birthday) <= today);
+const householdPeople = (data: NewBookData, familyId: number) =>
+  data.people.filter(p => p.familyId === familyId);
 
 const NewBook = ({ data, familyId }: { data: NewBookData; familyId: number }) => {
   const today = localDateString(new Date());
-  const people = eligiblePeople(data, familyId, today);
-  const undated = data.people.filter(p => p.familyId === familyId && lacksFullBirthday(p));
   const form = useForm(data, familyId, today);
   const preset = data.preset;
+  const exactAge = goesByExactAge(preset, form.yearKind);
+  const household = householdPeople(data, familyId);
+  const people = bookPeople(household, today, exactAge);
   const single = preset === PRESETS.firstYear || preset === PRESETS.year;
   const chosen = people.filter(p => form.personIds.includes(p.id));
+  const full = !single && chosen.length >= MAX_BOOK_PEOPLE;
   const period = periodOf(preset, form, chosen, today);
   const title =
     form.titleTouched || !period || !chosen.length
       ? form.title
       : defaultTitle(preset, chosen, period, form.yearKind, form.age);
   const choice = PRESET_CHOICES.find(p => p.value === preset)!;
-  const firstYear = new Date(
-    Math.min(...(chosen.length ? chosen : people).map(p => Date.parse(p.birthday)), Date.now())
-  ).getUTCFullYear();
-  const years = Array.from(
-    { length: parseInt(today.slice(0, 4)) - firstYear + 1 },
-    (_, i) => parseInt(today.slice(0, 4)) - i
-  );
-  const notBornYet = chosen.filter(p => period && dayOf(p.birthday) >= period.end);
+  const years = yearsToOffer(single && chosen.length ? chosen : people, today);
+  const notBornYet = chosen.filter(p => period && !bornBy(p, period.end));
   const ready = !!period && chosen.length > 0 && !form.busy && notBornYet.length === 0;
 
   const togglePerson = (id: number) => {
     if (single) update(form, { personIds: [id], age: 0 });
-    else update(form, { personIds: toggled(form.personIds, id) });
+    else
+      update(form, {
+        personIds: toggled(form.personIds, id),
+        choices: new Map(form.choices).set(id, !form.personIds.includes(id)),
+      });
   };
+
+  const pickYear = (year: number) =>
+    update(form, {
+      year,
+      ...(preset === PRESETS.familyYear && {
+        personIds: yearbookPeople(people, year, form.choices),
+      }),
+    });
 
   return (
     <>
@@ -269,7 +290,7 @@ const NewBook = ({ data, familyId }: { data: NewBookData; familyId: number }) =>
       <section className="book-editor-section">
         <h2>{single ? "Whose book?" : "Who's in it?"}</h2>
         {people.length === 0 ? (
-          undated.length === 0 && (
+          !household.some(lacksFullBirthday) && (
             <p className="book-editor-hint">Add someone with a birthday first.</p>
           )
         ) : (
@@ -280,6 +301,7 @@ const NewBook = ({ data, familyId }: { data: NewBookData; familyId: number }) =>
                   type={single ? "radio" : "checkbox"}
                   name="book-people"
                   checked={form.personIds.includes(p.id)}
+                  disabled={full && !form.personIds.includes(p.id)}
                   onChange={() => togglePerson(p.id)}
                 />
                 {p.name}
@@ -287,7 +309,10 @@ const NewBook = ({ data, familyId }: { data: NewBookData; familyId: number }) =>
             ))}
           </div>
         )}
-        <FullBirthdayNote people={undated} />
+        {!single && people.length > MAX_BOOK_PEOPLE && (
+          <p className="book-editor-hint">A book can be about up to {MAX_BOOK_PEOPLE} people.</p>
+        )}
+        {exactAge && <FullBirthdayNote people={household} />}
         {!single && chosen.length > 1 && (
           <div className="book-editor-row">
             <SegmentedControl
@@ -319,9 +344,7 @@ const NewBook = ({ data, familyId }: { data: NewBookData; familyId: number }) =>
               <span>Year</span>
               <select
                 value={form.year}
-                onChange={(e: Event) =>
-                  update(form, { year: parseInt((e.target as HTMLSelectElement).value) })
-                }
+                onChange={(e: Event) => pickYear(parseInt((e.target as HTMLSelectElement).value))}
               >
                 {years.map(y => (
                   <option key={y} value={y}>

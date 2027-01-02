@@ -96,6 +96,14 @@ export function diedBefore(person: server.Person, day: string): boolean {
   return days !== null && day.slice(0, 10) > days.last;
 }
 
+// The last day someone is known to have been alive, up to a limit: the earliest
+// day their death allows, or null when nobody knows when they died.
+export function lastKnownDay(person: server.Person, limit: string): string | null {
+  if (!person.died) return limit;
+  const days = statedDays(person.statedDeath);
+  return days && (days.first < limit ? days.first : limit);
+}
+
 // Whether someone's exact age on a day can be counted: they have a birthday and
 // hadn't died.
 export function agedOn(person: server.Person, day: string): boolean {

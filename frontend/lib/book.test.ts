@@ -10,6 +10,7 @@ import {
   chapterTitle,
   firstBirthday,
   groupMonths,
+  itemDay,
   resolveSource,
   spreadPick,
   suggestItems,
@@ -324,6 +325,136 @@ describe("books about a stretch of time", () => {
     const nextYear = { ...source.photos[0], id: -500, photoDate: "2026-01-01T00:00:00Z" };
     const r2 = resolveSource({ ...source, photos: [...source.photos, nextYear] }, selection);
     expect(candidatesIn(r2).photos.length).toBe(candidatesIn(r).photos.length);
+  });
+});
+
+describe("people whose dates aren't all known, or who have died", () => {
+  const withTheo = (change: Partial<server.Person>) => {
+    const { source, selection } = sampleBook("family");
+    const people = source.people.map(p => (p.name === "Theo" ? { ...p, ...change } : p));
+    return { source: { ...source, people }, selection };
+  };
+  const undated = (kind: string, value = "") => ({
+    birthday: "0001-01-01T00:00:00Z",
+    statedBirth: { kind, value },
+  });
+  const theoSection = (change: Partial<server.Person>) => {
+    const { source, selection } = withTheo(change);
+    return assembleBook(source, selection).chapters.find(c => c.title === "Theo")!;
+  };
+
+  it("heads their section with what is known", () => {
+    expect(theoSection(undated("month", "1950-06")).dates).toBe("Age 74 to 75");
+    expect(theoSection(undated("year", "1950")).dates).toBe("Born 1950");
+    expect(theoSection(undated("around", "1950")).dates).toBe("Born 1950");
+    expect(theoSection(undated("unknown")).dates).toBe("");
+  });
+
+  it("heads the section of someone who had died with their years", () => {
+    const died = (value: string) => ({ died: true, statedDeath: { kind: "year", value } });
+    expect(theoSection({ ...undated("year", "1931"), ...died("2004") }).dates).toBe("1931–2004");
+    expect(theoSection({ ...undated("unknown"), ...died("2004") }).dates).toBe("Died 2004");
+  });
+
+  it("does not weigh someone like a baby for want of a birthday", () => {
+    const { source, selection } = withTheo(undated("year", "1950"));
+    const theo = source.people.find(p => p.name === "Theo")!;
+    const weigh = (id: number, value: number, day: string): server.GrowthData => ({
+      ...source.growthData[0],
+      id,
+      personId: theo.id,
+      measurementType: server.Weight,
+      unit: "lbs",
+      value,
+      measurementDate: `${day}T00:00:00Z`,
+    });
+    const growthData = [weigh(900, 150.5, "2025-02-01"), weigh(901, 148.5, "2025-08-01")];
+    const labels = assembleBook({ ...source, growthData }, selection)
+      .chapters.flatMap(c => c.blocks)
+      .flatMap(b => (b.kind === "growth" ? b.weight.map(p => p.label) : []));
+    expect(labels).toEqual(["150.5 lbs", "148.5 lbs"]);
+  });
+
+  it("does not give a present age to someone whose death isn't placed in time", () => {
+    const full = {
+      birthday: "1931-05-04T00:00:00Z",
+      statedBirth: { kind: "day", value: "1931-05-04" },
+    };
+    const died = (kind: string, value = "") => ({ died: true, statedDeath: { kind, value } });
+    expect(theoSection({ ...full, ...died("unknown") }).dates).toBe("Born 1931, has died");
+    expect(theoSection({ ...undated("month", "1931-05"), ...died("unknown") }).dates).toBe(
+      "Born 1931, has died"
+    );
+    expect(theoSection({ ...full, ...died("year", "2025") }).dates).toBe("1931–2025");
+    expect(theoSection({ ...full, ...died("around", "2026") }).dates).toBe("Age 93 to 94");
+    expect(theoSection({ ...full, ...died("day", "2025-03-01") }).dates).toBe("Age 93");
+  });
+
+  describe("a first-year book for a baby who died", () => {
+    const bookOf = (kind: string, value = "") => {
+      const { source, selection } = sampleBook("rich");
+      const people = source.people.map(p => ({ ...p, died: true, statedDeath: { kind, value } }));
+      return { book: assembleBook({ ...source, people }, selection), selection, source };
+    };
+    const daysIn = (b: ReturnType<typeof bookOf>, chapter: Book["chapters"][number]) => {
+      const r = resolveSource(b.source, b.selection);
+      return chapter.items.map(i => itemDay(r, b.selection.items[i])!);
+    };
+    const countsMonths = (title: string) => /\bmonths?$/.test(title);
+
+    it("counts months only up to the death and gives later records their own dated chapters", () => {
+      const b = bookOf("day", "2024-08-20");
+      const counted = b.book.chapters.filter(c => countsMonths(c.title));
+      expect(counted.length).toBeGreaterThan(0);
+      for (const chapter of counted) {
+        for (const day of daysIn(b, chapter)) expect(day <= "2024-08-20").toBe(true);
+        expect(chapter.dates).not.toMatch(/September|October|November|December|2025/);
+      }
+      const later = b.book.chapters.filter(c => c.items.length && daysIn(b, c)[0] > "2024-08-20");
+      expect(later.length).toBeGreaterThan(1);
+      for (const chapter of later) expect(chapter.title).toMatch(/ 202[45]$/);
+      expect(b.book.notes.hiddenMonths.filter(m => parseInt(m) > 5)).toEqual([]);
+      const shown = b.book.chapters.flatMap(c => c.items).sort((x, y) => x - y);
+      expect(shown).toEqual(b.selection.items.map((_, i) => i));
+    });
+
+    it.each([
+      ["day", "2024-08-20"],
+      ["month", "2025-03"],
+      ["year", "2024"],
+      ["around", "2025"],
+      ["unknown", ""],
+    ])("never says they turned one (%s %s)", (kind, value) => {
+      const { book, selection } = bookOf(kind, value);
+      expect(book.ending).toBe(selection.title);
+      const titles = book.chapters.map(c => c.title);
+      expect(titles).not.toContain("Turning one");
+      expect(titles).toContain("March 14, 2025");
+      const growth = book.chapters.flatMap(c => c.blocks).find(b => b.kind === "growth");
+      expect(growth?.ticks).toEqual(["March 2024", "March 2025"]);
+    });
+
+    it("counts no months when nobody knows whether they lived that long", () => {
+      for (const [kind, value] of [
+        ["unknown", ""],
+        ["year", "2024"],
+      ]) {
+        expect(bookOf(kind, value).book.chapters.filter(c => countsMonths(c.title))).toEqual([]);
+      }
+    });
+
+    it("keeps records after a death in the first weeks out of the welcome", () => {
+      const b = bookOf("day", "2024-03-15");
+      const welcome = b.book.chapters.find(c => c.id === "welcome")!;
+      expect(daysIn(b, welcome).every(day => day <= "2024-03-15")).toBe(true);
+      expect(welcome.dates).toBe("March 2024");
+    });
+
+    it("still says one year old for someone known to have lived past it", () => {
+      const { book } = bookOf("around", "2026");
+      expect(book.ending).toBe("Juniper, one year old");
+      expect(book.chapters.map(c => c.title)).toContain("Turning one");
+    });
   });
 });
 
