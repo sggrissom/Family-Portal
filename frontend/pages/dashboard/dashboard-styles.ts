@@ -104,6 +104,7 @@ block(`
   display: grid;
   flex-shrink: 0;
   justify-items: center;
+  align-content: start;
   gap: 4px;
   width: 76px;
   color: var(--text);

@@ -3,7 +3,7 @@ import { Icon } from "./Icon";
 import * as preact from "preact";
 import * as server from "../server";
 import { copy } from "../lib/copy";
-import { InterviewGroup, ageYearsAt, firstName, shortQuestion } from "../lib/interviews";
+import { InterviewGroup, firstName, interviewAge, shortQuestion } from "../lib/interviews";
 import { ThumbnailImage } from "./ResponsiveImage";
 import "./interview-card-styles";
 
@@ -25,7 +25,7 @@ export const InterviewCard = ({
   matchesOnly = false,
 }: InterviewCardProps) => {
   const t = copy.interview.card;
-  const age = person?.birthday ? ageYearsAt(person.birthday, group.date) : null;
+  const age = person ? interviewAge(person, group.date) : null;
   const name = person && showName ? firstName(person.name) : null;
   const total = interview?.questionIds?.length ?? 0;
   const count = matchesOnly

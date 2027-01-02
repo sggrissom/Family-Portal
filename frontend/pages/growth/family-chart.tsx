@@ -13,40 +13,44 @@ import {
   SERIES_COLORS,
   newChartZoom,
 } from "../../components/AgeChart";
+import { FullBirthdayNote } from "../../components/FullBirthdayNote";
 import { PersonPicker } from "../../components/PersonPicker";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { chipOrder, splitFamily } from "../../lib/familyGroups";
 import { timelineRequest } from "../../lib/photoPages";
 import { Metric, chartPoints, percentileBand } from "../../lib/ageChart";
 import { isValidBirthday } from "../../lib/growthPercentiles";
+import { lacksFullBirthday } from "../../lib/statedDate";
 import { monthsOld } from "../../lib/sameAge";
 import { copy } from "../../lib/copy";
 import "./family-chart-styles";
 import { PageHeader } from "../../components/PageHeader";
+import { lastAgedDay } from "../../lib/statedDate";
 
 type GrowthPageData = {
   people: server.Person[];
+  notCharted: server.Person[];
   growth: Map<number, server.GrowthData[]>;
 };
 
 export async function fetch(route: string, prefix: string): Promise<rpc.Response<GrowthPageData>> {
   if (!(await ensureAuthInFetch())) {
-    return rpc.ok<GrowthPageData>({ people: [], growth: new Map() });
+    return rpc.ok<GrowthPageData>({ people: [], notCharted: [], growth: new Map() });
   }
   const [resp, err] = await server.GetFamilyTimeline(
     timelineRequest({ skipMilestones: true, skipPhotos: true })
   );
   if (!resp) return [null, err];
 
-  const measured = resp.people.filter(
-    item => (item.growthData ?? []).length > 0 && isValidBirthday(item.person.birthday)
-  );
+  const withMeasurements = resp.people.filter(item => (item.growthData ?? []).length > 0);
+  const measured = withMeasurements.filter(item => isValidBirthday(item.person.birthday));
   return rpc.ok<GrowthPageData>({
     people: chipOrder(
       measured.map(item => item.person),
       resp.relations ?? [],
       auth.getAuth()?.familyId ?? 0
     ),
+    notCharted: withMeasurements.map(item => item.person).filter(lacksFullBirthday),
     growth: new Map(measured.map(item => [item.person.id, item.growthData ?? []])),
   });
 }
@@ -75,7 +79,7 @@ function defaultSelection(data: GrowthPageData): number[] {
   const now = localDateString(new Date());
   const { immediate } = splitFamily(data.people);
   const people = immediate.length > 0 ? immediate : data.people;
-  const kids = people.filter(p => monthsOld(p.birthday, now) < CHILD_MONTHS);
+  const kids = people.filter(p => monthsOld(p.birthday, lastAgedDay(p, now)) < CHILD_MONTHS);
   return (kids.length > 0 ? kids : people).map(p => p.id);
 }
 
@@ -122,7 +126,7 @@ const GrowthPage = ({ data }: { data: GrowthPageData }) => {
       key: person.id,
       label: person.name.split(" ")[0],
       color: SERIES_COLORS[data.people.indexOf(person) % SERIES_COLORS.length],
-      points: chartPoints(data.growth.get(person.id) ?? [], person.birthday, state.metric),
+      points: chartPoints(data.growth.get(person.id) ?? [], person, state.metric),
     }))
     .filter(s => s.points.length > 0);
 
@@ -143,7 +147,9 @@ const GrowthPage = ({ data }: { data: GrowthPageData }) => {
       </PageHeader>
 
       {data.people.length === 0 ? (
-        <p className="growth-page-empty">{copy.growthPage.noData}</p>
+        data.notCharted.length === 0 && (
+          <p className="growth-page-empty">{copy.growthPage.noData}</p>
+        )
       ) : (
         <>
           <PersonPicker
@@ -190,6 +196,7 @@ const GrowthPage = ({ data }: { data: GrowthPageData }) => {
           )}
         </>
       )}
+      <FullBirthdayNote people={data.notCharted} />
     </div>
   );
 };

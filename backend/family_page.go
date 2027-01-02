@@ -67,6 +67,15 @@ func familyPagePhotoOk(tx *vbolt.Tx, familyId int, imageId int) bool {
 	return image.Id != 0 && image.FamilyId == familyId && image.Status == PhotoReady && !image.IsVideo()
 }
 
+// familyPagePersonAge is the age the page may show for someone as they are now.
+// It never shows one for someone who has died.
+func familyPagePersonAge(person Person, now time.Time) *int {
+	if person.Died || person.IsPregnancy {
+		return nil
+	}
+	return familyPageAge(person.Birthday, now)
+}
+
 func familyPageAge(birthday, now time.Time) *int {
 	if birthday.IsZero() {
 		return nil
@@ -129,7 +138,7 @@ func buildFamilyPage(tx *vbolt.Tx, familyId int, in FamilyPageSettings, now time
 		if member.Name == "" {
 			member.Name = firstName(person.Name)
 		}
-		if memberIn.ShowAge && !person.IsPregnancy && familyPageAge(person.Birthday, now) != nil {
+		if memberIn.ShowAge && familyPagePersonAge(person, now) != nil {
 			member.Birthday = person.Birthday
 		}
 		if memberIn.ShowPhoto && familyPagePhotoOk(tx, familyId, person.ProfilePhotoId) {
@@ -169,9 +178,7 @@ func familyPageSettingsView(tx *vbolt.Tx, user User, familyId int) FamilyPageSet
 			Id:   person.Id,
 			Name: person.Name,
 		}
-		if !person.IsPregnancy {
-			candidate.AgeYears = familyPageAge(person.Birthday, now)
-		}
+		candidate.AgeYears = familyPagePersonAge(person, now)
 		if familyPagePhotoOk(tx, familyId, person.ProfilePhotoId) {
 			candidate.ProfilePhotoId = person.ProfilePhotoId
 			candidate.ProfileCropX = person.ProfileCropX
@@ -305,9 +312,11 @@ func GetPublicFamilyPage(ctx *vbeam.Context, req GetPublicFamilyPageRequest) (re
 			continue
 		}
 		out := PublicFamilyPageMember{
-			Name:     member.Name,
-			Line:     member.Line,
-			AgeYears: familyPageAge(member.Birthday, now),
+			Name: member.Name,
+			Line: member.Line,
+		}
+		if familyPagePersonAge(GetPersonById(ctx.Tx, member.PersonId), now) != nil {
+			out.AgeYears = familyPageAge(member.Birthday, now)
 		}
 		if familyPagePhotoOk(ctx.Tx, page.FamilyId, member.PhotoId) {
 			out.PhotoUrl = familyPageAssetURL(page.Slug, "person", i)

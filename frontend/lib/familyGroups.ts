@@ -1,5 +1,6 @@
 import * as server from "../server";
 import { formerPartnersOf, parentsOf, partnersOf, siblingsOf } from "./relations";
+import { byBirth } from "./statedDate";
 
 export interface PersonGroup {
   key: string;
@@ -14,13 +15,8 @@ const OLDER_TITLE = "Earlier generations";
 const LONE_GENERATION_TITLE = "Family";
 const UNLINKED_TITLE = "Not linked yet";
 
-function birthdayTime(person: server.Person): number {
-  const time = new Date(person.birthday).getTime();
-  return isNaN(time) ? Number.MAX_SAFE_INTEGER : time;
-}
-
-function byAge(a: server.Person, b: server.Person): number {
-  return birthdayTime(a) - birthdayTime(b) || a.name.localeCompare(b.name);
+export function byAge(a: server.Person, b: server.Person): number {
+  return byBirth(a, b) || a.name.localeCompare(b.name);
 }
 
 // generationDepths places everyone one step below their parents, and level with

@@ -2,8 +2,10 @@ import * as server from "../server";
 import { DaySummary } from "./daySummary";
 import { toDisplay } from "./ageChart";
 import { monthsOld } from "./sameAge";
+import { diedBefore, hasBirthday } from "./statedDate";
 
 export interface Chapter {
+  title: string;
   age: number | null;
   days: DaySummary[];
   grew: string;
@@ -37,14 +39,19 @@ export function grewLine(days: DaySummary[]): string {
   return parts.length ? `Grew ${parts.join(" and ")}` : "";
 }
 
-export function storyChapters(days: DaySummary[], birthday: string): Chapter[] {
+// Chapters follow the person's age, so without a full birthday there is one
+// untitled chapter.
+export function storyChapters(days: DaySummary[], person: server.Person): Chapter[] {
+  if (!hasBirthday(person)) return [{ title: "", age: null, days, grew: "" }];
   const chapters: Chapter[] = [];
   for (const day of days) {
-    const months = monthsOld(birthday, day.day + "T00:00:00Z");
-    const age = months < 0 ? null : Math.floor(months / 12);
+    const months = monthsOld(person.birthday, day.day + "T00:00:00Z");
+    const later = diedBefore(person, day.day);
+    const age = months < 0 || later ? null : Math.floor(months / 12);
+    const title = later ? "Later" : chapterTitle(age);
     let chapter = chapters[chapters.length - 1];
-    if (!chapter || chapter.age !== age) {
-      chapter = { age, days: [], grew: "" };
+    if (!chapter || chapter.title !== title) {
+      chapter = { title, age, days: [], grew: "" };
       chapters.push(chapter);
     }
     chapter.days.push(day);
@@ -53,7 +60,7 @@ export function storyChapters(days: DaySummary[], birthday: string): Chapter[] {
   return chapters;
 }
 
-export function chapterTitle(age: number | null): string {
+function chapterTitle(age: number | null): string {
   if (age === null) return "Before birth";
   if (age === 0) return "First year";
   return `Age ${age}`;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as server from "@app/server";
 import { summarizeDays } from "./daySummary";
-import { chapterTitle, storyChapters } from "./story";
+import { storyChapters } from "./story";
 
 const growth = (
   id: number,
@@ -22,7 +22,7 @@ const growth = (
   recordedBy: "",
 });
 
-const birthday = "2023-05-02T00:00:00Z";
+const clara = { birthday: "2023-05-02T00:00:00Z" } as server.Person;
 
 describe("storyChapters", () => {
   const days = summarizeDays(
@@ -49,18 +49,31 @@ describe("storyChapters", () => {
   );
 
   it("groups days by age, newest first", () => {
-    const chapters = storyChapters(days, birthday);
+    const chapters = storyChapters(days, clara);
     expect(chapters.map(c => c.age)).toEqual([3, 2, null]);
-    expect(chapters.map(c => chapterTitle(c.age))).toEqual(["Age 3", "Age 2", "Before birth"]);
+    expect(chapters.map(c => c.title)).toEqual(["Age 3", "Age 2", "Before birth"]);
+  });
+
+  it("counts no ages after a death", () => {
+    const died = { ...clara, died: true, statedDeath: { kind: "month", value: "2026-05" } };
+    const chapters = storyChapters(days, died);
+    expect(chapters.map(c => c.title)).toEqual(["Later", "Age 3", "Age 2", "Before birth"]);
+    expect(chapters[0].age).toBe(null);
+  });
+
+  it("has no chapters to name without a birthday", () => {
+    const undated = { birthday: "0001-01-01T00:00:00Z" } as server.Person;
+    expect(storyChapters(days, undated).map(c => c.title)).toEqual([""]);
   });
 
   it("says how much they grew within an age", () => {
-    const [age3, age2] = storyChapters(days, birthday);
+    const [age3, age2] = storyChapters(days, clara);
     expect(age3.grew).toBe("Grew 3 in and 4 lb");
     expect(age2.grew).toBe("");
   });
 
   it("names the first year", () => {
-    expect(chapterTitle(0)).toBe("First year");
+    const newborn = { birthday: "2026-01-01T00:00:00Z" } as server.Person;
+    expect(storyChapters(days, newborn)[0].title).toBe("First year");
   });
 });

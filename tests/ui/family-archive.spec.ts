@@ -17,6 +17,7 @@ test.afterEach(() => {
 });
 
 const child = { name: "Archive Child", birthdate: "2021-03-09" };
+const gran = "Archive Gran";
 
 async function download(page: Page, start: () => Promise<void>, dir: string): Promise<string> {
   const pending = page.waitForEvent("download");
@@ -33,6 +34,9 @@ async function previewAndImport(page: Page, file: string, kind: string) {
   await page.getByRole("button", { name: "Preview Data" }).click();
   await expect(page.getByRole("heading", { name: "Select Data to Import" })).toBeVisible();
   await expect(page.locator(".person-name", { hasText: child.name })).toBeVisible();
+  await expect(
+    page.locator(".person-details", { hasText: gran }).locator(".person-meta")
+  ).toHaveText("Around 1931 • Female");
   await page.getByRole("button", { name: "Import Data" }).click();
 }
 
@@ -56,6 +60,11 @@ test("a family downloads Records and the Everything archive and imports them bac
     await page.locator("#birthdate").fill(child.birthdate);
     await page.getByRole("button", { name: "Add Family Member" }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
+
+    const added = await page.request.post("/rpc/AddPerson", {
+      data: { name: gran, gender: 1, statedBirth: { kind: "around", value: "1931" } },
+    });
+    expect(added.ok(), await added.text()).toBe(true);
   });
 
   const archiveDownload = (name: string) =>

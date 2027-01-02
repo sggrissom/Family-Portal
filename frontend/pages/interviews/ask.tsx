@@ -195,7 +195,10 @@ const QuestionPanel = ({ state, q }: { state: AskState; q: server.InterviewQuest
             <ul>
               {prev.map(p => (
                 <li key={p.milestoneId}>
-                  <span className="iv-previous-age">{t.atAge(p.ageYears)}</span> {p.text}
+                  {p.ageYears >= 0 && (
+                    <span className="iv-previous-age">{t.atAge(p.ageYears)}</span>
+                  )}{" "}
+                  {p.text}
                 </li>
               ))}
             </ul>

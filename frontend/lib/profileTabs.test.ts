@@ -7,6 +7,7 @@ const empty: ProfileContent = {
   quotes: 0,
   artwork: 0,
   interviews: 0,
+  measurements: 0,
   seasons: 0,
 };
 
@@ -27,8 +28,13 @@ describe("profile tabs", () => {
     ]);
   });
 
-  it("drops growth without a birthday", () => {
+  it("drops growth without a birthday, unless there are measurements to list", () => {
     expect(profileTabs({ ...empty, hasBirthday: false })).toEqual(["story", "photos"]);
+    expect(profileTabs({ ...empty, hasBirthday: false, measurements: 1 })).toEqual([
+      "story",
+      "photos",
+      "growth",
+    ]);
   });
 
   it("keeps a pregnancy to story and photos", () => {

@@ -2,6 +2,7 @@ import * as preact from "preact";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as server from "../../server";
 import { FamilySelect } from "../../components/FamilySelect";
+import { FullBirthdayNote } from "../../components/FullBirthdayNote";
 import { view } from "./questions";
 
 const hooks = vi.hoisted(() => ({ state: null as Record<string, any> | null }));
@@ -50,9 +51,16 @@ function find(
   }
 }
 
+const people = [
+  { id: 1, familyId: 1, extended: false },
+  { id: 2, familyId: 1, extended: true },
+  { id: 3, familyId: 2, extended: false },
+] as server.Person[];
+
 function controls() {
-  const tree = view("/interview-questions", "", structuredClone(data));
+  const tree = view("/interview-questions", "", { list: structuredClone(data), people });
   return {
+    note: find(tree, node => node.type === FullBirthdayNote),
     cadence: find(tree, node => node.type === "select")!,
     save: find(tree, node => node.type === "button" && node.props.className === "btn btn-primary")!,
     family: find(tree, node => node.type === FamilySelect)!,
@@ -115,5 +123,22 @@ describe("interview editor saves", () => {
     finish([{ ...data, familyId: 2 }, ""]);
     await loading;
     expect(controls().cadence.props.disabled).toBe(false);
+  });
+});
+
+describe("the full birthday note", () => {
+  const noted = () => controls().note?.props.people.map((p: server.Person) => p.id);
+
+  it("covers the immediate people of the family being edited", async () => {
+    expect(noted()).toEqual([1]);
+    vi.mocked(server.GetInterviewQuestions).mockResolvedValueOnce([{ ...data, familyId: 2 }, ""]);
+    await controls().family.props.onChange(2);
+    expect(noted()).toEqual([3]);
+  });
+
+  it("goes away when no interviews are suggested", () => {
+    controls();
+    hooks.state!.loaded.cadence = { kind: "off", month: 0 };
+    expect(noted()).toBeUndefined();
   });
 });

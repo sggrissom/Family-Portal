@@ -45,16 +45,20 @@ func validateBirthDetails(d BirthDetails) error {
 
 // applyBirthDetails stores the time and place on the person. Weight and length
 // are growth records on the birthday, so the growth chart starts at day zero.
-// Someone not yet born has no birth details.
+// Someone not yet born has no birth details, and only a full birthday has a
+// time, weight or length.
 func applyBirthDetails(tx *vbolt.Tx, person *Person, userId int, d BirthDetails) {
 	if person.IsPregnancy {
 		return
 	}
-	if d.BirthTime != nil {
-		person.BirthTime = *d.BirthTime
-	}
 	if d.BirthPlace != nil {
 		person.BirthPlace = strings.TrimSpace(*d.BirthPlace)
+	}
+	if _, full := person.birth().Day(); !full {
+		return
+	}
+	if d.BirthTime != nil {
+		person.BirthTime = *d.BirthTime
 	}
 	if d.BirthWeight != nil {
 		setBirthMeasurement(tx, *person, userId, Weight, *d.BirthWeight)
@@ -119,11 +123,11 @@ func importedBirthDetails(in ImportPerson) (birthTime string, birthPlace string)
 	return
 }
 
-// fillBirthDetails adds an imported time or place to a person who has none,
-// and never overwrites one already recorded.
-func fillBirthDetails(tx *vbolt.Tx, person Person, in ImportPerson) {
+// fillMissingDetails adds an imported birth time, birth place or death to a
+// person who has none, and never overwrites one already recorded.
+func fillMissingDetails(tx *vbolt.Tx, person Person, in ImportPerson) {
 	birthTime, birthPlace := importedBirthDetails(in)
-	changed := false
+	changed := person.takeDeath(in.withDates(Person{}))
 	if person.BirthTime == "" && birthTime != "" {
 		person.BirthTime = birthTime
 		changed = true

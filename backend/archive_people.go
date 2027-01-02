@@ -26,6 +26,15 @@ type ImportPerson struct {
 	ProfileCropScale float64 `json:"ProfileCropScale,omitempty"`
 	IsPregnancy      bool    `json:"IsPregnancy,omitempty"`
 	Extended         bool    `json:"Extended,omitempty"`
+
+	// StatedBirth is written only when the birth date isn't a full one. Birthday
+	// is then empty, so a site that can't read this field refuses the file.
+	StatedBirth *StatedDate `json:"StatedBirth,omitempty"`
+
+	// StatedDeath is written only when the date is known. A file with anyone
+	// Died needs version 2, so that older sites refuse it.
+	Died        bool        `json:"Died,omitempty"`
+	StatedDeath *StatedDate `json:"StatedDeath,omitempty"`
 }
 
 type ImportHeight struct {
@@ -83,6 +92,37 @@ type PersonMatch struct {
 	Confidence     float64      `json:"confidence"`
 }
 
+// birth is the birth date as the archive states it. A file without StatedBirth
+// gives a full date.
+func (p ImportPerson) birth() StatedDate {
+	if p.StatedBirth != nil {
+		return *p.StatedBirth
+	}
+	return statedDayOf(dayStart(p.Birthday))
+}
+
+// withDates puts the archive's birth date and death on a person.
+func (p ImportPerson) withDates(person Person) Person {
+	person.setBirth(p.birth())
+	death := StatedDate{Kind: StatedUnknown}
+	if p.StatedDeath != nil {
+		death = *p.StatedDeath
+	}
+	person.setDeath(p.Died, death)
+	return person
+}
+
+func validateImportDate(name, what string, date StatedDate, mayBeAhead bool) error {
+	if date.Validate() != nil {
+		return errors.New("Person '" + name + "' has invalid " + what)
+	}
+	// A family east of UTC can already be on tomorrow's UTC day.
+	if !mayBeAhead && date.StartsAfter(time.Now().UTC().AddDate(0, 0, 1)) {
+		return errors.New("Person '" + name + "' has " + what + " in the future")
+	}
+	return nil
+}
+
 func validateImportPerson(person ImportPerson, index int) error {
 	if person.Name == "" {
 		return errors.New("Person at index " + formatIndex(index) + " has no name")
@@ -92,18 +132,19 @@ func validateImportPerson(person ImportPerson, index int) error {
 		return errors.New("Person at index " + formatIndex(index) + " has empty name")
 	}
 
-	if person.Birthday.IsZero() {
+	if person.Birthday.IsZero() && person.StatedBirth == nil {
 		return errors.New("Person '" + person.Name + "' has invalid birthday")
 	}
-
-	now := time.Now()
-	if person.Birthday.After(now) && !person.IsPregnancy {
-		return errors.New("Person '" + person.Name + "' has birthday in the future")
+	birth := person.birth()
+	if _, full := birth.Day(); person.IsPregnancy && !full {
+		return errors.New("Person '" + person.Name + "' is expected but has no due date")
+	}
+	if err := validateImportDate(person.Name, "birth date", birth, person.IsPregnancy); err != nil {
+		return err
 	}
 
-	maxAge := now.AddDate(-150, 0, 0)
-	if person.Birthday.Before(maxAge) {
-		return errors.New("Person '" + person.Name + "' has birthday more than 150 years ago")
+	if err := validateDeath(person.withDates(Person{IsPregnancy: person.IsPregnancy})); err != nil {
+		return errors.New("Person '" + person.Name + "': " + err.Error())
 	}
 
 	if person.Gender < 0 || person.Gender > 2 {
@@ -223,12 +264,64 @@ func filterMeasurements(heights []ImportHeight, weights []ImportWeight, personId
 	return filteredHeights, filteredWeights
 }
 
+type personIdentity struct {
+	name   string
+	gender GenderType
+	birth  StatedDate
+}
+
+func (p ImportPerson) identity() personIdentity {
+	return personIdentity{p.Name, GenderType(p.Gender), p.birth()}
+}
+
+// personMatcher pairs the people of an archive with the family's own. Two
+// people with one identity on either side can't be told apart, so neither is
+// matched.
+type personMatcher struct {
+	family   []Person
+	existing map[personIdentity][]Person
+	archived map[personIdentity]int
+}
+
+func newPersonMatcher(tx *vbolt.Tx, familyId int, archivePeople []ImportPerson) personMatcher {
+	m := personMatcher{
+		family:   GetFamilyOwnPeople(tx, familyId),
+		existing: map[personIdentity][]Person{},
+		archived: map[personIdentity]int{},
+	}
+	for _, person := range m.family {
+		id := personIdentity{person.Name, person.Gender, person.birth()}
+		m.existing[id] = append(m.existing[id], person)
+	}
+	for _, person := range archivePeople {
+		m.archived[person.identity()]++
+	}
+	return m
+}
+
+func (m personMatcher) ambiguous(id personIdentity) bool {
+	return m.archived[id] > 1 || len(m.existing[id]) > 1
+}
+
+func (m personMatcher) match(importPerson ImportPerson) (existing Person, found bool) {
+	id := importPerson.identity()
+	if len(m.existing[id]) == 0 || m.ambiguous(id) {
+		return
+	}
+	return m.existing[id][0], true
+}
+
 // importPeople links each person to a matching one already in the family,
 // filling in missing birth details, and creates the rest.
-func importPeople(tx *vbolt.Tx, importPeople []ImportPerson, familyId int, l *archiveLedger) (imported, merged int, warnings []string) {
+func importPeople(tx *vbolt.Tx, importPeople []ImportPerson, matcher personMatcher, familyId int, l *archiveLedger) (imported, merged int, warnings []string) {
+	reported := map[personIdentity]bool{}
 	for _, importPerson := range importPeople {
-		if existing := findExistingPerson(tx, importPerson, familyId); existing != nil {
-			fillBirthDetails(tx, *existing, importPerson)
+		if id := importPerson.identity(); matcher.ambiguous(id) && !reported[id] {
+			reported[id] = true
+			warnings = append(warnings, "More than one "+importPerson.Name+" has the same gender and birth date, so nobody was matched and each was added separately. Merge any who are the same person.")
+		}
+		if existing, found := matcher.match(importPerson); found {
+			fillMissingDetails(tx, existing, importPerson)
 			l.people[importPerson.Id] = existing.Id
 			merged++
 			warnings = append(warnings, "Merged with existing person: "+importPerson.Name)
@@ -240,8 +333,8 @@ func importPeople(tx *vbolt.Tx, importPeople []ImportPerson, familyId int, l *ar
 		person.FamilyId = familyId
 		person.Name = importPerson.Name
 		person.Gender = GenderType(importPerson.Gender)
-		person.Birthday = dayStart(importPerson.Birthday)
-		person.Age = calculateAge(person.Birthday)
+		person = importPerson.withDates(person)
+		person.Age = personAge(person)
 		person.BirthTime, person.BirthPlace = importedBirthDetails(importPerson)
 		person.IsPregnancy = importPerson.IsPregnancy
 
@@ -255,29 +348,14 @@ func importPeople(tx *vbolt.Tx, importPeople []ImportPerson, familyId int, l *ar
 	return
 }
 
-func findExistingPerson(tx *vbolt.Tx, importPerson ImportPerson, familyId int) *Person {
-	familyPeople := GetFamilyOwnPeople(tx, familyId)
-
-	for _, existing := range familyPeople {
-		if existing.Name == importPerson.Name &&
-			existing.Birthday.Equal(dayStart(importPerson.Birthday)) &&
-			existing.Gender == GenderType(importPerson.Gender) {
-			return &existing
-		}
-	}
-
-	return nil
-}
-
-func findPotentialMatches(tx *vbolt.Tx, importPerson ImportPerson, familyId int) []PersonMatch {
+func (m personMatcher) potentialMatches(importPerson ImportPerson) []PersonMatch {
 	var matches []PersonMatch
-	familyPeople := GetFamilyOwnPeople(tx, familyId)
-
-	for _, existing := range familyPeople {
+	exact, found := m.match(importPerson)
+	for _, existing := range m.family {
 		confidence := calculateMatchConfidence(importPerson, existing)
 		if confidence > 0.3 {
 			matchType := "potential"
-			if confidence >= 0.95 {
+			if found && existing.Id == exact.Id {
 				matchType = "exact"
 			}
 
@@ -310,19 +388,7 @@ func calculateMatchConfidence(importPerson ImportPerson, existing Person) float6
 	}
 	totalFactors += 0.4
 
-	if importPerson.Birthday.Equal(existing.Birthday) {
-		score += 0.4
-	} else {
-		daysDiff := importPerson.Birthday.Sub(existing.Birthday).Hours() / 24
-		if daysDiff < 0 {
-			daysDiff = -daysDiff
-		}
-		if daysDiff <= 3 {
-			score += 0.3
-		} else if daysDiff <= 7 {
-			score += 0.1
-		}
-	}
+	score += birthScore(importPerson.birth(), existing.birth())
 	totalFactors += 0.4
 
 	if GenderType(importPerson.Gender) == existing.Gender {
@@ -331,6 +397,25 @@ func calculateMatchConfidence(importPerson ImportPerson, existing Person) float6
 	totalFactors += 0.2
 
 	return score / totalFactors
+}
+
+func birthScore(a, b StatedDate) float64 {
+	if a == b {
+		return 0.4
+	}
+	aFirst, aLast, aKnown := a.Days()
+	bFirst, bLast, bKnown := b.Days()
+	if !aKnown || !bKnown {
+		return 0
+	}
+	gap := max(aFirst.Sub(bLast), bFirst.Sub(aLast)).Hours() / 24
+	switch {
+	case gap <= 3:
+		return 0.3
+	case gap <= 7:
+		return 0.1
+	}
+	return 0
 }
 
 func importMeasurements(tx *vbolt.Tx, importHeights []ImportHeight, importWeights []ImportWeight, personIdMapping map[int]int, familyId int) (counts ImportSection, errors []string) {
@@ -455,6 +540,13 @@ func exportPeople(tx *vbolt.Tx, familyId int, people []Person) []ImportPerson {
 			ProfileCropScale: person.ProfileCropScale,
 			IsPregnancy:      person.IsPregnancy,
 			Extended:         extended[person.Id],
+			Died:             person.Died,
+		}
+		if birth := person.birth(); birth.Kind != StatedDay {
+			out[i].StatedBirth = &birth
+		}
+		if death := person.death(); death.Kind != StatedUnknown {
+			out[i].StatedDeath = &death
 		}
 	}
 	return out
@@ -474,7 +566,10 @@ func exportMeasurements(tx *vbolt.Tx, familyId int, people []Person, recorderOf 
 	}
 	for _, gd := range growthData {
 		person := byId[gd.PersonId]
-		age := calculateAgeAtDate(person.Birthday, gd.MeasurementDate)
+		age := 0.0
+		if !person.Birthday.IsZero() && !person.diedBefore(gd.MeasurementDate) {
+			age = calculateAgeAtDate(person.Birthday, gd.MeasurementDate)
+		}
 		dateString := gd.MeasurementDate.Format("2006-01-02")
 		switch gd.MeasurementType {
 		case Height:
@@ -544,14 +639,13 @@ func buildRelationExport(tx *vbolt.Tx, people []Person, personNames map[int]stri
 }
 
 // importRelations rewrites each edge onto the people this import actually
-// created or merged onto. Skipped are edges reaching a person who was filtered
-// out, edges already stated in either direction, and edges whose ends collapse
-// onto one person because two import rows merged onto the same existing one.
+// created or merged onto. Edges reaching a person who was filtered out are
+// skipped, and edges already stated in either direction count as merged.
 func importRelations(tx *vbolt.Tx, relations []ExportRelation, personIdMapping map[int]int) (counts ImportSection, errors []string) {
 	for _, relation := range relations {
 		fromId, fromExists := personIdMapping[relation.FromId]
 		toId, toExists := personIdMapping[relation.ToId]
-		if !fromExists || !toExists || fromId == toId {
+		if !fromExists || !toExists {
 			counts.Skipped++
 			continue
 		}

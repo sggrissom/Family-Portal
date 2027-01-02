@@ -175,6 +175,11 @@ func TestSearchAgeUsesTheAssertionWithoutABirthday(t *testing.T) {
 	if !ok || from != 50 || to != 51 {
 		t.Errorf("exact day age span = [%d, %d) %v", from, to, ok)
 	}
+
+	died := Person{Id: 8, Birthday: day("2020-06-15"), Died: true, StatedDeath: StatedDate{StatedDay, "2024-09-13"}}
+	if _, _, ok := exact.AgeMonthsFor(died); ok {
+		t.Error("a day after a death has no age")
+	}
 }
 
 func TestSameAgeKeepsApproximateMomentsAsContext(t *testing.T) {

@@ -9,6 +9,7 @@ import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { FamilySelect } from "../../components/FamilySelect";
 import { copy } from "../../lib/copy";
+import { archivedBirthNote } from "../../lib/statedDate";
 import "./import-styles";
 
 type Data = {};
@@ -704,12 +705,16 @@ const FilteringInterface = ({ form }: FilteringInterfaceProps) => {
                       <div className="person-details">
                         <span className="person-name">{person.Name}</span>
                         <span className="person-meta">
-                          {new Date(person.Birthday).getUTCFullYear()} •{" "}
-                          {person.Gender === 0
-                            ? "Male"
-                            : person.Gender === 1
-                              ? "Female"
-                              : "Unknown"}
+                          {[
+                            archivedBirthNote(person),
+                            person.Gender === 0
+                              ? "Male"
+                              : person.Gender === 1
+                                ? "Female"
+                                : "Unknown",
+                          ]
+                            .filter(Boolean)
+                            .join(" • ")}
                         </span>
                         <span className="person-measurements">
                           Heights: {measurements.heights}, Weights: {measurements.weights}

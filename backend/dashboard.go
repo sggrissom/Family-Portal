@@ -477,6 +477,9 @@ func dashboardNudges(tx *vbolt.Tx, user User, today time.Time, items []FamilyTim
 	}
 
 	for _, item := range items {
+		if item.Person.Died {
+			continue
+		}
 		if nudge, ok := birthdayNudge(item.Person, today); ok {
 			nudges = append(nudges, nudge)
 		}

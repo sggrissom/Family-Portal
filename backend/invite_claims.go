@@ -44,12 +44,17 @@ func claimablePeople(tx *vbolt.Tx, familyId int, now time.Time) (people []Person
 		}
 	}
 	for _, person := range GetFamilyOwnPeople(tx, familyId) {
-		if person.IsPregnancy || claimed[person.Id] || monthsBetween(person.Birthday, now) < 18*12 {
+		if person.Died || person.IsPregnancy || claimed[person.Id] || !knownAdult(person, now) {
 			continue
 		}
 		people = append(people, person)
 	}
 	return
+}
+
+func knownAdult(person Person, now time.Time) bool {
+	_, last, ok := person.birth().Days()
+	return ok && monthsBetween(last, now) >= adultAgeYears*12
 }
 
 func claimableBy(tx *vbolt.Tx, familyId, personId int) bool {

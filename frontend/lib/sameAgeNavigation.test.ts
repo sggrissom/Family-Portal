@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { GetSameAgeResponse } from "../server";
+import type { GetSameAgeResponse, Person } from "../server";
 import { nearbyRecordedAge } from "./sameAge";
-import { sameAgeNavigation, selectFamily, selectSameAge } from "./sameAgeNavigation";
+import { notCompared, sameAgeNavigation, selectFamily, selectSameAge } from "./sameAgeNavigation";
 
 const response = (ageMonths: number): GetSameAgeResponse => ({
   ageMonths,
@@ -123,5 +123,44 @@ describe("Same Age navigation", () => {
       [12, true],
     ]);
     expect(state.data).toEqual(everyone);
+  });
+});
+
+describe("who Same Age can't compare", () => {
+  const person = (name: string, more: Partial<Person> = {}) =>
+    ({
+      id: name.length,
+      name,
+      isPregnancy: false,
+      extended: false,
+      birthday: "0001-01-01T00:00:00Z",
+      statedBirth: { kind: "year", value: "1950" },
+      ...more,
+    }) as Person;
+  const people = [
+    person("Ada", {
+      birthday: "2020-06-15T00:00:00Z",
+      statedBirth: { kind: "day", value: "2020-06-15" },
+    }),
+    person("Gran"),
+    person("Cousin", { extended: true }),
+  ];
+  const names = (everyone: boolean, moreFamilyCount: number, fromPersonId = 0) =>
+    notCompared(
+      people,
+      sameAgeNavigation({ ...response(6), moreFamilyCount }, "portraits", fromPersonId, everyone)
+    ).map(p => p.name);
+
+  it("names extended people only once the page shows them", () => {
+    expect(names(false, 2)).toEqual(["Gran"]);
+    expect(names(true, 2)).toEqual(["Gran", "Cousin"]);
+  });
+
+  it("names everyone when there is no more family to ask for", () => {
+    expect(names(false, 0)).toEqual(["Gran", "Cousin"]);
+  });
+
+  it("names the person the page was opened for", () => {
+    expect(names(false, 2, 6)).toEqual(["Gran", "Cousin"]);
   });
 });

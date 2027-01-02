@@ -55,7 +55,7 @@ export const InterviewsTab = ({ bundle }: { bundle: server.GetPersonInterviewsRe
             <a className="btn btn-primary btn-small" href={`/interview/${inProgress.id}/ask`}>
               {t.continue}
             </a>
-          ) : (
+          ) : person.died ? null : (
             <a className="btn btn-secondary btn-small" href={`/interview/new/${person.id}`}>
               {t.start}
             </a>
@@ -236,7 +236,7 @@ const QuestionCards = ({
                     normalizeAnswer(p.answer.description);
                 return (
                   <li key={p.answer.id} className={same ? "same" : ""}>
-                    <span className="iv-timeline-age">{t.age(p.age)}</span>
+                    <span className="iv-timeline-age">{p.age === null ? "" : t.age(p.age)}</span>
                     <a href={`/milestone/${p.answer.id}`}>{p.answer.description}</a>
                   </li>
                 );

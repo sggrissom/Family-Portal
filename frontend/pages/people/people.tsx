@@ -1,26 +1,26 @@
 import * as preact from "preact";
 import * as vlens from "vlens";
 import * as rpc from "vlens/rpc";
-import { Baby } from "lucide-preact";
+import { Network } from "lucide-preact";
 import * as server from "../../server";
 import * as auth from "../../lib/authCache";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { asHouseholdSees, chipOrder, splitFamily } from "../../lib/familyGroups";
-import { compactAge, dueSummary } from "../../lib/familyStrip";
+import { treeStart } from "../../lib/familyTree";
 import { copy } from "../../lib/copy";
-import { ADD_EXTENDED_ROUTE } from "../../lib/routeHelpers";
+import { ADD_EXTENDED_ROUTE, treePath } from "../../lib/routeHelpers";
 import { FamilySelect } from "../../components/FamilySelect";
 import { FormError } from "../../components/FormError";
 import { Icon } from "../../components/Icon";
 import { PageHeader } from "../../components/PageHeader";
-import { initial } from "../../components/PersonChips";
-import { ProfileImage } from "../../components/ResponsiveImage";
+import { PersonSummary } from "../../components/PersonSummary";
 import "./people-styles";
 
 type PeopleData = {
   people: server.Person[];
   households: server.HouseholdPeople[];
+  treeStart: number | null;
 };
 
 async function load(): Promise<rpc.Response<PeopleData>> {
@@ -29,11 +29,14 @@ async function load(): Promise<rpc.Response<PeopleData>> {
     server.ListHouseholdPeople({}),
   ]);
   if (!roster || !own) return [null, rosterErr || ownErr];
+  const people = roster.people ?? [];
+  const relations = roster.relations ?? [];
+  const viewer = auth.getAuth();
+  const familyId = viewer?.familyId ?? 0;
   return rpc.ok({
-    people: chipOrder(roster.people ?? [], roster.relations ?? [], auth.getAuth()?.familyId ?? 0, {
-      includeUnborn: true,
-    }),
+    people: chipOrder(people, relations, familyId, { includeUnborn: true }),
     households: own.households,
+    treeStart: treeStart(people, relations, familyId, viewer?.personId ?? 0),
   });
 }
 
@@ -52,7 +55,7 @@ type PeopleState = {
 const usePeople = vlens.declareHook(
   (): PeopleState => ({
     loaded: null,
-    data: { people: [], households: [] },
+    data: { people: [], households: [], treeStart: null },
     moving: false,
     familyId: 0,
     selected: [],
@@ -80,6 +83,11 @@ export function view(route: string, prefix: string, data: PeopleData): preact.Co
       <Header isHome={false} />
       <main id="app" className="people-page">
         <PageHeader title={copy.people.title} lede={copy.people.lede}>
+          {!state.moving && state.data.treeStart && (
+            <a className="btn btn-secondary" href={treePath(state.data.treeStart)}>
+              <Icon symbol={Network} /> {copy.tree.title}
+            </a>
+          )}
           {movableHouseholds(state.data).length > 0 && (
             <button
               type="button"
@@ -226,37 +234,6 @@ const Group = ({
         </ul>
       )}
     </section>
-  );
-};
-
-const PersonSummary = ({ person }: { person: server.Person }) => {
-  const today = new Date();
-  const age = person.isPregnancy
-    ? dueSummary(person.birthday, today)
-    : compactAge(person.birthday, today);
-  return (
-    <>
-      <span className="people-avatar" aria-hidden="true">
-        {person.profilePhotoId ? (
-          <ProfileImage
-            photoId={person.profilePhotoId}
-            alt=""
-            loading="lazy"
-            cropX={person.profileCropX}
-            cropY={person.profileCropY}
-            cropScale={person.profileCropScale}
-          />
-        ) : person.isPregnancy ? (
-          <Icon symbol={Baby} />
-        ) : (
-          initial(person.name)
-        )}
-      </span>
-      <span className="people-who">
-        <strong>{person.name}</strong>
-        <span>{[person.relationship, age].filter(Boolean).join(" · ")}</span>
-      </span>
-    </>
   );
 };
 

@@ -1,5 +1,6 @@
-import type { GetSameAgeResponse } from "../server";
+import type { GetSameAgeResponse, Person } from "../server";
 import type { SameAgeView } from "./sameAge";
+import { lacksFullBirthday } from "./statedDate";
 
 export interface SameAgeNavigation {
   data: GetSameAgeResponse;
@@ -31,6 +32,15 @@ export function sameAgeNavigation(
     error: "",
     request: 0,
   };
+}
+
+// The people the page would compare if their full birthday were known. Extended
+// people count once it shows them, or has no more family to offer.
+export function notCompared(people: Person[], state: SameAgeNavigation): Person[] {
+  const everyone = state.everyone || state.data.moreFamilyCount === 0;
+  return people.filter(
+    p => lacksFullBirthday(p) && (everyone || !p.extended || p.id === state.fromPersonId)
+  );
 }
 
 type LoadAge = (age: number, discoverAges: boolean) => Promise<[GetSameAgeResponse | null, string]>;

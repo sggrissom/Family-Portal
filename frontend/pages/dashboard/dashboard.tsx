@@ -12,7 +12,7 @@ import { DaySummaryList } from "../../components/DaySummaryList";
 import { initial } from "../../components/PersonChips";
 import { usePhotoStatus } from "../../hooks/usePhotoStatus";
 import { chipLabels, chipOrder, splitFamily } from "../../lib/familyGroups";
-import { compactAge, dueSummary } from "../../lib/familyStrip";
+import { personAgeNote } from "../../lib/statedDate";
 import { dayKey, dayLabel, summarizeDays } from "../../lib/daySummary";
 import { getCategoryIcon } from "../../lib/milestoneHelpers";
 import { MilestoneText } from "../../components/MilestoneText";
@@ -377,9 +377,7 @@ const FamilyStrip = ({
     <div className="family-strip-wrap">
       <nav className="family-strip" aria-label="Family" ref={watchStrip} onScroll={stripScrolled}>
         {people.map((person, index) => {
-          const age = person.isPregnancy
-            ? dueSummary(person.birthday, today)
-            : compactAge(person.birthday, today);
+          const age = personAgeNote(person, today);
           const startsFamily =
             labelFamilies && (index === 0 || people[index - 1].familyId !== person.familyId);
           return (

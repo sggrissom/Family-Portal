@@ -61,8 +61,8 @@ func TestRecordsDownloadIsTheRecordsFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(archive.People) != 3 || len(archive.Milestones) == 0 || len(archive.Photos) != 0 {
-		t.Errorf("Records holds %d people, %d moments and %d photos; want 3 people, the moments and no photos",
+	if len(archive.People) != 4 || len(archive.Milestones) == 0 || len(archive.Photos) != 0 {
+		t.Errorf("Records holds %d people, %d moments and %d photos; want 4 people, the moments and no photos",
 			len(archive.People), len(archive.Milestones), len(archive.Photos))
 	}
 }

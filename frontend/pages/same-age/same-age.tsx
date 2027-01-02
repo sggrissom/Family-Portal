@@ -1,8 +1,10 @@
 import * as preact from "preact";
 import * as vlens from "vlens";
+import * as rpc from "vlens/rpc";
 import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
+import { FullBirthdayNote } from "../../components/FullBirthdayNote";
 import { SameAgeRows } from "../../components/SameAgeRows";
 import { SameAgePortraits } from "../../components/SameAgePortraits";
 import { localDateString } from "../../lib/dateUtils";
@@ -20,6 +22,7 @@ import {
   type SameAgeView,
 } from "../../lib/sameAge";
 import {
+  notCompared,
   sameAgeNavigation,
   selectFamily,
   selectSameAge,
@@ -36,25 +39,28 @@ function fromParam(params: URLSearchParams): number {
   return parseInt(params.get("from") ?? "") || 0;
 }
 
-export async function fetch(route: string, prefix: string) {
+type SameAgeData = { sameAge: server.GetSameAgeResponse; people: server.Person[] };
+
+export async function fetch(route: string, prefix: string): Promise<rpc.Response<SameAgeData>> {
   const params = routeParams(route);
-  return server.GetSameAge({
-    includeAvailableAges: true,
-    details: parseViewParam(params.get("view")) === "details",
-    ageMonths: parseAgeParam(params.get("age")),
-    fromPersonId: fromParam(params),
-    today: localDateString(new Date()),
-    immediateOnly: !parseFamilyParam(params.get("family")),
-  });
+  const [[sameAge, err], [roster]] = await Promise.all([
+    server.GetSameAge({
+      includeAvailableAges: true,
+      details: parseViewParam(params.get("view")) === "details",
+      ageMonths: parseAgeParam(params.get("age")),
+      fromPersonId: fromParam(params),
+      today: localDateString(new Date()),
+      immediateOnly: !parseFamilyParam(params.get("family")),
+    }),
+    server.ListPeople({}),
+  ]);
+  if (!sameAge) return [null, err];
+  return rpc.ok<SameAgeData>({ sameAge, people: roster?.people ?? [] });
 }
 
 const useNavigation = vlens.declareHook(sameAgeNavigation);
 
-export function view(
-  route: string,
-  prefix: string,
-  data: server.GetSameAgeResponse
-): preact.ComponentChild {
+export function view(route: string, prefix: string, data: SameAgeData): preact.ComponentChild {
   if (!requireAuthInView()) return;
   const params = routeParams(route);
 
@@ -63,7 +69,8 @@ export function view(
       <Header isHome={false} />
       <main id="app" className="same-age-container">
         <SameAgePage
-          data={data}
+          data={data.sameAge}
+          people={data.people}
           view={parseViewParam(params.get("view"))}
           fromPersonId={fromParam(params)}
           everyone={parseFamilyParam(params.get("family"))}
@@ -125,12 +132,19 @@ function pickAge(state: SameAgeNavigation, event: Event) {
 
 interface SameAgePageProps {
   data: server.GetSameAgeResponse;
+  people: server.Person[];
   view: SameAgeView;
   fromPersonId: number;
   everyone: boolean;
 }
 
-export const SameAgePage = ({ data: initial, view, fromPersonId, everyone }: SameAgePageProps) => {
+export const SameAgePage = ({
+  data: initial,
+  people,
+  view,
+  fromPersonId,
+  everyone,
+}: SameAgePageProps) => {
   const navigation = useNavigation(initial, view, fromPersonId, everyone);
   const data = navigation.data;
   const selected = navigation.selectedAge;
@@ -241,6 +255,7 @@ export const SameAgePage = ({ data: initial, view, fromPersonId, everyone }: Sam
           <SameAgeDetails data={data} hasAnyRecords={data.availableAges.length > 0} />
         )}
       </div>
+      <FullBirthdayNote people={notCompared(people, navigation)} />
     </div>
   );
 };

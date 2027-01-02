@@ -1,5 +1,7 @@
 import * as server from "../server";
+import { isRealDate } from "./dateUtils";
 import { newRecordWhen, recordWhenTime } from "./recordWhen";
+import { diedBefore } from "./statedDate";
 
 export function ageYearsAt(birthday: string, date: string): number {
   if (!birthday || !date) return 0;
@@ -14,14 +16,23 @@ export function ageYearsAt(birthday: string, date: string): number {
   return Math.max(0, years);
 }
 
+// An interview's age, or null for someone without a full birthday or who had
+// died by then.
+export function interviewAge(person: server.Person, date: string): number | null {
+  return isRealDate(person.birthday) && date && !diedBefore(person, date)
+    ? ageYearsAt(person.birthday, date)
+    : null;
+}
+
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name;
 }
 
 export function interviewTitle(interview: server.Interview, person: server.Person): string {
   if (interview.title) return interview.title;
-  const age = ageYearsAt(person.birthday, interview.date);
-  return `${firstName(person.name)}'s interview at ${age}`;
+  const age = interviewAge(person, interview.date);
+  const title = `${firstName(person.name)}'s interview`;
+  return age === null ? title : `${title} at ${age}`;
 }
 
 export type QuestionStatus = "answered" | "skipped" | "pending";
@@ -51,7 +62,7 @@ export function pendingQuestions(
 export function previousLine(previous: server.PreviousAnswer[] | undefined, limit = 3): string {
   return (previous ?? [])
     .slice(0, limit)
-    .map(p => `Age ${p.ageYears}: ${p.text}`)
+    .map(p => (p.ageYears < 0 ? p.text : `Age ${p.ageYears}: ${p.text}`))
     .join(" · ");
 }
 
@@ -112,7 +123,8 @@ export function setShowPreviousPreference(on: boolean) {
   } catch {}
 }
 
-export function questionFitsAge(q: server.InterviewQuestion, age: number): boolean {
+export function questionFitsAge(q: server.InterviewQuestion, age: number | null): boolean {
+  if (age === null) return !q.maxAgeYears;
   return (!q.minAgeYears || age >= q.minAgeYears) && (!q.maxAgeYears || age <= q.maxAgeYears);
 }
 
@@ -216,14 +228,13 @@ export function interviewGrid(bundle: server.GetPersonInterviewsResponse): {
 
 export type QuestionTimeline = {
   question: server.InterviewQuestion;
-  points: { interview: server.Interview; answer: server.Milestone; age: number }[];
+  points: { interview: server.Interview; answer: server.Milestone; age: number | null }[];
   streak: number;
   distinct: number;
 };
 
 export function questionTimelines(bundle: server.GetPersonInterviewsResponse): QuestionTimeline[] {
   const { interviews, sections } = interviewGrid(bundle);
-  const birthday = bundle.person.birthday;
   return sections.flatMap(section =>
     section.rows.map(row => {
       const points = row.cells.flatMap((cell, i) =>
@@ -232,7 +243,7 @@ export function questionTimelines(bundle: server.GetPersonInterviewsResponse): Q
               {
                 interview: interviews[i],
                 answer: cell.answer,
-                age: ageYearsAt(birthday, interviews[i].date),
+                age: interviewAge(bundle.person, interviews[i].date),
               },
             ]
           : []
@@ -286,8 +297,8 @@ export function filterTimelines(timelines: QuestionTimeline[], query: string): Q
 
 export function columnLabel(interview: server.Interview, person: server.Person): string {
   const year = new Date(interview.date).getUTCFullYear();
-  if (!person.birthday) return String(year);
-  return `Age ${ageYearsAt(person.birthday, interview.date)} · ${year}`;
+  const age = interviewAge(person, interview.date);
+  return age === null ? String(year) : `Age ${age} · ${year}`;
 }
 
 export function rowLabel(row: GridRow): string {
@@ -422,6 +433,7 @@ export function interviewsById(interviews: server.Interview[] | null | undefined
   return new Map((interviews ?? []).map(i => [i.id, i]));
 }
 
+// Age is -1 for the answers of people without a full birthday, listed last.
 export type AgeGroup = {
   age: number;
   answers: {
@@ -451,5 +463,7 @@ export function compareByAge(rows: server.CompareRow[]): AgeGroup[] {
       });
     }
   }
-  return [...groups.values()].sort((a, b) => a.age - b.age);
+  return [...groups.values()].sort(
+    (a, b) => Number(a.age < 0) - Number(b.age < 0) || a.age - b.age
+  );
 }

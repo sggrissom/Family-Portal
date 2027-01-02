@@ -8,11 +8,11 @@ import { localDateString } from "../../lib/dateUtils";
 import { copy } from "../../lib/copy";
 import {
   ImportDraft,
-  ageYearsAt,
   duplicateRefs,
   firstName,
   importDrafts,
   importRequest,
+  interviewAge,
   interviewTitle,
 } from "../../lib/interviews";
 import { PersonPicker } from "../../components/PersonPicker";
@@ -183,7 +183,7 @@ const ReviewStep = ({ state, person }: { state: ImportState; person: server.Pers
       <p className="iv-hint">{t.reviewIntro(state.drafts.length, firstName(person.name))}</p>
       {state.drafts.map((draft, i) => {
         const dups = duplicateRefs(draft);
-        const age = draft.date ? ageYearsAt(person.birthday, draft.date) : null;
+        const age = interviewAge(person, draft.date);
         return (
           <section key={i} className={draft.skip ? "iv-review skipped" : "iv-review"}>
             <header className="iv-review-head">

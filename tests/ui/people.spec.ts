@@ -198,6 +198,126 @@ test("the add form starts from where it was opened", async ({ page }) => {
   });
 });
 
+test("someone is marked as having died, and the mark is changed and removed", async ({ page }) => {
+  await page.goto("/create-account");
+  await page.getByLabel("Full Name").fill("Mark Parent");
+  await page.getByLabel("Email Address").fill(`ui-died-${Date.now()}@family-portal.invalid`);
+  await page.getByLabel("Password", { exact: true }).fill("ui-portal-password");
+  await page.getByLabel("Confirm Password").fill("ui-portal-password");
+  await page.getByLabel("Birthday").fill("1988-02-01");
+  await page.getByRole("button", { name: "Create Account" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  const inexact = page.getByRole("button", { name: "I don't know the exact date" });
+  const died = page.getByLabel("This person has died");
+  const death = page.getByRole("group", { name: "Date of death" });
+  const header = page.locator(".profile-header");
+  const openPeople = async () => {
+    await page.getByRole("link", { name: "Explore", exact: true }).first().click();
+    await page
+      .getByRole("navigation", { name: "Explore" })
+      .getByRole("link", { name: "People" })
+      .click();
+  };
+  const gran = group(page, "Extended family").getByRole("link", { name: /Gran/ });
+  const edit = () => page.locator('a[href^="/edit-person/"]').first().click();
+  const save = async () => {
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(page).toHaveURL(/\/profile\/\d+$/);
+  };
+
+  await test.step("the add form asks only about someone who could be an adult", async () => {
+    await openPeople();
+    await group(page, "Extended family").getByRole("link", { name: "Add person" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Gran");
+    await expect(died).toHaveCount(0);
+    await inexact.click();
+    await page.getByLabel("Year", { exact: true }).fill("1931");
+    await died.check();
+    await page.getByRole("button", { name: "Add Family Member" }).click();
+    await expect(page).toHaveURL(/\/people$/);
+    await expect(gran).toContainText("Born 1931, has died");
+  });
+
+  await test.step("a date before the birth is refused, and a later one shows the years", async () => {
+    await gran.click();
+    await edit();
+    await expect(died).toBeChecked();
+    await death.getByLabel("How exactly you know it").selectOption({ label: "Year" });
+    await death.getByLabel("Year", { exact: true }).fill("1930");
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(page.getByText("The date of death can't be before the birth date")).toBeVisible();
+    await death.getByLabel("Year", { exact: true }).fill("2004");
+    await save();
+    await expect(header).toContainText("1931–2004");
+  });
+
+  await test.step("the mark can be removed", async () => {
+    await edit();
+    await died.uncheck();
+    await save();
+    await expect(header).toContainText("Born 1931");
+    await expect(header).not.toContainText("died");
+  });
+});
+
+test("a relative is added and edited without an exact birth date", async ({ page }) => {
+  await page.goto("/create-account");
+  await page.getByLabel("Full Name").fill("Birth Parent");
+  await page.getByLabel("Email Address").fill(`ui-birth-${Date.now()}@family-portal.invalid`);
+  await page.getByLabel("Password", { exact: true }).fill("ui-portal-password");
+  await page.getByLabel("Confirm Password").fill("ui-portal-password");
+  await page.getByLabel("Birthday").fill("1988-02-01");
+  await page.getByRole("button", { name: "Create Account" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  const inexact = page.getByRole("button", { name: "I don't know the exact date" });
+  const known = page.getByLabel("How exactly you know it");
+  const gran = group(page, "Extended family").getByRole("link", { name: /Gran/ });
+  const header = page.locator(".profile-header");
+
+  await test.step("add someone born around a year", async () => {
+    await page.getByRole("link", { name: "Explore", exact: true }).first().click();
+    await page
+      .getByRole("navigation", { name: "Explore" })
+      .getByRole("link", { name: "People" })
+      .click();
+    await group(page, "Extended family").getByRole("link", { name: "Add person" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Gran");
+    await expect(page.getByLabel("Birthday")).toHaveAttribute("type", "date");
+    await inexact.click();
+    await known.selectOption({ label: "Around a year" });
+    await page.getByLabel("Year", { exact: true }).fill("1950");
+    await page.getByRole("button", { name: "Add Family Member" }).click();
+    await expect(page).toHaveURL(/\/people$/);
+    await expect(gran).toContainText("Born 1950");
+  });
+
+  await test.step("the profile says what was said, and edit opens on it", async () => {
+    await gran.click();
+    await expect(header).toContainText("Born 1950");
+    await page.locator('a[href^="/edit-person/"]').first().click();
+    await expect(known.locator("option:checked")).toHaveText("Around a year");
+    await expect(page.getByLabel("Year", { exact: true })).toHaveValue("1950");
+  });
+
+  await test.step("a month and year reads as an age", async () => {
+    await known.selectOption({ label: "Month and year" });
+    await page.getByLabel("Month", { exact: true }).selectOption({ label: "May" });
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(header).toContainText(/\d+ years · born May 1950/);
+  });
+
+  await test.step("unknown shows nothing", async () => {
+    await page.locator('a[href^="/edit-person/"]').first().click();
+    await known.selectOption({ label: "Unknown" });
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(page).toHaveURL(/\/profile\/\d+$/);
+    await expect(header).toContainText("Gran");
+    await expect(header).not.toContainText(/born|years|0001/i);
+  });
+});
+
 test("Home shows immediate people and leads to the rest", async ({ browser, page }) => {
   const signUp = async (on: Page, name: string, familyCode = "") => {
     const signup = await on.request.post("/api/signup", {
@@ -400,4 +520,78 @@ test("a former partner can be added, and changed to a partner and back", async (
   await expect(main).toContainText("Sam's former wife");
   await expect(main).toContainText("Sam's daughter");
   await expect(page.getByRole("button", { name: "Change to partner" })).toHaveCount(1);
+});
+
+test("records of someone born around a year say about how old they were", async ({ page }) => {
+  const rpc = async (name: string, data: object) => {
+    const resp = await page.request.post(`/rpc/${name}`, { data });
+    expect(resp.ok(), await resp.text()).toBe(true);
+    return resp.json();
+  };
+  const signup = await page.request.post("/api/signup", {
+    headers: signupHeaders(),
+    data: {
+      name: "Ages Parent",
+      email: `ui-ages-${Date.now()}@family-portal.invalid`,
+      password: "ui-portal-password",
+      confirmPassword: "ui-portal-password",
+      familyCode: "",
+      initialPersonName: "Ages Parent",
+      initialPersonGender: 1,
+      initialPersonBirthdate: "1986-03-09",
+    },
+  });
+  expect(await signup.json()).toMatchObject({ success: true });
+  const { person } = await rpc("AddPerson", {
+    name: "Gran",
+    gender: 1,
+    statedBirth: { kind: "around", value: "1950" },
+    isPregnancy: false,
+  });
+  const { milestone } = await rpc("AddMilestone", {
+    personId: person.id,
+    description: "Moved to the farm",
+    category: "other",
+    recordTime: {
+      version: 1,
+      meaning: "occurrence",
+      basis: "calendar",
+      precision: "day",
+      from: "1957-07-04",
+    },
+  });
+  const main = page.getByRole("main");
+
+  await test.step("a moment on a day", async () => {
+    await page.goto("/dashboard");
+    await page.goto(`/profile/${person.id}`);
+    await expect(main).toContainText("Moved to the farm");
+    await expect(main).not.toContainText("Before birth");
+    await page.goto(`/milestone/${milestone.id}`);
+    await expect(main).toContainText("at about 7");
+  });
+
+  await test.step("a moment by age previews the whole span", async () => {
+    await main.getByRole("link", { name: "Edit" }).click();
+    await page.getByLabel("When", { exact: true }).selectOption({ label: "By age…" });
+    await page.getByLabel("Age in years").fill("8");
+    await page.getByLabel("Happened sometime then").check();
+    await expect(main).toContainText(
+      "An estimate, based on birth around 1950: January 1, 1958 – December 30, 1959"
+    );
+    await page.getByRole("button", { name: /^Save/ }).click();
+    await expect(page).not.toHaveURL(/edit-milestone/);
+    const saved = await rpc("GetMilestone", { id: milestone.id });
+    expect(saved.milestone.recordTime).toMatchObject({
+      start: "1958-01-01",
+      end: "1959-12-31",
+      rangeEstimated: true,
+    });
+  });
+
+  await test.step("a measurement by age asks for a full birthday", async () => {
+    await page.goto(`/add-growth/${person.id}`);
+    await page.getByLabel("When", { exact: true }).selectOption({ label: "By age…" });
+    await expect(main).toContainText("Add a full birthday to date this by age");
+  });
 });

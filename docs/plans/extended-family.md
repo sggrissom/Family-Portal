@@ -117,79 +117,82 @@ Settled. A [birth date](../../GLOSSARY.md) can be a full date, a month and
 year, a year, around a year, or unknown, for anyone in the household. Ranges
 and birthdays without a year are left out. Never invent a January 1 birthday.
 
+The server and web are done, and every box below is about those. iOS is in
+progress.
+
 ### Birth dates
 
-- [ ] Store the stated birth date on [Person](../../backend/person.go) beside
+- [x] Store the stated birth date on [Person](../../backend/person.go) beside
   the birthday, and version its packed representation. Leave `birthday` empty
   unless the date is full, since most code already treats that as unknown.
   Read existing people as full dates. An expected baby still needs a due date,
   and the first person added at signup still needs a full birthday.
-- [ ] When an older client saves someone whose stored birth date is not full,
+- [x] When an older client saves someone whose stored birth date is not full,
   keep the stored one and ignore the date sent. The iOS edit screen fills a
   missing birthday with today.
-- [ ] Open the person form on a full date, with “I don't know the exact date”
+- [x] Open the person form on a full date, with “I don't know the exact date”
   beside it.
-- [ ] Show “Born 1950” on the profile and People page, and “about 7” on a photo
+- [x] Show “Born 1950” on the profile and People page, and “about 7” on a photo
   or moment. A month and year reads as a normal age past two. Unknown shows
   nothing.
-- [ ] Require a full birthday for reminders, History's birthday markers, growth
+- [x] Require a full birthday for reminders, History's birthday markers, growth
   percentiles and the chart, Same Age, first-year books, birthday interviews,
   and birth time, weight and length. Say “add a full birthday” where someone
   would look for them. If a full date becomes less exact, saved weights and
   lengths stay as ordinary measurements.
-- [ ] Let moments and photos be dated by age from a month or year, resolving to
+- [x] Let moments and photos be dated by age from a month or year, resolving to
   the wider span. Around a year resolves like that year, marked as an estimate.
   Measurements and interviews still need a full birthday, because they
   [store a day](../adr/0002-measurements-store-a-day.md).
-- [ ] Within a generation, sort by the earliest day the birth date allows, with
+- [x] Within a generation, sort by the earliest day the birth date allows, with
   unknown last. Today a missing birthday sorts as the oldest.
-- [ ] Carry birth dates in the family archive. Match a person on name, gender
+- [x] Carry birth dates in the family archive. Match a person on name, gender
   and the same stated birth date, counting unknown as equal to unknown. If more
   than one person could match on either side, create them separately and say so
   in the import report. Older archives import as full dates.
-- [ ] When merging two people, keep the survivor's birth date unless it is
+- [x] When merging two people, keep the survivor's birth date unless it is
   unknown and the other's is not.
 
 ### People who have died
 
-- [ ] Add a mark that someone has died, with an optional date in the same five
+- [x] Add a mark that someone has died, with an optional date in the same five
   forms that cannot be before the birth. Anyone who can edit the person can set
   it, and linked households see it wherever they see the person.
-- [ ] Show “1931–2004”, stop their age at death, and end birthday, measuring and
+- [x] Show “1931–2004”, stop their age at death, and end birthday, measuring and
   interview prompts. Nobody can claim them when joining by invite. Records
   dated after the death are allowed and show no age. Past interviews can still
   be imported.
-- [ ] Leave everything else alone: their records, tagging, On This Day,
+- [x] Leave everything else alone: their records, tagging, On This Day,
   childhood birthdays in History, and their place on Home if immediate.
-- [ ] On the public family page, show no age or years for someone who has died,
+- [x] On the public family page, show no age or years for someone who has died,
   and no age for an incomplete birth date.
-- [ ] Carry the mark and date in the family archive. Older archives import with
+- [x] Carry the mark and date in the family archive. Older archives import with
   nobody marked.
 
 ### Relationships
 
-- [ ] Add [former partner](../../GLOSSARY.md) as a relation kind, chosen when
+- [x] Add [former partner](../../GLOSSARY.md) as a relation kind, chosen when
   adding someone or by changing a partner on the profile. It reads “former
   wife”. It brings in no step-relations or in-laws and leaves shared children's
   parents untouched. A late wife is still “wife”. Carry it in the archive.
-- [ ] Extend [labels](../../backend/relation_label.go) to great-grandparents and
+- [x] Extend [labels](../../backend/relation_label.go) to great-grandparents and
   great-grandchildren, great-aunts and great-uncles, and grandnieces and
   grandnephews. Anyone further out has no label. Adoptive and half relations
   are not distinguished.
 
 ### Family tree
 
-- [ ] Add a page at `/tree/<person>`, opened from a **Family tree** button on
+- [x] Add a page at `/tree/<person>`, opened from a **Family tree** button on
   People and **See in tree** on each profile. The button starts on the viewer's
   own person, or the first immediate child if they are not linked to one.
-- [ ] Center one person, with parents and grandparents above, siblings and
+- [x] Center one person, with parents and grandparents above, siblings and
   partners beside, and children below. Tapping a relative re-centers on them
   and Back retraces the steps. Tapping the centered person opens their profile.
   The same layout serves phones, so there is no separate list.
-- [ ] Give contributors **Add parent**, **Add partner**, **Add sibling** and
+- [x] Give contributors **Add parent**, **Add partner**, **Add sibling** and
   **Add child** around the centered person, opening the existing form with the
   relation filled in. Correcting or removing a relation stays on the profile.
-- [ ] Only show authorized people and edges. Leave no gap or placeholder for
+- [x] Only show authorized people and edges. Leave no gap or placeholder for
   anyone else. List labelled relatives the tree cannot reach under **Also
   related**, and people with no relations under **Not connected yet**, where
   contributors can link them.
@@ -203,7 +206,8 @@ their children keep both parents. Share a cousin without the connecting aunt
 and find the cousin under Also related. Add a younger cousin and check that
 Home's order is unchanged. A parent cycle still draws.
 
-Deliver in this order, server before iOS:
+Delivered in this order, server before iOS. Steps 1–5 are done and step 6 is in
+progress:
 
 1. Incomplete birth dates on the server, with the guard for older iOS versions
 2. Entering and showing them on web

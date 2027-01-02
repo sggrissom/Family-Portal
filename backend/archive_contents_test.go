@@ -202,7 +202,10 @@ func (v *contentView) indexKeys(t *testing.T) {
 		}
 	}
 	day := func(at time.Time) string { return at.UTC().Format("2006-01-02") }
-	key("people", func(r any) (int, string) { p := r.(Person); return p.Id, p.Name + "@" + day(p.Birthday) })
+	key("people", func(r any) (int, string) {
+		p := r.(Person)
+		return p.Id, p.Name + "@" + p.birth().Kind + p.birth().Value
+	})
 	key("images", func(r any) (int, string) { img := r.(Image); return img.Id, v.mediaKey(t, img) })
 	key("tags", func(r any) (int, string) { tag := r.(Tag); return tag.Id, strings.ToLower(tag.Name) })
 	key("interview_questions", func(r any) (int, string) { q := r.(InterviewQuestion); return q.Id, q.Text })
