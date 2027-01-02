@@ -1017,6 +1017,21 @@ the caller cannot see are omitted, so a client can treat every `fromId` and
 `toId` as resolvable against the people in the same response. A client syncing
 through `GetFamilyTimeline` alone gets the graph without a second call.
 
+### Who a family tree can't reach
+
+`GetRelationLabels` can name someone no visible edge leads to, such as a cousin
+shared without the aunt between you. A tree centered on one person lists them
+from `ListPeople` and that person's labels, skipping the centered person and
+anyone a chain of visible edges connects to them:
+
+- **Also related:** has a label for the centered person. Show the label and
+  nothing about why no line is drawn: that would reveal a hidden relative.
+- **Not connected yet:** no visible edge to anyone, no label for the centered
+  person, and no `relationship` of their own. A contributor in that person's
+  household can link them with `AddRelation`.
+
+`offTree` in `frontend/lib/familyTree.ts` is the reference.
+
 ### Immediate and extended family
 
 Each household chooses which people appear by default: **immediate** people do,

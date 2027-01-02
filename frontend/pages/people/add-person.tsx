@@ -7,7 +7,7 @@ import * as server from "../../server";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { FamilySelect } from "../../components/FamilySelect";
-import { RELATION_OPTIONS, addsExtended } from "../../lib/routeHelpers";
+import { RELATION_OPTIONS, addsExtended, relativeToAdd, treePath } from "../../lib/routeHelpers";
 import { copy } from "../../lib/copy";
 import {
   CoAnchorState,
@@ -52,6 +52,7 @@ type AddPersonForm = {
   death: DeathForm;
   familyId: number;
   extended: boolean;
+  fromTreeOf: number;
   coAnchors: CoAnchorState;
   partnerChildren: CoAnchorState;
   error: string;
@@ -72,6 +73,7 @@ const useAddPersonForm = vlens.declareHook(
     death: deathFormFrom(null),
     familyId: 0,
     extended: false,
+    fromTreeOf: 0,
     coAnchors: { key: "", ids: [] },
     partnerChildren: { key: "", ids: [] },
     error: "",
@@ -102,6 +104,14 @@ export function view(route: string, prefix: string, data: Data): preact.Componen
   if (form.loaded !== data) {
     form.loaded = data;
     form.extended = addsExtended(route);
+    const adding = relativeToAdd(route);
+    const anchor = data.people.find(p => p.id === adding?.anchorId);
+    if (adding && anchor) {
+      form.fromTreeOf = anchor.id;
+      form.anchorId = anchor.id;
+      form.relationIndex = adding.relationIndex;
+      if (auth_.canContribute(anchor.familyId)) form.familyId = anchor.familyId;
+    }
   }
   if (form.anchorId === 0) {
     const familyId = targetFamilyId(form);
@@ -171,6 +181,11 @@ function offersDeath(form: AddPersonForm): boolean {
   return !form.isPregnancy && mayBeAdult(statedFromForm(form.born), new Date());
 }
 
+function afterAdding(form: AddPersonForm): string {
+  if (form.fromTreeOf) return treePath(form.fromTreeOf);
+  return form.extended ? "/people" : "/dashboard";
+}
+
 async function onAddPersonClicked(form: AddPersonForm, event: Event) {
   event.preventDefault();
   const birthRequest = personBirthRequest(form.born, form.birth, form.isPregnancy);
@@ -215,7 +230,7 @@ async function onAddPersonClicked(form: AddPersonForm, event: Event) {
       form.birth = newBirthForm();
       form.familyId = 0;
 
-      navigate(form.extended ? "/people" : "/dashboard");
+      navigate(afterAdding(form));
     } else {
       form.error = err || "Failed to add family member";
     }
@@ -271,7 +286,7 @@ const AddPersonPage = ({
           value={form.familyId}
           onChange={familyId => {
             form.familyId = familyId;
-            form.anchorId = 0;
+            form.anchorId = form.fromTreeOf;
           }}
           disabled={form.loading}
         />
@@ -445,7 +460,10 @@ const AddPersonPage = ({
             {form.loading ? "Adding..." : "Add Family Member"}
           </button>
 
-          <a href="/dashboard" className="btn btn-secondary btn-large">
+          <a
+            href={form.fromTreeOf ? treePath(form.fromTreeOf) : "/dashboard"}
+            className="btn btn-secondary btn-large"
+          >
             Cancel
           </a>
         </div>

@@ -8,7 +8,7 @@ import { requireAuthInView } from "../../lib/authHelpers";
 import { copy } from "../../lib/copy";
 import { canContribute } from "../../lib/authCache";
 import { ViewOnlyPage } from "../../components/ErrorPage";
-import { getIdFromRoute } from "../../lib/routeHelpers";
+import { getIdFromRoute, treeToLinkTo } from "../../lib/routeHelpers";
 import { PersonSharingSection } from "../../components/PersonSharing";
 import { PersonRelationsSection } from "../../components/PersonRelations";
 import { PersonDeletionSection } from "../../components/PersonDeletion";
@@ -103,7 +103,12 @@ export function view(
     <div>
       <Header isHome={false} />
       <main id="app" className="add-person-container">
-        <EditPersonPage form={form} personId={data.person.id} personName={data.person.name} />
+        <EditPersonPage
+          form={form}
+          personId={data.person.id}
+          personName={data.person.name}
+          linkTo={treeToLinkTo(route)}
+        />
       </main>
       <Footer />
     </div>
@@ -167,9 +172,10 @@ interface EditPersonPageProps {
   form: EditPersonForm;
   personId: number;
   personName: string;
+  linkTo: number | null;
 }
 
-const EditPersonPage = ({ form, personId, personName }: EditPersonPageProps) => (
+const EditPersonPage = ({ form, personId, personName, linkTo }: EditPersonPageProps) => (
   <div className="add-person-page">
     <div className="auth-card">
       <div className="auth-header">
@@ -273,7 +279,7 @@ const EditPersonPage = ({ form, personId, personName }: EditPersonPageProps) => 
         </div>
       </form>
 
-      <PersonRelationsSection personId={personId} personName={personName} />
+      <PersonRelationsSection personId={personId} personName={personName} linkTo={linkTo} />
 
       <PersonSharingSection personId={personId} personName={personName} />
 
