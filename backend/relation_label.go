@@ -29,6 +29,8 @@ var (
 	termParentSib   = genderedTerm{"uncle", "aunt", "aunt or uncle"}
 	termCousin      = genderedTerm{"cousin", "cousin", "cousin"}
 
+	termFormerPartner = genderedTerm{"former husband", "former wife", "former partner"}
+
 	termStepchild    = genderedTerm{"stepson", "stepdaughter", "stepchild"}
 	termStepparent   = genderedTerm{"stepfather", "stepmother", "stepparent"}
 	termStepsibling  = genderedTerm{"stepbrother", "stepsister", "stepsibling"}
@@ -77,6 +79,9 @@ func relationBetween(tx *vbolt.Tx, subject Person, target Person) (relationMatch
 	}
 	if containsId(subjectPartners, target.Id) {
 		return relationMatch{termPartner, GroupPartner}, true
+	}
+	if containsId(formerPartnersOf(tx, subject.Id), target.Id) {
+		return relationMatch{termFormerPartner, GroupExtended}, true
 	}
 	if containsId(SiblingsOf(tx, subject.Id), target.Id) {
 		return relationMatch{termSibling, GroupSibling}, true

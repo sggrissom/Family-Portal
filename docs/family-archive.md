@@ -60,7 +60,7 @@ Everything a person entered or decided:
   birth details, and whether the family has them as immediate or extended. An
   archive without that choice imports everyone as immediate
 - **measurements**, with the unit they were entered in
-- **relations** and **tags**
+- **relations**, former partners included, and **tags**
 - **moments**, with their note, tags and photos
 - **photos**, with title, description, dates, original filename, the people
   in them (including whether a person was auto-tagged) and their tags
@@ -215,7 +215,7 @@ An import always merges into the chosen family. There is one merge behaviour
 | measurement | same person, type and day, and the same value within 0.01 in imperial units |
 | moment | same person, date and description |
 | tag, place | same name, ignoring case |
-| relation | the edge exists, in either direction |
+| relation | the edge exists, in either direction. A pair already recorded as partners or former partners stays as the family has it |
 | interview | same person and day. Only answers it doesn't have are added |
 | activity, season, entry, event | same name, ignoring case, within its parent |
 | performance | same event, entry, time, round and opponent |

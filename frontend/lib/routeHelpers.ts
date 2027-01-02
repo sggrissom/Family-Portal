@@ -36,4 +36,7 @@ export const RELATION_OPTIONS: { value: number; label: string; gender: number | 
   { value: server.StatedPartner, label: "wife", gender: 1 },
   { value: server.StatedPartner, label: "husband", gender: 0 },
   { value: server.StatedPartner, label: "partner", gender: null },
+  { value: server.StatedFormerPartner, label: "former wife", gender: 1 },
+  { value: server.StatedFormerPartner, label: "former husband", gender: 0 },
+  { value: server.StatedFormerPartner, label: "former partner", gender: null },
 ];

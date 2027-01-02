@@ -13,6 +13,7 @@ import {
   CoAnchorState,
   CoAnchorSuggestion,
   syncCoAnchors,
+  isPartnership,
   syncPartnerChildren,
 } from "../../lib/relations";
 import { CoAnchorPicker } from "../../components/CoAnchorPicker";
@@ -176,7 +177,7 @@ async function onAddPersonClicked(form: AddPersonForm, event: Event) {
       stated: relation ? relation.value : server.StatedNone,
       anchorId: relation ? form.anchorId : 0,
       additionalAnchorIds: relation ? form.coAnchors.ids : [],
-      childIds: relation?.value === server.StatedPartner ? form.partnerChildren.ids : [],
+      childIds: isPartnership(relation?.value) ? form.partnerChildren.ids : [],
       ...(form.isPregnancy
         ? { birthTime: null, birthPlace: null, birthWeight: null, birthLength: null }
         : birth.details),

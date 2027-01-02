@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as server from "@app/server";
 import {
   childrenOf,
+  formerPartnersOf,
   coAnchorSuggestions,
   syncPartnerChildren,
   parentsOf,
@@ -22,6 +23,12 @@ const partner = (fromId: number, toId: number): server.Relation => ({
   fromId,
   toId,
   kind: server.RelationPartner,
+});
+const formerPartner = (fromId: number, toId: number): server.Relation => ({
+  id: nextId++,
+  fromId,
+  toId,
+  kind: server.RelationFormerPartner,
 });
 const sibling = (fromId: number, toId: number): server.Relation => ({
   id: nextId++,
@@ -45,6 +52,15 @@ describe("partnersOf", () => {
   it("is symmetric regardless of which side the edge was stored on", () => {
     expect(partnersOf(family, 1)).toEqual([2]);
     expect(partnersOf(family, 2)).toEqual([1]);
+  });
+});
+
+describe("formerPartnersOf", () => {
+  it("is symmetric and kept apart from partners", () => {
+    const relations = [...family, formerPartner(1, 5)];
+    expect(formerPartnersOf(relations, 1)).toEqual([5]);
+    expect(formerPartnersOf(relations, 5)).toEqual([1]);
+    expect(partnersOf(relations, 1)).toEqual([2]);
   });
 });
 
@@ -81,6 +97,18 @@ describe("coAnchorSuggestions", () => {
     const relations = [...family, partner(1, 5)];
     expect(coAnchorSuggestions(relations, server.StatedChild, 9, 1)).toEqual([
       { anchorId: 2, defaultChecked: false },
+      { anchorId: 5, defaultChecked: false },
+    ]);
+  });
+
+  it("offers a former partner as a child's other parent without preselecting them", () => {
+    expect(coAnchorSuggestions([...family, formerPartner(5, 1)], server.StatedChild, 9, 1)).toEqual(
+      [
+        { anchorId: 2, defaultChecked: true },
+        { anchorId: 5, defaultChecked: false },
+      ]
+    );
+    expect(coAnchorSuggestions([formerPartner(5, 1)], server.StatedChild, 9, 1)).toEqual([
       { anchorId: 5, defaultChecked: false },
     ]);
   });
@@ -144,5 +172,12 @@ describe("syncPartnerChildren", () => {
     syncPartnerChildren(state, relations, server.StatedPartner, 1);
     expect(state.ids).toEqual([3]);
     expect(syncPartnerChildren(state, relations, server.StatedSibling, 1)).toEqual([]);
+  });
+
+  it("ticks only the children missing a parent for a former partner", () => {
+    const state = { key: "", ids: [] as number[] };
+    const relations = [parentOf(1, 3), parentOf(2, 3), parentOf(1, 4)];
+    expect(syncPartnerChildren(state, relations, server.StatedFormerPartner, 1)).toEqual([3, 4]);
+    expect(state.ids).toEqual([4]);
   });
 });

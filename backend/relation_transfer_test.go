@@ -112,7 +112,7 @@ func TestImportRelationsSkipsUnmappedAndCollapsedPeople(t *testing.T) {
 }
 
 func TestParseRelationKindRoundTrip(t *testing.T) {
-	kinds := []RelationKind{RelationParent, RelationSibling, RelationPartner}
+	kinds := []RelationKind{RelationParent, RelationSibling, RelationPartner, RelationFormerPartner}
 	for _, kind := range kinds {
 		name := kind.exportName()
 		if name == "" {
