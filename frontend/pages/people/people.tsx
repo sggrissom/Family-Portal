@@ -1,15 +1,18 @@
 import * as preact from "preact";
 import * as vlens from "vlens";
 import * as rpc from "vlens/rpc";
+import { Network } from "lucide-preact";
 import * as server from "../../server";
 import * as auth from "../../lib/authCache";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { asHouseholdSees, chipOrder, splitFamily } from "../../lib/familyGroups";
+import { treeStart } from "../../lib/familyTree";
 import { copy } from "../../lib/copy";
-import { ADD_EXTENDED_ROUTE } from "../../lib/routeHelpers";
+import { ADD_EXTENDED_ROUTE, treePath } from "../../lib/routeHelpers";
 import { FamilySelect } from "../../components/FamilySelect";
 import { FormError } from "../../components/FormError";
+import { Icon } from "../../components/Icon";
 import { PageHeader } from "../../components/PageHeader";
 import { PersonSummary } from "../../components/PersonSummary";
 import "./people-styles";
@@ -17,6 +20,7 @@ import "./people-styles";
 type PeopleData = {
   people: server.Person[];
   households: server.HouseholdPeople[];
+  treeStart: number | null;
 };
 
 async function load(): Promise<rpc.Response<PeopleData>> {
@@ -25,11 +29,14 @@ async function load(): Promise<rpc.Response<PeopleData>> {
     server.ListHouseholdPeople({}),
   ]);
   if (!roster || !own) return [null, rosterErr || ownErr];
+  const people = roster.people ?? [];
+  const relations = roster.relations ?? [];
+  const viewer = auth.getAuth();
+  const familyId = viewer?.familyId ?? 0;
   return rpc.ok({
-    people: chipOrder(roster.people ?? [], roster.relations ?? [], auth.getAuth()?.familyId ?? 0, {
-      includeUnborn: true,
-    }),
+    people: chipOrder(people, relations, familyId, { includeUnborn: true }),
     households: own.households,
+    treeStart: treeStart(people, relations, familyId, viewer?.personId ?? 0),
   });
 }
 
@@ -48,7 +55,7 @@ type PeopleState = {
 const usePeople = vlens.declareHook(
   (): PeopleState => ({
     loaded: null,
-    data: { people: [], households: [] },
+    data: { people: [], households: [], treeStart: null },
     moving: false,
     familyId: 0,
     selected: [],
@@ -76,6 +83,11 @@ export function view(route: string, prefix: string, data: PeopleData): preact.Co
       <Header isHome={false} />
       <main id="app" className="people-page">
         <PageHeader title={copy.people.title} lede={copy.people.lede}>
+          {!state.moving && state.data.treeStart && (
+            <a className="btn btn-secondary" href={treePath(state.data.treeStart)}>
+              <Icon symbol={Network} /> {copy.tree.title}
+            </a>
+          )}
           {movableHouseholds(state.data).length > 0 && (
             <button
               type="button"

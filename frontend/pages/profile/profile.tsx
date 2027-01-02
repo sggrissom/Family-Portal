@@ -1,4 +1,4 @@
-import { Baby, BookOpen, Palette, Pencil, Trophy } from "lucide-preact";
+import { Baby, BookOpen, Network, Palette, Pencil, Trophy } from "lucide-preact";
 import { Icon } from "../../components/Icon";
 import * as preact from "preact";
 import * as vlens from "vlens";
@@ -28,7 +28,7 @@ import { interviewsById, shortQuestion } from "../../lib/interviews";
 import { currentVisit } from "../../lib/memories";
 import { ProfileTab as Tab, PROFILE_TABS, profileTabs, shownTab } from "../../lib/profileTabs";
 import { usePhotoStatus } from "../../hooks/usePhotoStatus";
-import { getIdFromRoute } from "../../lib/routeHelpers";
+import { getIdFromRoute, treePath } from "../../lib/routeHelpers";
 import {
   diedBefore,
   isYearOnly,
@@ -324,6 +324,9 @@ const ProfileHeader = ({
         )}
         <a href="/books" className="btn btn-secondary">
           <Icon symbol={BookOpen} /> Books
+        </a>
+        <a href={treePath(person.id)} className="btn btn-secondary">
+          <Icon symbol={Network} /> {copy.tree.open}
         </a>
         {canContribute(person.familyId) && (
           <button

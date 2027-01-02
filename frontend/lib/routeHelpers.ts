@@ -11,6 +11,8 @@ export function getIdFromRoute(route: string, position: number = 2): number | nu
 
 export const ADD_EXTENDED_ROUTE = "/add-person?group=extended";
 
+export const treePath = (personId: number) => `/tree/${personId}`;
+
 export function addsExtended(route: string): boolean {
   return new URLSearchParams(route.split("?")[1] ?? "").get("group") === "extended";
 }

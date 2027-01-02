@@ -361,6 +361,7 @@ block(`
 
   .profile-actions > * {
     flex: 1;
+    white-space: nowrap;
   }
 }
 `);

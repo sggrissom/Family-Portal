@@ -15,7 +15,7 @@ const OLDER_TITLE = "Earlier generations";
 const LONE_GENERATION_TITLE = "Family";
 const UNLINKED_TITLE = "Not linked yet";
 
-function byAge(a: server.Person, b: server.Person): number {
+export function byAge(a: server.Person, b: server.Person): number {
   return byBirth(a, b) || a.name.localeCompare(b.name);
 }
 
