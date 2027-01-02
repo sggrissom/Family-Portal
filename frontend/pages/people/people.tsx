@@ -1,21 +1,17 @@
 import * as preact from "preact";
 import * as vlens from "vlens";
 import * as rpc from "vlens/rpc";
-import { Baby } from "lucide-preact";
 import * as server from "../../server";
 import * as auth from "../../lib/authCache";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { asHouseholdSees, chipOrder, splitFamily } from "../../lib/familyGroups";
-import { personAgeNote } from "../../lib/statedDate";
 import { copy } from "../../lib/copy";
 import { ADD_EXTENDED_ROUTE } from "../../lib/routeHelpers";
 import { FamilySelect } from "../../components/FamilySelect";
 import { FormError } from "../../components/FormError";
-import { Icon } from "../../components/Icon";
 import { PageHeader } from "../../components/PageHeader";
-import { initial } from "../../components/PersonChips";
-import { ProfileImage } from "../../components/ResponsiveImage";
+import { PersonSummary } from "../../components/PersonSummary";
 import "./people-styles";
 
 type PeopleData = {
@@ -226,35 +222,6 @@ const Group = ({
         </ul>
       )}
     </section>
-  );
-};
-
-const PersonSummary = ({ person }: { person: server.Person }) => {
-  const today = new Date();
-  const age = personAgeNote(person, today);
-  return (
-    <>
-      <span className="people-avatar" aria-hidden="true">
-        {person.profilePhotoId ? (
-          <ProfileImage
-            photoId={person.profilePhotoId}
-            alt=""
-            loading="lazy"
-            cropX={person.profileCropX}
-            cropY={person.profileCropY}
-            cropScale={person.profileCropScale}
-          />
-        ) : person.isPregnancy ? (
-          <Icon symbol={Baby} />
-        ) : (
-          initial(person.name)
-        )}
-      </span>
-      <span className="people-who">
-        <strong>{person.name}</strong>
-        <span>{[person.relationship, age].filter(Boolean).join(" · ")}</span>
-      </span>
-    </>
   );
 };
 
