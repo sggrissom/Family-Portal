@@ -364,6 +364,7 @@ func personRelations(tx *vbolt.Tx, user User, person Person) GetPersonRelationsR
 		Relations:  []RelationView{},
 		Manageable: CanAccessFamily(tx, user, person.FamilyId, AccessContribute),
 	}
+	namer := newRelationNamer(tx, person)
 	stated := make(map[int]bool)
 	for _, row := range GetPersonRelationsTx(tx, person.Id) {
 		otherId := row.ToId
@@ -379,7 +380,7 @@ func personRelations(tx *vbolt.Tx, user User, person Person) GetPersonRelationsR
 			Id:         row.Id,
 			PersonId:   other.Id,
 			PersonName: other.Name,
-			Label:      RelationLabel(tx, person, other),
+			Label:      namer.label(other),
 			Stored:     true,
 		})
 	}
@@ -387,7 +388,7 @@ func personRelations(tx *vbolt.Tx, user User, person Person) GetPersonRelationsR
 		if other.Id == person.Id || stated[other.Id] {
 			continue
 		}
-		label := RelationLabel(tx, person, other)
+		label := namer.label(other)
 		if label == "" {
 			continue
 		}
@@ -433,8 +434,9 @@ func GetRelationLabels(ctx *vbeam.Context, req GetRelationLabelsRequest) (resp G
 
 	resp.SubjectId = subject.Id
 	resp.Labels = []RelationLabelEntry{}
+	namer := newRelationNamer(ctx.Tx, subject)
 	for _, person := range GetVisiblePeople(ctx.Tx, user) {
-		match, found := relationBetween(ctx.Tx, subject, person)
+		match, found := namer.match(person)
 		if !found {
 			continue
 		}

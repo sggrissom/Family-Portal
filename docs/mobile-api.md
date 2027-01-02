@@ -950,6 +950,10 @@ arrive either way round. Every other word the app shows — grandmother, cousin,
 stepson, sister-in-law — is the server walking those edges, never something a
 client derives.
 
+Names reach as far as great-grandparents and great-grandchildren, great-aunts
+and great-uncles, and grandnieces and grandnephews; anyone further out has no
+label. When two names fit, the closer one is sent.
+
 **Direction rides on the wire.** `AddPerson` and `AddRelation` take `stated`
 (`StatedRelation`: none 0, child 1, parent 2, sibling 3, partner 4, former
 partner 5), which names what the *new or subject* person is to `anchorId`. The
