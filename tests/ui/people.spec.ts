@@ -198,6 +198,63 @@ test("the add form starts from where it was opened", async ({ page }) => {
   });
 });
 
+test("a relative is added and edited without an exact birth date", async ({ page }) => {
+  await page.goto("/create-account");
+  await page.getByLabel("Full Name").fill("Birth Parent");
+  await page.getByLabel("Email Address").fill(`ui-birth-${Date.now()}@family-portal.invalid`);
+  await page.getByLabel("Password", { exact: true }).fill("ui-portal-password");
+  await page.getByLabel("Confirm Password").fill("ui-portal-password");
+  await page.getByLabel("Birthday").fill("1988-02-01");
+  await page.getByRole("button", { name: "Create Account" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  const inexact = page.getByRole("button", { name: "I don't know the exact date" });
+  const known = page.getByLabel("How exactly you know it");
+  const gran = group(page, "Extended family").getByRole("link", { name: /Gran/ });
+  const header = page.locator(".profile-header");
+
+  await test.step("add someone born around a year", async () => {
+    await page.getByRole("link", { name: "Explore", exact: true }).first().click();
+    await page
+      .getByRole("navigation", { name: "Explore" })
+      .getByRole("link", { name: "People" })
+      .click();
+    await group(page, "Extended family").getByRole("link", { name: "Add person" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Gran");
+    await expect(page.getByLabel("Birthday")).toHaveAttribute("type", "date");
+    await inexact.click();
+    await known.selectOption({ label: "Around a year" });
+    await page.getByLabel("Year", { exact: true }).fill("1950");
+    await page.getByRole("button", { name: "Add Family Member" }).click();
+    await expect(page).toHaveURL(/\/people$/);
+    await expect(gran).toContainText("Born 1950");
+  });
+
+  await test.step("the profile says what was said, and edit opens on it", async () => {
+    await gran.click();
+    await expect(header).toContainText("Born 1950");
+    await page.locator('a[href^="/edit-person/"]').first().click();
+    await expect(known.locator("option:checked")).toHaveText("Around a year");
+    await expect(page.getByLabel("Year", { exact: true })).toHaveValue("1950");
+  });
+
+  await test.step("a month and year reads as an age", async () => {
+    await known.selectOption({ label: "Month and year" });
+    await page.getByLabel("Month", { exact: true }).selectOption({ label: "May" });
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(header).toContainText(/\d+ years · born May 1950/);
+  });
+
+  await test.step("unknown shows nothing", async () => {
+    await page.locator('a[href^="/edit-person/"]').first().click();
+    await known.selectOption({ label: "Unknown" });
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(page).toHaveURL(/\/profile\/\d+$/);
+    await expect(header).toContainText("Gran");
+    await expect(header).not.toContainText(/born|years|0001/i);
+  });
+});
+
 test("Home shows immediate people and leads to the rest", async ({ browser, page }) => {
   const signUp = async (on: Page, name: string, familyCode = "") => {
     const signup = await on.request.post("/api/signup", {

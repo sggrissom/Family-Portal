@@ -29,6 +29,17 @@ const atAge = (years: string) => ({
 const sent = (result: ReturnType<typeof whenSubmit>) =>
   "recordTime" in result ? result.recordTime : result.problem;
 
+describe("the age of someone without a birthday", () => {
+  const undated = { ...alice, birthday: "0001-01-01T00:00:00Z" };
+
+  it("can't date a measurement, and previews no made-up year", () => {
+    const measured = Object.assign(newWhenField("measurement", [undated]), atAge("7"));
+    expect(sent(whenSubmit(measured, now))).toBe("Add a birthday to date this by age");
+    const photo = Object.assign(newWhenField("photo", [undated]), atAge("7"));
+    expect(JSON.stringify(whenPreview(photo, now))).not.toMatch(/0007|Matches|Based on/);
+  });
+});
+
 describe("whenSubmit", () => {
   it("dates a measurement by the measured person's own age", () => {
     const field = newWhenField("measurement", [alice]);
