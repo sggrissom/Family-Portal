@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as server from "@app/server";
-import { familyTree, treeStart } from "@app/lib/familyTree";
+import { familyTree, offTree, treeStart } from "@app/lib/familyTree";
 
 const edge =
   (kind: server.RelationKind) =>
@@ -163,6 +163,65 @@ describe("familyTree", () => {
     const people = [dad, mom, ann];
     expect(drawn(ann.id, people, cycle)).toMatchObject({ above: [["Mom", []]], children: ["Dad"] });
     expect(drawn(dad.id, people, cycle)).toMatchObject({ above: [["Ann", []]], children: ["Mom"] });
+  });
+});
+
+describe("offTree", () => {
+  const cousin = person(9, "Theo", "2018-01-01");
+  const opal = person(10, "Opal", "");
+
+  function off(
+    centerId: number,
+    people: server.Person[],
+    relations: server.Relation[],
+    labels: [number, string][]
+  ) {
+    const { alsoRelated, notConnected } = offTree(centerId, people, relations, new Map(labels));
+    return { alsoRelated: names(alsoRelated), notConnected: names(notConnected) };
+  }
+
+  it("keeps a cousin whose connecting aunt is hidden", () => {
+    const hiddenAunt = [...household, parent(50, 9), sibling(50, 2)];
+    expect(off(ann.id, [cousin, ...everyone], hiddenAunt, [[9, "cousin"]])).toEqual({
+      alsoRelated: ["Theo"],
+      notConnected: ["Sam"],
+    });
+  });
+
+  it("leaves out anyone visible edges reach, drawn or not", () => {
+    const aunt = person(11, "Kate", "1984-01-01");
+    const relations = [...household, sibling(11, 2), parent(11, 9), partner(8, 11)];
+    const labels: [number, string][] = [
+      [11, "aunt"],
+      [9, "cousin"],
+    ];
+    expect(off(ann.id, [cousin, aunt, ...everyone], relations, labels)).toEqual({
+      alsoRelated: [],
+      notConnected: [],
+    });
+  });
+
+  it("lists people with no visible relation as not connected, unknown birth dates last", () => {
+    expect(off(ann.id, [opal, cousin, sam, ann], [parent(50, 10), sibling(9, 9)], [])).toEqual({
+      alsoRelated: [],
+      notConnected: ["Sam", "Theo", "Opal"],
+    });
+  });
+
+  it("does not call someone related to another visible person not connected", () => {
+    expect(off(ann.id, [ann, sam, gran], [parent(5, 8)], [])).toEqual({
+      alsoRelated: [],
+      notConnected: [],
+    });
+  });
+
+  it("does not call someone labelled as the viewer's relative not connected", () => {
+    const nephew = { ...cousin, relationship: "nephew" };
+    expect(off(ann.id, [ann, nephew], [], [])).toEqual({ alsoRelated: [], notConnected: [] });
+  });
+
+  it("never lists the person in the center", () => {
+    expect(off(ann.id, [ann, ben], [], [])).toEqual({ alsoRelated: [], notConnected: ["Ben"] });
   });
 });
 
