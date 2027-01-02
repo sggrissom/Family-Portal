@@ -32,6 +32,14 @@ _Avoid_: Close family, nuclear family, everyday people
 Everyone else the household keeps a record of or has been shown. Their records are just as complete and findable; they are only not shown by default. The same person can be immediate in one household and extended in another.
 _Avoid_: Archived people, hidden people, linked household (a different thing)
 
+**Birth date**:
+When a person was born, as exactly as the family knows it: a full date, a month and year, a year, around a year, or unknown. Only a full date is a birthday.
+_Avoid_: Birthday (when the day isn't known), estimated birthday
+
+**Former partner**:
+Someone a person was once married to or with. They are still a parent to any children they share, but not a stepparent or in-law to anyone else's.
+_Avoid_: Ex, ex-husband, ex-wife
+
 **Linked household**:
 Another household that has agreed to show this one some of its people, read-only.
 _Avoid_: Extended family, connected family

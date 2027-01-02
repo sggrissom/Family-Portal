@@ -5,9 +5,9 @@ then records her daughter's height. The same children should be one tap away
 as yesterday. Later she can find a clip of herself at that age, compare two
 cousins, or give her brother a copy of his childhood memories.
 
-Start with sections 1 and 2, which are settled; the delivery
-order is at the end of section 2. Sections 3–5 add ways to browse the existing record.
-Sections 6–7 propose a later handoff workflow. Sections 3–7 are direction only
+Sections 1 and 2 are done. Section 3 is settled and next, with its delivery
+order at the end. Sections 4–5 add more ways to browse the existing record.
+Sections 6–7 propose a later handoff workflow. Sections 4–7 are direction only
 and each needs its own design session. Recording a relative's history works
 even if they never sign up.
 
@@ -22,31 +22,31 @@ household, shared by all its members. The app never infers the group from age,
 generation, residence, a stated relation or changes to the tree. Changing it
 leaves ownership, permissions, relationships and records untouched.
 
-- [ ] Add an `Extended` flag to the household's [PersonFamily](../../backend/person_family.go)
+- [x] Add an `Extended` flag to the household's [PersonFamily](../../backend/person_family.go)
   row. Version its packed representation, preserve the retired field when
   decoding, and read older rows as immediate. Editing a relationship or
   ensuring a row keeps the existing choice.
-- [ ] Mark each person in the roster API as immediate or extended for the
+- [x] Mark each person in the roster API as immediate or extended for the
   signed-in user, and keep returning the full authorized roster. The primary
   household's choice wins for anyone on its roster. Anyone else is immediate
   if any other household the user belongs to has them as immediate. The People
   page also needs each household's own choice.
-- [ ] Carry the choice in the family archive's Records. A new person arrives
+- [x] Carry the choice in the family archive's Records. A new person arrives
   with the archived choice, a matched person keeps the household's current
   one, and older archives import as immediate. Linked people stay out.
-- [ ] When merging two people, keep the surviving person's group. Take the
+- [x] When merging two people, keep the surviving person's group. Take the
   other's only in households where the survivor had no roster row.
-- [ ] Add a People page with Immediate and Extended sections that link to
+- [x] Add a People page with Immediate and Extended sections that link to
   profiles. Admins can move people there, one at a time or in bulk. It ships
   before Home hides anyone, because Home's strip is the main way to reach a
   profile today.
-- [ ] Show the choice when adding a person, preselected as extended when opened
+- [x] Show the choice when adding a person, preselected as extended when opened
   from the extended list and immediate everywhere else. Contributors can set
   it while adding; only admins can move existing people.
-- [ ] Ask when accepting a family link: “Show people they share on your Home?”,
+- [x] Ask when accepting a family link: “Show people they share on your Home?”,
   preselected yes. Store the answer on the link and apply it to everyone shared
   through it later. Individual people can still be moved.
-- [ ] Say “linked households” instead of “extended family” in
+- [x] Say “linked households” instead of “extended family” in
   [the permissions doc](../permissions.md).
 
 On release everyone already recorded stays immediate. The People page offers
@@ -60,22 +60,22 @@ Home.
 
 ## 2. Keep Home and entry fast
 
-- [ ] Filter [GetDashboard](../../backend/dashboard.go) on the server, selecting
+- [x] Filter [GetDashboard](../../backend/dashboard.go) on the server, selecting
   eligible records before ranking, counting or limiting. Avoid building a full
   timeline for everyone just to discard most of it. Keep returning all people,
   each marked, so names on group photos still resolve.
-- [ ] Let the [dashboard](../../frontend/pages/dashboard/dashboard.tsx) request
+- [x] Let the [dashboard](../../frontend/pages/dashboard/dashboard.tsx) request
   Home-only results from `GetMemories`. Explore uses the same call and stays
   unfiltered.
-- [ ] Show only immediate people in Home's strip, ending with a **More family**
+- [x] Show only immediate people in Home's strip, ending with a **More family**
   link to the People page. If nobody is immediate, replace the strip with a
   “Choose who appears here” card for admins and the plain link for others.
-- [ ] Use the same defaults in web and iOS pickers: immediate people first, with
+- [x] Use the same defaults in web and iOS pickers: immediate people first, with
   **More family** and search for the rest. Preserve existing tags on edit,
   including hidden selections. Adding from an extended person's profile
   preselects them if writable. Remember only immediate people as the last
   person picked.
-- [ ] Document the additive API changes in [the mobile contract](../mobile-api.md).
+- [x] Document the additive API changes in [the mobile contract](../mobile-api.md).
   Check widgets, cached rosters and dashboards after a choice changes. Until
   updated, older iOS versions show everyone in the strip and unfiltered
   featured memories.
@@ -113,19 +113,104 @@ capped; revisit it if a real import crowds Home.
 
 ## 3. Browse relatives without requiring exact dates
 
-- [ ] Support unknown, approximate, year-only and month-only birth dates.
-  Preserve exact dates for existing people. Allow deceased status without
-  requiring a death date. Suppress active reminders for deceased relatives.
-  Audit age labels, sorting, growth curves, interviews, exports and iOS
-  decoding before relaxing validation. Never invent a January 1 birthday.
-- [ ] Build a tree under People using the existing [parent, partner and sibling edges](../../backend/relation.go).
-  Center on a selected person, expand branches on demand and keep a list
-  alternative for phones. Handle missing parents, disconnected people,
-  repeated paths and cycles. Only show authorized people and edges.
-  Opening a relative leads to their profile, media and comparisons.
+Settled. A [birth date](../../GLOSSARY.md) can be a full date, a month and
+year, a year, around a year, or unknown, for anyone in the household. Ranges
+and birthdays without a year are left out. Never invent a January 1 birthday.
 
-Check that adding a younger cousin leaves the Home order stable. A grandparent
-with no birthday can appear in a photo and the tree without a fabricated age.
+### Birth dates
+
+- [ ] Store the stated birth date on [Person](../../backend/person.go) beside
+  the birthday, and version its packed representation. Leave `birthday` empty
+  unless the date is full, since most code already treats that as unknown.
+  Read existing people as full dates. An expected baby still needs a due date,
+  and the first person added at signup still needs a full birthday.
+- [ ] When an older client saves someone whose stored birth date is not full,
+  keep the stored one and ignore the date sent. The iOS edit screen fills a
+  missing birthday with today.
+- [ ] Open the person form on a full date, with “I don't know the exact date”
+  beside it.
+- [ ] Show “Born 1950” on the profile and People page, and “about 7” on a photo
+  or moment. A month and year reads as a normal age past two. Unknown shows
+  nothing.
+- [ ] Require a full birthday for reminders, History's birthday markers, growth
+  percentiles and the chart, Same Age, first-year books, birthday interviews,
+  and birth time, weight and length. Say “add a full birthday” where someone
+  would look for them. If a full date becomes less exact, saved weights and
+  lengths stay as ordinary measurements.
+- [ ] Let moments and photos be dated by age from a month or year, resolving to
+  the wider span. Around a year resolves like that year, marked as an estimate.
+  Measurements and interviews still need a full birthday, because they
+  [store a day](../adr/0002-measurements-store-a-day.md).
+- [ ] Within a generation, sort by the earliest day the birth date allows, with
+  unknown last. Today a missing birthday sorts as the oldest.
+- [ ] Carry birth dates in the family archive. Match a person on name, gender
+  and the same stated birth date, counting unknown as equal to unknown. If more
+  than one person could match on either side, create them separately and say so
+  in the import report. Older archives import as full dates.
+- [ ] When merging two people, keep the survivor's birth date unless it is
+  unknown and the other's is not.
+
+### People who have died
+
+- [ ] Add a mark that someone has died, with an optional date in the same five
+  forms that cannot be before the birth. Anyone who can edit the person can set
+  it, and linked households see it wherever they see the person.
+- [ ] Show “1931–2004”, stop their age at death, and end birthday, measuring and
+  interview prompts. Nobody can claim them when joining by invite. Records
+  dated after the death are allowed and show no age. Past interviews can still
+  be imported.
+- [ ] Leave everything else alone: their records, tagging, On This Day,
+  childhood birthdays in History, and their place on Home if immediate.
+- [ ] On the public family page, show no age or years for someone who has died,
+  and no age for an incomplete birth date.
+- [ ] Carry the mark and date in the family archive. Older archives import with
+  nobody marked.
+
+### Relationships
+
+- [ ] Add [former partner](../../GLOSSARY.md) as a relation kind, chosen when
+  adding someone or by changing a partner on the profile. It reads “former
+  wife”. It brings in no step-relations or in-laws and leaves shared children's
+  parents untouched. A late wife is still “wife”. Carry it in the archive.
+- [ ] Extend [labels](../../backend/relation_label.go) to great-grandparents and
+  great-grandchildren, great-aunts and great-uncles, and grandnieces and
+  grandnephews. Anyone further out has no label. Adoptive and half relations
+  are not distinguished.
+
+### Family tree
+
+- [ ] Add a page at `/tree/<person>`, opened from a **Family tree** button on
+  People and **See in tree** on each profile. The button starts on the viewer's
+  own person, or the first immediate child if they are not linked to one.
+- [ ] Center one person, with parents and grandparents above, siblings and
+  partners beside, and children below. Tapping a relative re-centers on them
+  and Back retraces the steps. Tapping the centered person opens their profile.
+  The same layout serves phones, so there is no separate list.
+- [ ] Give contributors **Add parent**, **Add partner**, **Add sibling** and
+  **Add child** around the centered person, opening the existing form with the
+  relation filled in. Correcting or removing a relation stays on the profile.
+- [ ] Only show authorized people and edges. Leave no gap or placeholder for
+  anyone else. List labelled relatives the tree cannot reach under **Also
+  related**, and people with no relations under **Not connected yet**, where
+  contributors can link them.
+
+Test a grandmother with no birthday: she appears in a photo and the tree with
+no age, and sorts after her dated siblings. Rename her from the current iOS
+version and her birth date stays unknown. Import the same archive twice and get
+one of her; with two undated people of the same name and gender, nobody is
+merged. Divorce a brother and his wife: she stops being a sister-in-law and
+their children keep both parents. Share a cousin without the connecting aunt
+and find the cousin under Also related. Add a younger cousin and check that
+Home's order is unchanged. A parent cycle still draws.
+
+Deliver in this order, server before iOS:
+
+1. Incomplete birth dates on the server, with the guard for older iOS versions
+2. Entering and showing them on web
+3. People who have died
+4. Former partners and the longer labels
+5. The web tree
+6. iOS, in its own repository: dates, death and former partners, then the tree
 
 ## 4. Organize home videos and clips
 

@@ -11,6 +11,8 @@ proposals are kept in [Not planned](not-planned.md).
 
 ## Feature proposals
 
+- [Extended family](plans/extended-family.md) — incomplete birth dates, people
+  who have died and a family tree come next.
 - [Video clips](plans/video-clips.md) — save multiple highlights from one
   recording, starting with manual selection on web and iOS.
 
@@ -39,9 +41,6 @@ entity" means the checklist in
   competition from photos close together in time, with shared people and places
   as supporting evidence. The family accepts, edits or dismisses; nothing
   becomes a record automatically.
-- **In memoriam.** Mark someone as passed without deleting them.
-- **Family tree view.** Relations are already a graph with derived labels;
-  drawing it is mostly frontend work.
 - **Pregnancy record.** `IsPregnancy` exists with nothing to record against it.
 
 ## Adding a new domain entity
