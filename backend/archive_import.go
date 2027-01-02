@@ -13,9 +13,23 @@ import (
 	"go.hasen.dev/vbolt"
 )
 
-// archiveFormatVersion is written into every export. Files from before it
-// existed carry none and are read as version 1.
-const archiveFormatVersion = 1
+// archiveFormatVersion is the newest version this site reads. Files from
+// before versions existed carry none and are read as version 1. Version 2 is
+// version 1 with a death in it: sites that only read version 1 would drop the
+// death without saying so.
+const archiveFormatVersion = 2
+
+// writtenVersion is the oldest version that says everything in the records, so
+// an archive without deaths still imports on older sites.
+func (r archiveRecords) writtenVersion() int {
+	for _, person := range r.People {
+		if person.Died {
+			return 2
+		}
+	}
+	return 1
+}
+
 const maxArchiveRecordsBytes = 64 << 20
 
 var errArchiveRecordsTooLarge = fmt.Errorf("Family Record data can be at most %s before compression.", formatBytes(maxArchiveRecordsBytes))
@@ -144,7 +158,7 @@ func readArchiveRecords(data []byte) (archive familyArchive, err error) {
 		return archive, errUnreadableArchive
 	}
 	switch {
-	case header.FormatVersion <= 1:
+	case header.FormatVersion <= archiveFormatVersion:
 		archive.archiveRecords, err = readArchiveV1(data)
 		if err == nil && header.FormatVersion == 0 {
 			archive.warnings = markLegacyPregnancies(archive.People)
@@ -158,7 +172,7 @@ func readArchiveRecords(data []byte) (archive familyArchive, err error) {
 	return archive, validateImportData(archive.archiveRecords)
 }
 
-// readArchiveV1 reads version 1, whose people and measurements keep the
+// readArchiveV1 reads versions 1 and 2, whose people and measurements keep the
 // capitalised Id, FamilyId and PersonId keys.
 func readArchiveV1(data []byte) (records archiveRecords, err error) {
 	if json.Unmarshal(data, &records) != nil {

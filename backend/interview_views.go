@@ -34,7 +34,7 @@ func sortInterviewsByDate(interviews []Interview) {
 // interviewDue reports the occasion a child's interview is due for: near a
 // date in the family's cadence, with no interview in the last ten months.
 func interviewDue(person Person, interviews []Interview, today time.Time, cadence InterviewCadence) (time.Time, bool) {
-	if person.IsPregnancy || person.Birthday.IsZero() {
+	if person.Died || person.IsPregnancy || person.Birthday.IsZero() {
 		return time.Time{}, false
 	}
 	today = dayStart(today)
@@ -130,10 +130,10 @@ type GetFamilyInterviewsResponse struct {
 	People []FamilyInterviewRow `json:"people"`
 }
 
-// bornWithin reports whether the person is under years old, counting from the
-// earliest day their birth date allows.
+// bornWithin reports whether the person is under years old, or was when they
+// died, counting from the earliest day their birth date allows.
 func bornWithin(person Person, years int, today time.Time) bool {
-	months, _, ok := person.birth().AgeAt(today)
+	months, _, ok := person.birth().AgeAt(person.lastAgedDay(today))
 	return ok && months < years*12
 }
 

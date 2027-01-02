@@ -44,7 +44,7 @@ func claimablePeople(tx *vbolt.Tx, familyId int, now time.Time) (people []Person
 		}
 	}
 	for _, person := range GetFamilyOwnPeople(tx, familyId) {
-		if person.IsPregnancy || claimed[person.Id] || !knownAdult(person, now) {
+		if person.Died || person.IsPregnancy || claimed[person.Id] || !knownAdult(person, now) {
 			continue
 		}
 		people = append(people, person)

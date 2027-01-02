@@ -271,7 +271,7 @@ func GetArchiveExportSizes(ctx *vbeam.Context, req GetArchiveExportSizesRequest)
 }
 
 func buildExportData(tx *vbolt.Tx, familyId int) (archiveRecords, error) {
-	exportData := archiveRecords{FormatVersion: archiveFormatVersion}
+	exportData := archiveRecords{}
 
 	tags := getTagsByFamily(tx, familyId)
 	tagIdToName := make(map[int]string, len(tags))
@@ -283,6 +283,7 @@ func buildExportData(tx *vbolt.Tx, familyId int) (archiveRecords, error) {
 	people := GetFamilyOwnPeople(tx, familyId)
 	recorderOf := exportRecorders(tx)
 	exportData.People = exportPeople(tx, familyId, people)
+	exportData.FormatVersion = exportData.writtenVersion()
 	heights, weights := exportMeasurements(tx, familyId, people, recorderOf)
 
 	exportMilestones := buildMilestoneExport(tx, familyId, people, tagIdToName, recorderOf)

@@ -1144,6 +1144,38 @@ are refused with "Add a full birthday to date this by age".
 source's isn't. The target then takes the source's `statedBirth`, `birthday` and
 `isPregnancy`, and records dated by the target's age are placed again.
 
+### Deaths
+
+`Person.died` marks someone who has died, and `Person.statedDeath` is the date,
+in the same `{kind, value}` forms as `statedBirth`. It is `"unknown"` with
+`died: true` when the family doesn't know when, and always `"unknown"` with
+`died: false`. Everyone who can see the person gets both, linked households
+included.
+
+`AddPersonRequest` and `UpdatePersonRequest` take optional `died` and
+`statedDeath`. **Absence leaves the stored value alone**, so a build that
+predates them never clears a mark. `died: false` clears the date too, and a
+`statedDeath` for someone not marked as died is ignored. The date can't be in
+the future or wholly before the birth date, and someone flagged `isPregnancy`
+can't be marked.
+
+- `age` is the age at death: `"73 years"`, `"about 73 years"` when the dates
+  leave a year's doubt, or `""` if either date is unknown or a small child's age
+  can't be told. Don't show it as a current age. Show the years known instead,
+  `1931–2004`; the web says "Born 1931, has died", "Died 2004" or "Has died"
+  when one or both are missing.
+- A record dated after the last day `statedDeath` allows has no age. Server
+  ages there are `-1`, as without a birthday. With an unknown death date, ages
+  on records stay.
+- `GetDashboard` has no birthday, measuring or interview nudges for them, and
+  `GetFamilyInterviews` never marks them `due`. They can't be claimed by invite.
+  The public family page gives no age, without publishing again.
+- `MergePeople` keeps the target's death. If it has none, or has no date for it,
+  the target takes the source's. A date that would put the death before the birth
+  is left out.
+- Everything else is unchanged: `extended`, permissions, records, tagging,
+  memories and On This Day. Birthdays shown in a history stop at the death.
+
 ### Birth details
 
 `AddPersonRequest` and `UpdatePersonRequest` take optional `birthTime`
@@ -1499,7 +1531,7 @@ roster or deleting a photo drops them from it right away.
 - `GetFamilyPageSettings { familyId }` needs contribute access (0 means the
   primary family). It returns what is published, or defaults if nothing is,
   plus `people`: the roster with each person's `ageYears` (null for
-  pregnancies and anyone without a full birthday) and usable profile photo. `canEdit` is
+  pregnancies, anyone without a full birthday and anyone who has died) and usable profile photo. `canEdit` is
   true for admins.
 - `PublishFamilyPage { familyId, settings }` and `UnpublishFamilyPage
   { familyId }` need admin access, and both return the same view. The slug is 3
@@ -1508,7 +1540,7 @@ roster or deleting a photo drops them from it right away.
   once (20 at most). A blank shown name becomes the person's first name.
   `showAge` publishes a whole-years age and never the birth date. The
   age disappears, without publishing again, once the person no longer has a full
-  birthday. Photos must be
+  birthday or is marked as having died. Photos must be
   finished, non-video images owned by this family. Publishing again replaces
   the snapshot, and a new slug frees the old one at once. Unpublishing deletes
   the page.

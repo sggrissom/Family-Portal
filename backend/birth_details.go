@@ -123,11 +123,11 @@ func importedBirthDetails(in ImportPerson) (birthTime string, birthPlace string)
 	return
 }
 
-// fillBirthDetails adds an imported time or place to a person who has none,
-// and never overwrites one already recorded.
-func fillBirthDetails(tx *vbolt.Tx, person Person, in ImportPerson) {
+// fillMissingDetails adds an imported birth time, birth place or death to a
+// person who has none, and never overwrites one already recorded.
+func fillMissingDetails(tx *vbolt.Tx, person Person, in ImportPerson) {
 	birthTime, birthPlace := importedBirthDetails(in)
-	changed := false
+	changed := person.takeDeath(in.withDates(Person{}))
 	if person.BirthTime == "" && birthTime != "" {
 		person.BirthTime = birthTime
 		changed = true

@@ -495,7 +495,10 @@ func (rt RecordTime) AgeMonthsFor(person Person) (from, to int, ok bool) {
 	}
 	start, _, _, _ := parseCivil(rt.Start)
 	end, _, _, _ := parseCivil(rt.End)
-	return ageInMonths(birthday, start.Time()), ageInMonths(birthday, end.addDays(-1).Time()) + 1, true
+	if person.diedBefore(start.Time()) {
+		return 0, 0, false
+	}
+	return ageInMonths(birthday, start.Time()), ageInMonths(birthday, person.lastAgedDay(end.addDays(-1).Time())) + 1, true
 }
 
 // Years lists the calendar years rt's range touches, at most limit of them.
