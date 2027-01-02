@@ -14,6 +14,10 @@ _Avoid_: Milestone (in anything people read), event, entry
 A person's height or weight on a day.
 _Avoid_: Growth record, growth data, checkup
 
+**Quick add**:
+Recording one moment or measurement for one person by writing or dictating a sentence, with the person, date and kind suggested from its words and shown before saving.
+_Avoid_: Quick entry, smart entry, capture
+
 **Record time**:
 When the family says something happened: a day, month, year, range of years, a person's age, or unknown, optionally marked as a guess. It is what the family said, not the range of days it resolves to.
 _Avoid_: Date (when it may be approximate), timestamp

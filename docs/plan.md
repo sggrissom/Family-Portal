@@ -13,6 +13,8 @@ proposals are kept in [Not planned](not-planned.md).
 
 - [Extended family](plans/extended-family.md) — incomplete birth dates, people
   who have died and a family tree come next.
+- [Quick add](plans/quick-add.md) — record a moment or measurement from one typed
+  or dictated sentence on Home, on web first and then iOS.
 - [Video clips](plans/video-clips.md) — save multiple highlights from one
   recording, starting with manual selection on web and iOS.
 
