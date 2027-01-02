@@ -3,6 +3,7 @@ import { formatLongDate } from "./dateUtils";
 import { firstName } from "./interviews";
 import { isExactRecord, recordTimeLabel } from "./recordTime";
 import { photoAge } from "./sameAge";
+import { hasBirthday } from "./statedDate";
 
 const VISIT_KEY = "memory-visit";
 const SEEN_KEY = "memories-seen";
@@ -82,6 +83,6 @@ export function memoryWhen(memory: server.Memory, people: Map<number, server.Per
   const date = formatLongDate(memory.date);
   const ids = memory.personIds ?? [];
   const person = ids.length === 1 ? people.get(ids[0]) : undefined;
-  const age = person?.birthday && !person.isPregnancy ? photoAge(person.birthday, memory.date) : "";
+  const age = person && hasBirthday(person) ? photoAge(person.birthday, memory.date) : "";
   return age ? `${date} · ${age}` : date;
 }

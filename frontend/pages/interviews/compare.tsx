@@ -110,7 +110,7 @@ export function view(
                       key={group.age}
                       className={group.age === age ? "iv-compare-age current" : "iv-compare-age"}
                     >
-                      <h2>{t.atAge(group.age)}</h2>
+                      <h2>{group.age < 0 ? t.noAge : t.atAge(group.age)}</h2>
                       <ul>
                         {group.answers.map(a => (
                           <li key={a.milestoneId}>

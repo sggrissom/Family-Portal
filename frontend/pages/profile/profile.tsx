@@ -29,6 +29,7 @@ import { currentVisit } from "../../lib/memories";
 import { ProfileTab as Tab, PROFILE_TABS, profileTabs, shownTab } from "../../lib/profileTabs";
 import { usePhotoStatus } from "../../hooks/usePhotoStatus";
 import { getIdFromRoute } from "../../lib/routeHelpers";
+import { isYearOnly, statedAgeAt, statedLabel } from "../../lib/statedDate";
 import { timelineRequest } from "../../lib/photoPages";
 import { summarizeDays } from "../../lib/daySummary";
 import { CHILDHOOD_BIRTHDAYS } from "../../lib/history";
@@ -233,15 +234,20 @@ const ProfilePage = ({ data }: { data: ProfileData }) => {
 
 function ageLine(person: server.Person): string {
   if (person.isPregnancy) return dueSummary(person.birthday, new Date());
-  if (!isValidBirthday(person.birthday)) return "";
-  const months = monthsOld(person.birthday, localDateString(new Date()));
-  const age = ageTitle(months >= 216 ? months - (months % 12) : months);
-  const born = copy.person.born(
-    formatLongDate(person.birthday),
-    formatBirthTime(person.birthTime),
-    person.birthPlace
-  );
-  return `${age} · ${born}`;
+  const birth = person.statedBirth;
+  const full = birth.kind === "day";
+  const date = full
+    ? formatLongDate(person.birthday)
+    : isYearOnly(birth)
+      ? birth.value
+      : statedLabel(birth);
+  const time = full ? formatBirthTime(person.birthTime) : "";
+  const born = date || person.birthPlace ? copy.person.born(date, time, person.birthPlace) : "";
+  const age = statedAgeAt(birth, localDateString(new Date()));
+  if (!age || isYearOnly(birth)) return born.charAt(0).toUpperCase() + born.slice(1);
+  const { months, about } = age;
+  const title = ageTitle(months >= 216 ? months - (months % 12) : months);
+  return `${about && months > 0 ? `About ${title}` : title} · ${born}`;
 }
 
 const ProfileHeader = ({

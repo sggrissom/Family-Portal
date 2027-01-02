@@ -16,6 +16,7 @@ import { copy } from "../../lib/copy";
 import { formatLongDate } from "../../lib/dateUtils";
 import { formatBytes } from "../../lib/formatBytes";
 import { isValidBirthday } from "../../lib/growthPercentiles";
+import { statedLabel } from "../../lib/statedDate";
 import "./settings-styles";
 
 type Data = {
@@ -427,9 +428,12 @@ const mediaCount = (sizes: server.GetArchiveExportSizesResponse) => {
 };
 
 function mergeDetail(person: server.Person, data: Data): string {
+  const stated = statedLabel(person.statedBirth);
   const born = isValidBirthday(person.birthday)
     ? `born ${formatLongDate(person.birthday)}`
-    : "no birthday";
+    : stated
+      ? `born ${stated.replace("Around", "around")}`
+      : "no birth date";
   const links = data.relations.filter(r => r.fromId === person.id || r.toId === person.id).length;
   const parts = [born, links === 1 ? "1 relationship" : `${links} relationships`];
   if (data.members.some(m => m.personId === person.id)) parts.push("has an account");

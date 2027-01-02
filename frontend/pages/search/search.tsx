@@ -39,6 +39,7 @@ import {
 import "../../components/day-summary-styles";
 import "./search-styles";
 import { recordDateLabel } from "../../lib/recordTime";
+import { personAgeNote } from "../../lib/statedDate";
 
 const DEBOUNCE_MS = 150;
 const SHOW_ALL_MOMENTS = 100;
@@ -624,7 +625,11 @@ const PersonRow = ({ person, terms }: { person: server.Person; terms: string[] }
         </span>
         <span className="search-row-main">
           <Marked text={person.name} terms={terms} />
-          <small>{[person.relationship, person.age].filter(Boolean).join(" · ")}</small>
+          <small>
+            {[person.relationship, person.age || personAgeNote(person, new Date())]
+              .filter(Boolean)
+              .join(" · ")}
+          </small>
         </span>
       </a>
       <span className="search-quick">

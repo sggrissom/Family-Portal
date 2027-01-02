@@ -11,6 +11,7 @@ import {
   recordWhenTime,
 } from "./recordWhen";
 import { resolveRecordTime } from "./recordTime";
+import { hasBirthday } from "./statedDate";
 
 export type WhenKind = "moment" | "photo" | "measurement" | "interview";
 
@@ -63,7 +64,7 @@ export function whenAnchor(field: WhenField): server.Person | undefined {
 
 function birthdayOf(field: WhenField): string | undefined {
   const anchor = whenAnchor(field);
-  return anchor && !anchor.isPregnancy ? anchor.birthday : undefined;
+  return anchor && hasBirthday(anchor) ? anchor.birthday : undefined;
 }
 
 export function whenControls(field: WhenField) {

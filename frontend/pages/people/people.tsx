@@ -7,7 +7,7 @@ import * as auth from "../../lib/authCache";
 import { Header, Footer } from "../../layout";
 import { requireAuthInView } from "../../lib/authHelpers";
 import { asHouseholdSees, chipOrder, splitFamily } from "../../lib/familyGroups";
-import { compactAge, dueSummary } from "../../lib/familyStrip";
+import { personAgeNote } from "../../lib/statedDate";
 import { copy } from "../../lib/copy";
 import { ADD_EXTENDED_ROUTE } from "../../lib/routeHelpers";
 import { FamilySelect } from "../../components/FamilySelect";
@@ -231,9 +231,7 @@ const Group = ({
 
 const PersonSummary = ({ person }: { person: server.Person }) => {
   const today = new Date();
-  const age = person.isPregnancy
-    ? dueSummary(person.birthday, today)
-    : compactAge(person.birthday, today);
+  const age = personAgeNote(person, today);
   return (
     <>
       <span className="people-avatar" aria-hidden="true">
